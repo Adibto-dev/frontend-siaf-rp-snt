@@ -76,6 +76,7 @@ export const CATEGORIA_POR_SELECTOR: Readonly<Record<string, CategoriaId>> = {
   // Datos y tablas
   'siaf-table': 'datos',
   'siaf-data-table': 'datos',
+  'th[siafOrdenable]': 'datos',
   'siaf-report-table': 'datos',
   'siaf-documents-records-table': 'datos',
   'siaf-table-controls': 'datos',

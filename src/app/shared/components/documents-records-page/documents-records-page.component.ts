@@ -32,6 +32,7 @@ import { exportarBandejaExcel } from '../../utils/exportar-registros.util';
 import type { DatoConsulta } from '../../utils/excel-siaf.util';
 import { FocoDirective } from '../../ui/foco/foco.directive';
 import { FILAS_POR_PAGINA_BANDEJA, FILAS_POR_PAGINA_BANDEJA_OPCIONES } from '../pagination/pagination.component';
+import { OrdenTabla, ordenarFilas } from '../../utils/orden-tabla.util';
 
 type AppliedCustomFilter = {
   id: string;
@@ -347,6 +348,8 @@ type DocumentsRecordsRoleMode = 'creator' | 'approver' | 'readOnly';
                   [activeTab]="activeTab"
                   [columns]="visibleColumns"
                   [rows]="paginatedRows"
+                  [orden]="orden"
+                  (ordenChange)="ordenar($event)"
                   [minWidthClass]="activeTab === 'documents' ? effectiveConfig.documentTableMinWidthClass : effectiveConfig.recordTableMinWidthClass"
                   [recordTrackKey]="effectiveConfig.recordTrackKey"
                   [documentRoute]="documentRoute"
@@ -625,8 +628,16 @@ export class DocumentsRecordsPageComponent implements OnChanges {
   }
 
   get visibleRows(): DocumentsRecordsRow[] {
-    // Ambos tabs usan filteredRows (que ya apunta al array correcto según el tab)
-    return this.filteredRows;
+    // Ambos tabs usan filteredRows (que ya apunta al array correcto según el tab), con el orden de la cabecera.
+    return ordenarFilas(this.filteredRows, this.orden);
+  }
+
+  /** Columna ordenada desde la cabecera; se aplica antes de paginar y vale también para el Excel. */
+  orden: OrdenTabla | null = null;
+
+  ordenar(orden: OrdenTabla | null): void {
+    this.orden = orden;
+    this.page = 1;
   }
 
   get totalPages(): number {
@@ -838,6 +849,7 @@ export class DocumentsRecordsPageComponent implements OnChanges {
 
   selectTab(tab: DocumentsRecordsTab): void {
     this.activeTab = tab;
+    this.orden = null;
     this.page = 1;
     // Si la pestaña destino es de modo servidor, re-consulta con la búsqueda
     // vigente: el texto aplicado acompaña al usuario entre pestañas.

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 
+import { Router } from '@angular/router';
 import { PermissionService } from '../../../../../core/auth/permission.service';
 import { ESTADO } from '../../../../../core/models/documento.model';
 import { SolicitudesFacadeService } from '../../../../../core/state/solicitudes-facade.service';
@@ -9,18 +10,22 @@ import { DocumentsRecordsPageComponent } from '../../../../../shared/components/
 import { FILAS_POR_PAGINA } from '../../../../../shared/components/pagination/pagination.component';
 import type { DocumentsQuery, DocumentsRecordsConfig, DocumentsRecordsRow } from '../../../../../shared/types/documents-records.types';
 import { createNewDocumentIdsSignal } from '../../../../../shared/utils/new-document-ids.util';
-import { cuentaPorNumero, formatoImporte } from '../../../saldos-iniciales/models/saldo-inicial.model';
+import { cuentaPorNumero, cuentasRegistroDe, formatoImporte } from '../../../saldos-iniciales/models/saldo-inicial.model';
 import { TrasladosApiService } from '../../api/traslados-api.service';
-import { TRASLADOS_DOCUMENTS_CONFIG } from '../../config/traslados-documents.config';
-import { REQUEST_ROUTE } from '../../config/traslados.rutas';
+import { ACCION_VER_CUENTAS, TRASLADOS_DOCUMENTS_CONFIG } from '../../config/traslados-documents.config';
+import { RECORD_ROUTE, REQUEST_ROUTE } from '../../config/traslados.rutas';
 import { CODIGO_DOCUMENTO, NOMBRE_DOCUMENTO, TrasladoRegistro } from '../../models/traslado.model';
 
 
 import { RegistroHistorial, RegistroHistorialPanelComponent } from '../../components/registro-historial-panel.component';
 
 /** «000032, 000033» para las columnas Origen y Destino. */
-const cuentas = (r: TrasladoRegistro, naturaleza: 'Débito' | 'Crédito'): string =>
-  r.movimientos.filter((m) => m.naturaleza === naturaleza).map((m) => m.idCorrelativo).join(', ');
+const idsDe = (r: TrasladoRegistro, naturaleza: 'Débito' | 'Crédito'): string[] =>
+  r.movimientos.filter((m) => m.naturaleza === naturaleza).map((m) => m.idCorrelativo);
+
+/** Tooltip de la celda: hasta 10 IDs y cuántos faltan; con una sola cuenta, nada (ya se ve). */
+const tooltipCuentas = (ids: string[]): string =>
+  ids.length <= 1 ? '' : ids.slice(0, 10).join(', ') + (ids.length > 10 ? ` … y ${ids.length - 10} más` : '');
 
 /**
  * «Documentos y registros» del traslado entre cuentas de registros. La pantalla entera la arma
@@ -50,6 +55,7 @@ export class TrasladosDocumentsComponent implements OnInit {
   private readonly permissions = inject(PermissionService);
   private readonly trasladosApi = inject(TrasladosApiService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly router = inject(Router);
   private readonly nuevos = createNewDocumentIdsSignal();
 
   private readonly registros = signal<TrasladoRegistro[]>([]);
@@ -58,6 +64,11 @@ export class TrasladosDocumentsComponent implements OnInit {
   readonly registroHistorial = signal<RegistroHistorial | null>(null);
 
   onRecordAction({ actionId, row }: DocumentsRecordsRowActionEvent): void {
+    // «Ver cuentas» abre el detalle del registro; el historial, el panel con la línea de tiempo.
+    if (actionId === ACCION_VER_CUENTAS) {
+      void this.router.navigate([RECORD_ROUTE, row['recordId']]);
+      return;
+    }
     if (actionId !== ACCION_HISTORIAL_REGISTRO) return;
     const r = this.registros().find((x) => x.id === row['recordId']);
     if (!r) return;
@@ -82,6 +93,15 @@ export class TrasladosDocumentsComponent implements OnInit {
   ngOnInit(): void {
     // Bandeja según el rol (el aprobador además refresca cada 30 s). La primera página la resuelve el backend.
     this.solicitudesFacade.iniciarBandeja(this.permissions.currentRole(), this.destroyRef, [CODIGO_DOCUMENTO], { page: 1, limit: FILAS_POR_PAGINA });
+    this.cargarRegistros();
+    // Mientras el Motor tenga traslados Pendientes o Registrados, se consulta de nuevo cada 4 s.
+    const intervalo = setInterval(() => {
+      if (this.registros().some((r) => r.procesamiento === 'Pendiente' || r.procesamiento === 'Registrado')) this.cargarRegistros();
+    }, 4000);
+    this.destroyRef.onDestroy(() => clearInterval(intervalo));
+  }
+
+  private cargarRegistros(): void {
     this.trasladosApi.listarRegistros().subscribe({
       next: (registros) => { this.registros.set(registros); this.cargando.set(false); },
       error: () => this.cargando.set(false),
@@ -125,30 +145,48 @@ export class TrasladosDocumentsComponent implements OnInit {
       };
     });
 
-    const recordRows: DocumentsRecordsRow[] = this.registros().map((r) => ({
-      recordId: r.id,
-      status: r.estado,
-      secuencia: r.secuencia,
-      cuentaBancaria: r.cuentaBancaria,
-      denominacion: cuentaPorNumero(r.cuentaBancaria)?.denominacion ?? '—',
-      modalidad: r.modalidad,
-      origenes: cuentas(r, 'Débito'),
-      destinos: cuentas(r, 'Crédito'),
-      moneda: r.moneda,
-      total: formatoImporte(r.total),
-      fechaRegistro: new Date(r.fechaRegistro).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }),
-      // Para el historial del registro: el documento que lo creó.
-      document: NOMBRE_DOCUMENTO,
-      documentId: r.documentoId,
-      number: r.numeroDocumento,
-      actionType: 'Creación',
-      linkRoute: `${REQUEST_ROUTE}/${r.documentoId}`,
-    }));
+    // Una fila por cuenta de origen (débito) del traslado, con sus destinos (Figma 1040:32141).
+    const recordRows: DocumentsRecordsRow[] = this.registros().flatMap((r) => {
+      const cuentas = new Map(cuentasRegistroDe(r.cuentaBancaria).map((c) => [c.idCorrelativo, c]));
+      const destinos = idsDe(r, 'Crédito');
+      const fecha = new Date(r.fechaRegistro).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+      return r.movimientos
+        .filter((m) => m.naturaleza === 'Débito')
+        .map((m) => ({
+          filaId: `${r.id}-${m.idCorrelativo}`,
+          recordId: r.id,
+          status: r.estado,
+          procesamiento: r.procesamiento ?? '',
+          fechaOperacion: fecha,
+          origenId: m.idCorrelativo,
+          origenDescripcion: cuentas.get(m.idCorrelativo)?.descripcion ?? '—',
+          origenNumero: cuentas.get(m.idCorrelativo)?.numero ?? '—',
+          destinos: String(destinos.length),
+          destinosTooltip: tooltipCuentas(destinos),
+          destinosLista: destinos.join(', '),
+          cuentaBancaria: r.cuentaBancaria,
+          denominacion: cuentaPorNumero(r.cuentaBancaria)?.denominacion ?? '—',
+          moneda: r.moneda,
+          importeCuenta: formatoImporte(m.importe),
+          // En soles el importe nacional es el mismo; en dólares no hay tipo de cambio en el traslado.
+          importeNacional: r.moneda === 'PEN' ? formatoImporte(m.importe) : '—',
+          descripcionDocumento: NOMBRE_DOCUMENTO,
+          secuencia: r.secuencia,
+          modalidad: r.modalidad,
+          // Para el historial del registro: el documento que lo creó.
+          document: NOMBRE_DOCUMENTO,
+          documentId: r.documentoId,
+          number: r.numeroDocumento,
+          actionType: 'Creación',
+          linkRoute: `${REQUEST_ROUTE}/${r.documentoId}`,
+        }));
+    });
 
     return {
       ...TRASLADOS_DOCUMENTS_CONFIG,
       documentRows,
       recordRows,
+      recordRoute: (row) => `${RECORD_ROUTE}/${row['recordId']}`,
       serverQuery: { total: this.solicitudesState.bandejaTotal() },
     };
   });

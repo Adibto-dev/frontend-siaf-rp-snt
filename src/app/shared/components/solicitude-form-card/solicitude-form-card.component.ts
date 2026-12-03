@@ -15,6 +15,8 @@ import { IconComponent } from '../../ui/icon/icon.component';
  * - Para cada sección de una solicitud: «Tipo de modificación», «Lista de cuentas contables», «Registro de asiento de
  *   ajuste», «Registros de eventos», «Justificación del sustento».
  * - Para los bloques de los formularios de Admin: datos de la entidad, de la UE, del usuario o del correlativo.
+ * - Con una ayuda que se abre con un clic junto al título: proyectar un `siaf-popover` con el atributo
+ *   `card-title-info` (en lugar de `titleInfo`), como «Tipo de traslado» en el traslado entre cuentas de registros.
  * - Cuando la sección lleva acciones en la cabecera (buscar, Cancelar / Aceptar) con `card-actions`, o `loading`
  *   mientras llega el detalle (carga masiva de cuentas contables).
  * @evitar
@@ -62,6 +64,7 @@ import { IconComponent } from '../../ui/icon/icon.component';
                 [attr.title]="titleInfo"
               />
             }
+            <ng-content select="[card-title-info]" />
           </div>
           <ng-content select="[card-actions]" />
         </header>

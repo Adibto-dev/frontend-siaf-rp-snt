@@ -262,16 +262,16 @@
                     @if (!soloLectura()) {
                       <th class="siaf-table-th w-12" rowspan="2"><span class="sr-only">Seleccionar</span></th>
                     }
-                    <th class="siaf-table-th w-[140px]" rowspan="2" [siafTooltip]="abrev.fechaOperacion.termino">{{ abrev.fechaOperacion.abreviatura }}</th>
+                    <th siafOrdenable="fechaOperacion" [orden]="ordenSaldos()" (ordenChange)="ordenSaldos.set($event); paginaSaldos.set(1)" class="siaf-table-th w-[140px]" rowspan="2" [siafTooltip]="abrev.fechaOperacion.termino">{{ abrev.fechaOperacion.abreviatura }}</th>
                     <th class="siaf-table-th siaf-table-th--grupo" colspan="2">Cuenta bancaria</th>
                     <th class="siaf-table-th siaf-table-th--grupo" colspan="2">Libro bancos</th>
                     <th class="siaf-table-th w-[104px]" rowspan="2"><span class="sr-only">Acciones</span></th>
                   </tr>
                   <tr class="siaf-table-head-row">
-                    <th class="siaf-table-th siaf-table-th--grupo-inicio">Número</th>
-                    <th class="siaf-table-th siaf-table-th--grupo-fin w-[110px]">Moneda</th>
-                    <th class="siaf-table-th siaf-table-th--grupo-inicio w-[170px] text-right" [siafTooltip]="abrev.importeCuenta.termino">{{ abrev.importeCuenta.abreviatura }}</th>
-                    <th class="siaf-table-th siaf-table-th--grupo-fin w-[170px] text-right" [siafTooltip]="abrev.importeNacional.termino">{{ abrev.importeNacional.abreviatura }}</th>
+                    <th siafOrdenable="cuentaBancaria" [orden]="ordenSaldos()" (ordenChange)="ordenSaldos.set($event); paginaSaldos.set(1)" class="siaf-table-th siaf-table-th--grupo-inicio">Número</th>
+                    <th siafOrdenable="moneda" [orden]="ordenSaldos()" (ordenChange)="ordenSaldos.set($event); paginaSaldos.set(1)" class="siaf-table-th siaf-table-th--grupo-fin w-[110px]">Moneda</th>
+                    <th siafOrdenable="importeCuenta" [orden]="ordenSaldos()" (ordenChange)="ordenSaldos.set($event); paginaSaldos.set(1)" class="siaf-table-th siaf-table-th--grupo-inicio w-[170px] text-right" [siafTooltip]="abrev.importeCuenta.termino">{{ abrev.importeCuenta.abreviatura }}</th>
+                    <th siafOrdenable="importeNacional" [orden]="ordenSaldos()" (ordenChange)="ordenSaldos.set($event); paginaSaldos.set(1)" class="siaf-table-th siaf-table-th--grupo-fin w-[170px] text-right" [siafTooltip]="abrev.importeNacional.termino">{{ abrev.importeNacional.abreviatura }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -487,9 +487,9 @@
                         }
                       </tr>
                       <tr class="siaf-table-head-row">
-                        <th class="siaf-table-th siaf-table-th--grupo-inicio w-[100px]" [siafTooltip]="abrev.idCorrelativo.termino">{{ abrev.idCorrelativo.abreviatura }}</th>
-                        <th class="siaf-table-th">Número</th>
-                        <th class="siaf-table-th siaf-table-th--grupo-fin">Descripción</th>
+                        <th siafOrdenable="idCorrelativo" [orden]="ordenLibretas()" (ordenChange)="ordenLibretas.set($event); paginaLibretas.set(1)" class="siaf-table-th siaf-table-th--grupo-inicio w-[100px]" [siafTooltip]="abrev.idCorrelativo.termino">{{ abrev.idCorrelativo.abreviatura }}</th>
+                        <th siafOrdenable="numero" [orden]="ordenLibretas()" (ordenChange)="ordenLibretas.set($event); paginaLibretas.set(1)" class="siaf-table-th">Número</th>
+                        <th siafOrdenable="descripcion" [orden]="ordenLibretas()" (ordenChange)="ordenLibretas.set($event); paginaLibretas.set(1)" class="siaf-table-th siaf-table-th--grupo-fin">Descripción</th>
                         <th class="siaf-table-th siaf-table-th--grupo-inicio w-[190px]" [siafTooltip]="abrev.importeCuenta.termino">{{ abrev.importeCuenta.abreviatura }}</th>
                         <th class="siaf-table-th siaf-table-th--grupo-fin w-[180px]" [siafTooltip]="abrev.importeNacional.termino">{{ abrev.importeNacional.abreviatura }}</th>
                         @if (esAjuste()) {
@@ -634,7 +634,11 @@
     variant="custom"
     title="¿Cambiar el tipo de operación?"
     description="Se quitarán la entidad financiera y los saldos agregados: el ajuste usa la cuenta bancaria autorizada y su entidad, que no se cambian."
-    confirmLabel="Cambiar"
+    confirmVariant="primary"
+    confirmLabel="Aceptar"
+    cancelLabel="Cancelar"
+    [showIllustration]="true"
+    illustrationSrc="assets/figma/modals/undo.svg"
     (confirmed)="confirmarCambioTipo()"
     (canceled)="cancelarCambioTipo()"
     (closed)="cancelarCambioTipo()"
@@ -645,7 +649,11 @@
     variant="custom"
     title="¿Cambiar la entidad financiera?"
     description="Se quitarán los saldos iniciales agregados, porque sus cuentas bancarias pertenecen a la entidad actual."
-    confirmLabel="Cambiar"
+    confirmVariant="primary"
+    confirmLabel="Aceptar"
+    cancelLabel="Cancelar"
+    [showIllustration]="true"
+    illustrationSrc="assets/figma/modals/undo.svg"
     (confirmed)="confirmarCambioEntidad()"
     (canceled)="modalCambioEntidad.set(false)"
     (closed)="modalCambioEntidad.set(false)"

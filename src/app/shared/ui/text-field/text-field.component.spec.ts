@@ -399,3 +399,69 @@ describe('TextFieldComponent — foco del select', () => {
     c.selectOpen = false;
   });
 });
+
+describe('TextFieldComponent — select con buscador (searchable)', () => {
+  let fixture: ComponentFixture<TextFieldComponent>;
+  let component: TextFieldComponent;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({ imports: [TextFieldComponent] }).compileComponents();
+    fixture = TestBed.createComponent(TextFieldComponent);
+    component = fixture.componentInstance;
+    fixture.componentRef.setInput('type', 'select');
+    fixture.componentRef.setInput('label', 'Beneficiario');
+    fixture.componentRef.setInput('searchable', true);
+    fixture.componentRef.setInput('options', [
+      { label: '0009 - M. de Economía y Finanzas', value: '0009' },
+      { label: '0447 - Gobierno Regional de Cusco', value: '0447' },
+    ]);
+    fixture.detectChanges();
+    component.toggleSelect();
+    fixture.detectChanges();
+  });
+
+  function buscar(texto: string): void {
+    const el = fixture.debugElement.query(By.css('[data-buscador-select]')).nativeElement as HTMLInputElement;
+    el.value = texto;
+    el.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
+  it('filtra las opciones sin tildes ni mayúsculas', () => {
+    buscar('ECONOMIA');
+    const opciones = fixture.debugElement.queryAll(By.css('[role="option"]'));
+    expect(opciones.length).toBe(1);
+    expect(opciones[0].nativeElement.textContent).toContain('Economía');
+  });
+
+  it('sin coincidencias muestra «Sin resultados» y al cerrar se limpia la búsqueda', () => {
+    buscar('zzz');
+    expect(fixture.debugElement.query(By.css('[data-sin-resultados]'))).toBeTruthy();
+    component.closeSelect();
+    expect(component.busqueda).toBe('');
+  });
+});
+
+describe('TextFieldComponent — select-multiple con buscador (searchable)', () => {
+  it('filtra las opciones y conserva las etiquetas elegidas', () => {
+    TestBed.configureTestingModule({ imports: [TextFieldComponent] });
+    const fixture = TestBed.createComponent(TextFieldComponent);
+    fixture.componentRef.setInput('type', 'select-multiple');
+    fixture.componentRef.setInput('label', 'Entidad');
+    fixture.componentRef.setInput('searchable', true);
+    fixture.componentRef.setInput('value', ['0057']);
+    fixture.componentRef.setInput('options', [
+      { label: '0009 - M. de Economía y Finanzas', value: '0009' },
+      { label: '0057 - SUNAT', value: '0057' },
+    ]);
+    fixture.detectChanges();
+    fixture.componentInstance.toggleSelect();
+    fixture.detectChanges();
+    const el = fixture.debugElement.query(By.css('[data-buscador-select]')).nativeElement as HTMLInputElement;
+    el.value = 'economia';
+    el.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(fixture.debugElement.queryAll(By.css('[role="option"]')).length).toBe(1);
+    expect(fixture.nativeElement.textContent).toContain('0057 - SUNAT');
+  });
+});

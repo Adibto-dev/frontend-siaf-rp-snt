@@ -369,6 +369,21 @@ input[type="checkbox"]:disabled:checked {
       inset 0 -1px 0 var(--sys-color-divider-strong),
       inset 1px 0 0 var(--sys-color-divider-strong);
   }
+
+  /* Celdas fijas de la tabla de Documentos y registros: los fondos de cabecera y hover son translúcidos, así que se
+     pintan sobre la superficie opaca para no dejar ver lo que pasa por debajo al desplazar. */
+  th.siaf-fijo-cabecera {
+    background-color: var(--sys-color-bg-surfaces-surface);
+    background-image: linear-gradient(var(--sys-color-bg-surfaces-surface-high), var(--sys-color-bg-surfaces-surface-high));
+  }
+
+  td.siaf-fijo-celda {
+    background-color: var(--sys-color-bg-surfaces-surface);
+  }
+
+  tr:hover > td.siaf-fijo-celda {
+    background-image: linear-gradient(var(--sys-color-bg-states-light-hover), var(--sys-color-bg-states-light-hover));
+  }
 }
 
 .material-icons {

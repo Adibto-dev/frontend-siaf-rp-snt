@@ -23,10 +23,13 @@ import {
   NOMBRE_DOCUMENTO as NOMBRE_SALDOS,
   SaldoInicial,
   SaldoInicialRegistro,
+  CUENTA_DOLARES,
+  CUENTA_SOLES,
   calcularSaldo,
   cuentaPorNumero,
   cuentasRegistroDe,
   esCuentaDeDemostracion,
+  esCuentaDeRecaudacion,
   importeFirmado,
   redondear,
 } from '../modules/tesoreria/saldos-iniciales/models/saldo-inicial.model';
@@ -55,7 +58,7 @@ import { NOMBRES_ANTERIORES, USUARIOS_DEMO, UsuarioDemo } from './usuarios-demo'
  */
 
 const CLAVE = 'taller-siaf-rp:datos';
-const VERSION = 40;
+const VERSION = 47;
 
 export interface NotificacionMock extends NotificacionResponse {
   /** Destinatario: un usuario puntual o, si no hay, todos los perfiles con este rol. */
@@ -372,14 +375,12 @@ interface SemillaSaldos {
   saldos: { cuenta: string; fecha: string; total: number }[];
 }
 
+/**
+ * Un solo saldo inicial, aprobado, en la cuenta en soles. La cuenta en dólares queda sin saldo inicial: así en clase se
+ * puede crear uno (una cuenta bancaria admite un solo saldo inicial).
+ */
 const SEMILLAS_SALDOS: SemillaSaldos[] = [
-  { creada: '2026-01-08', estado: 'APROBADO', entidad: '0001', saldos: [
-    { cuenta: '12073303572000000003', fecha: '2026-01-02', total: 100000 },
-    { cuenta: '11040103570200000000', fecha: '2026-01-02', total: 100000 },
-  ] },
-  { creada: '2026-02-11', estado: 'APROBADO', entidad: '0001', saldos: [{ cuenta: '00000281794000000005', fecha: '2026-02-02', total: 2500000 }] },
-  { creada: '2026-07-14', estado: 'VERIFICADO', entidad: '0002', saldos: [{ cuenta: '19300456712000000002', fecha: '2026-07-13', total: 380000 }] },
-  { creada: '2026-09-10', estado: 'ELABORADO', entidad: '0011', saldos: [{ cuenta: '01100586230200000007', fecha: '2026-09-09', total: 75000 }] },
+  { creada: '2026-02-11', estado: 'APROBADO', entidad: '0001', saldos: [{ cuenta: CUENTA_SOLES, fecha: '2026-02-02', total: 2500000 }] },
 ];
 
 /**
@@ -393,12 +394,16 @@ const SEMILLAS_SALDOS: SemillaSaldos[] = [
  */
 function saldoSemilla(datos: DatosTaller, cuenta: string, fecha: string, total: number, conDemostracion = false): SaldoInicial {
   const todas = cuentasRegistroDe(cuenta);
-  const libretas = todas.filter((l) => !esCuentaDeDemostracion(l.idCorrelativo));
+  // Las de demostración y las del poblado de beneficiarios no entran al reparto: si no, el total se diluye entre más
+  // de 80 cuentas y los traslados semilla (TR-DTCR-00002) quedan con saldo insuficiente.
+  const libretas = todas.filter((l) => !esCuentaDeDemostracion(l.idCorrelativo) && !esCuentaDeRecaudacion(l.idCorrelativo));
   const parte = Math.floor(total / libretas.length);
   const importes: Record<string, number> = Object.fromEntries(
     libretas.map((l, i) => [l.idCorrelativo, i === libretas.length - 1 ? total - parte * (libretas.length - 1) : parte]),
   );
   if (conDemostracion) todas.filter((l) => esCuentaDeDemostracion(l.idCorrelativo)).forEach((l, k) => (importes[l.idCorrelativo] = 50000 + ((k * 11) % 15) * 30000));
+  // Poblado de beneficiarios (Recursos Ordinarios): un importe propio de 20 000 a 200 000 cada una.
+  if (conDemostracion) todas.filter((l) => esCuentaDeRecaudacion(l.idCorrelativo)).forEach((l, k) => (importes[l.idCorrelativo] = 20000 + ((k * 7) % 13) * 15000));
   return calcularSaldo(nuevoId(datos, 'sal'), fecha, cuenta, importes);
 }
 
@@ -456,9 +461,9 @@ interface SemillaAjuste {
 }
 
 const SEMILLAS_AJUSTE: SemillaAjuste[] = [
-  { creada: '2026-03-17', estado: 'APROBADO', cuenta: '12073303572000000003', fecha: '2026-03-16', naturaleza: 'Crédito', total: 5000, sustento: 'Autorización de ajuste 001-2026.pdf' },
-  { creada: '2026-05-06', estado: 'APROBADO', cuenta: '00000281794000000005', fecha: '2026-05-05', naturaleza: 'Débito', total: 150000, sustento: 'Autorización de ajuste 002-2026.pdf' },
-  { creada: '2026-10-20', estado: 'APROBADO', cuenta: '11040103570200000000', fecha: '2026-10-19', naturaleza: 'Crédito', total: 20000, sustento: 'Autorización de ajuste 003-2026.pdf' },
+  { creada: '2026-03-17', estado: 'APROBADO', cuenta: CUENTA_SOLES, fecha: '2026-03-16', naturaleza: 'Crédito', total: 5000, sustento: 'Autorización de ajuste 001-2026.pdf' },
+  { creada: '2026-05-06', estado: 'APROBADO', cuenta: CUENTA_SOLES, fecha: '2026-05-05', naturaleza: 'Débito', total: 150000, sustento: 'Autorización de ajuste 002-2026.pdf' },
+  { creada: '2026-10-20', estado: 'APROBADO', cuenta: CUENTA_SOLES, fecha: '2026-10-19', naturaleza: 'Crédito', total: 20000, sustento: 'Autorización de ajuste 003-2026.pdf' },
 ];
 
 /** Ajustes sobre saldos ya registrados: cada uno ajusta una sola cuenta bancaria; el saldo original no cambia. */
@@ -522,27 +527,21 @@ interface SemillaAutorizacion {
   justificacion: string;
 }
 
+/**
+ * Cinco autorizaciones, sin superponerse (responsable, procedimiento y cuenta): en soles, una vigente y otra creada y
+ * luego desactivada; en dólares, una vigente (para registrar el saldo inicial en clase) y otra grabada.
+ */
 const SEMILLAS_AUTORIZACION: SemillaAutorizacion[] = [
-  { creada: '2026-02-03', estado: 'APROBADO', tipoAccion: 'creacion', justificacion: 'Autorización para registrar los saldos iniciales de la cuenta en dólares del BCRP.',
-    datos: { procedimiento: 'saldos-iniciales', responsable: 'RU21568', cuentaBancaria: '12073303572000000003', estado: 'Activo', fechaDesde: '2026-02-03', fechaHasta: '2026-12-31' } },
-  { creada: '2026-02-05', estado: 'APROBADO', tipoAccion: 'creacion', justificacion: 'Autorización para registrar los saldos iniciales de recursos ordinarios.',
-    datos: { procedimiento: 'saldos-iniciales', responsable: 'RU15846', cuentaBancaria: '11040103570200000000', estado: 'Activo', fechaDesde: '2026-02-05', fechaHasta: '2026-06-30' } },
-  { creada: '2026-03-02', estado: 'APROBADO', tipoAccion: 'creacion', justificacion: 'Autorización para registrar los saldos iniciales de la cuenta en dólares del BCRP.',
-    datos: { procedimiento: 'saldos-iniciales', responsable: 'RU22471', cuentaBancaria: '12073303572000000003', estado: 'Activo', fechaDesde: '2026-03-02', fechaHasta: '2026-12-31' } },
-  { creada: '2026-04-14', estado: 'APROBADO', tipoAccion: 'creacion', justificacion: 'Autorización para registrar los saldos iniciales de la Cuenta Única del Tesoro.',
-    datos: { procedimiento: 'saldos-iniciales', responsable: 'RU10538', cuentaBancaria: '00000281794000000005', estado: 'Activo', fechaDesde: '2026-04-14', fechaHasta: '2026-12-31' } },
-  { creada: '2026-04-20', estado: 'APROBADO', tipoAccion: 'creacion', justificacion: 'Autorización para registrar los saldos iniciales de la Cuenta Única del Tesoro.',
-    datos: { procedimiento: 'saldos-iniciales', responsable: 'RU38192', cuentaBancaria: '00000281794000000005', estado: 'Activo', fechaDesde: '2026-04-20', fechaHasta: '2026-09-30' } },
-  { creada: '2026-06-29', estado: 'APROBADO', tipoAccion: 'modificacion', justificacion: 'Se amplía la vigencia hasta el cierre del ejercicio.',
-    datos: { procedimiento: 'saldos-iniciales', responsable: 'RU15846', cuentaBancaria: '11040103570200000000', estado: 'Activo', fechaDesde: '2026-02-05', fechaHasta: '2026-12-31' } },
+  { creada: '2026-02-05', estado: 'APROBADO', tipoAccion: 'creacion', justificacion: 'Autorización para registrar los saldos iniciales de la cuenta MEF - DGTP - CUT.',
+    datos: { procedimiento: 'saldos-iniciales', responsable: 'RU15846', cuentaBancaria: CUENTA_SOLES, estado: 'Activo', fechaDesde: '2026-02-05', fechaHasta: '2026-12-31' } },
+  { creada: '2026-04-20', estado: 'APROBADO', tipoAccion: 'creacion', justificacion: 'Autorización para registrar los saldos iniciales de la cuenta MEF - DGTP - CUT.',
+    datos: { procedimiento: 'saldos-iniciales', responsable: 'RU38192', cuentaBancaria: CUENTA_SOLES, estado: 'Activo', fechaDesde: '2026-04-20', fechaHasta: '2026-09-30' } },
   { creada: '2026-08-18', estado: 'APROBADO', tipoAccion: 'modificacion', justificacion: 'Se desactiva la autorización: la cuenta pasó a otra unidad ejecutora.',
-    datos: { procedimiento: 'saldos-iniciales', responsable: 'RU38192', cuentaBancaria: '00000281794000000005', estado: 'Inactivo', fechaDesde: '2026-04-20', fechaHasta: '2026-09-30' } },
-  { creada: '2026-09-22', estado: 'APROBADO', tipoAccion: 'creacion', justificacion: 'Autorización para registrar los saldos iniciales de la cuenta de recaudación del BCP.',
-    datos: { procedimiento: 'saldos-iniciales', responsable: 'RU27654', cuentaBancaria: '11040103570200000000', estado: 'Activo', fechaDesde: '2026-09-22', fechaHasta: '2027-03-31' } },
-  { creada: '2026-10-06', estado: 'ELABORADO', tipoAccion: 'modificacion', justificacion: 'Se acorta la vigencia de la autorización.',
-    datos: { procedimiento: 'saldos-iniciales', responsable: 'RU22471', cuentaBancaria: '12073303572000000003', estado: 'Activo', fechaDesde: '2026-03-02', fechaHasta: '2026-11-30' } },
-  { creada: '2026-10-21', estado: 'ELABORADO', tipoAccion: 'creacion', justificacion: 'Autorización para registrar los saldos iniciales de la cuenta de garantías.',
-    datos: { procedimiento: 'saldos-iniciales', responsable: 'RU21568', cuentaBancaria: '00000281794000000005', estado: 'Activo', fechaDesde: '2026-11-01', fechaHasta: '2026-12-31' } },
+    datos: { procedimiento: 'saldos-iniciales', responsable: 'RU38192', cuentaBancaria: CUENTA_SOLES, estado: 'Inactivo', fechaDesde: '2026-04-20', fechaHasta: '2026-09-30' } },
+  { creada: '2026-11-02', estado: 'APROBADO', tipoAccion: 'creacion', justificacion: 'Autorización para registrar los saldos iniciales de la cuenta en dólares MEF - DGTP.',
+    datos: { procedimiento: 'saldos-iniciales', responsable: 'RU10538', cuentaBancaria: CUENTA_DOLARES, estado: 'Activo', fechaDesde: '2026-11-02', fechaHasta: '2026-12-31' } },
+  { creada: '2026-11-20', estado: 'ELABORADO', tipoAccion: 'creacion', justificacion: 'Autorización para registrar los saldos iniciales de la cuenta en dólares MEF - DGTP en 2027.',
+    datos: { procedimiento: 'saldos-iniciales', responsable: 'RU21568', cuentaBancaria: CUENTA_DOLARES, estado: 'Activo', fechaDesde: '2027-01-01', fechaHasta: '2027-03-31' } },
 ];
 
 function crearAutorizaciones(datos: DatosTaller): void {
@@ -611,12 +610,11 @@ interface SemillaApertura {
 }
 
 const SEMILLAS_APERTURA: SemillaApertura[] = [
-  { dia: '2026-01-01', estado: 'PROCESADO', entidad: '0001', saldos: [{ cuenta: '11040103570200000000', total: 100000 }] },
-  { dia: '2026-01-01', estado: 'PROCESADO', entidad: '0001', saldos: [{ cuenta: '00000281794000000005', total: 1250000 }] },
-  { dia: '2026-10-27', estado: 'REGISTRADO', entidad: '0002', saldos: [{ cuenta: '19300456712000000002', total: 420000 }] },
-  // Rechazado: se agotaron los reintentos de recuperación del saldo de cierre; sin secuencia ni registro consolidado.
-  { dia: '2026-01-01', estado: 'RECHAZADO', entidad: '0011', saldos: [{ cuenta: '01100586230200000007', total: 75000 }],
-    comentario: 'Cuenta bancaria 01100586230200000007: no se pudo recuperar el saldo de cierre de Registro de Operaciones Bancarias en Libro Bancos (fuente no disponible) tras 3 intentos. Incidencia: 01/01/2026 00:00:02.' },
+  { dia: '2026-01-01', estado: 'PROCESADO', entidad: '0001', saldos: [{ cuenta: CUENTA_SOLES, total: 1250000 }] },
+  { dia: '2026-10-27', estado: 'REGISTRADO', entidad: '0001', saldos: [{ cuenta: CUENTA_SOLES, total: 420000 }] },
+  // Rechazado: la cuenta en dólares no tiene saldo de cierre; sin secuencia ni registro consolidado.
+  { dia: '2026-01-01', estado: 'RECHAZADO', entidad: '0001', saldos: [{ cuenta: CUENTA_DOLARES, total: 20000 }],
+    comentario: `Cuenta bancaria ${CUENTA_DOLARES}: no se pudo recuperar el saldo de cierre de Registro de Operaciones Bancarias en Libro Bancos (fuente no disponible) tras 3 intentos. Incidencia: 01/01/2026 00:00:02.` },
 ];
 
 function crearSaldosApertura(datos: DatosTaller): void {
@@ -683,6 +681,32 @@ export function libretasConSaldo(datos: DatosTaller, cuentaBancaria: string): Li
   }));
 }
 
+/**
+ * Saldo de cada cuenta de registro que mueve un traslado justo antes de él: los saldos iniciales activos más los
+ * traslados y asignaciones activos registrados antes (por fecha y, a igual fecha, por secuencia). El traslado mismo no
+ * cuenta, esté activo o no.
+ */
+export function saldosAntesDeTraslado(datos: DatosTaller, registro: TrasladoRegistro): { idCorrelativo: string; saldoAntes: number }[] {
+  const ids = new Set(registro.movimientos.map((m) => m.idCorrelativo));
+  const saldo = new Map<string, number>();
+  const sumarA = (id: string, importe: number) => { if (ids.has(id)) saldo.set(id, (saldo.get(id) ?? 0) + importe); };
+  const firmado = (m: MovimientoTraslado) => (m.naturaleza === 'Débito' ? -m.importe : m.importe);
+  for (const r of datos.registrosSaldos) {
+    if (r.estado !== 'Activo' || r.cuentaBancaria !== registro.cuentaBancaria) continue;
+    for (const l of r.libretas) sumarA(l.idCorrelativo, importeFirmado(l));
+  }
+  const antes = (fecha: string) => fecha < registro.fechaRegistro;
+  for (const t of datos.registrosTraslado) {
+    if (t.id === registro.id || t.estado !== 'Activo' || t.cuentaBancaria !== registro.cuentaBancaria) continue;
+    if (antes(t.fechaRegistro) || (t.fechaRegistro === registro.fechaRegistro && t.secuencia < registro.secuencia)) t.movimientos.forEach((m) => sumarA(m.idCorrelativo, firmado(m)));
+  }
+  for (const a of datos.registrosAsignacion ?? []) {
+    if (a.estado !== 'Activo' || a.cuentaBancaria !== registro.cuentaBancaria || !antes(a.fechaRegistro)) continue;
+    a.movimientos.forEach((m) => sumarA(m.idCorrelativo, firmado(m)));
+  }
+  return [...ids].map((id) => ({ idCorrelativo: id, saldoAntes: redondear(saldo.get(id) ?? 0) }));
+}
+
 /** Al procesarse un RTCR: el traslado pasa a los registros con su secuencia y mueve el saldo de las libretas. */
 export function registrarTraslado(datos: DatosTaller, s: SolicitudResponse, fecha: string): void {
   const d = s.detalleTraslado;
@@ -701,7 +725,55 @@ export function registrarTraslado(datos: DatosTaller, s: SolicitudResponse, fech
     documentoId: s.id,
     numeroDocumento: s.numero ?? '',
     fechaRegistro: fecha,
+    procesamiento: 'Pendiente',
+    procesamientoEn: fecha,
+    procesamientoAutomatico: true,
   });
+}
+
+/** Segundos que el demo espera en cada estado en curso antes de avanzar (simulación del Motor; no es una regla). */
+export const SEGUNDOS_PROCESAMIENTO = { Pendiente: 8, Registrado: 12 } as const;
+
+/**
+ * Simula al Motor Automático: los traslados recién aprobados pasan de Pendiente a Registrado y luego a Procesado según
+ * el tiempo transcurrido. Devuelve los registros que llegaron a Procesado (para notificar).
+ */
+export function avanzarProcesamientoTraslados(datos: DatosTaller, ahora = new Date()): TrasladoRegistro[] {
+  const procesados: TrasladoRegistro[] = [];
+  for (const r of datos.registrosTraslado) {
+    if (!r.procesamientoAutomatico) continue;
+    let cambio = true;
+    while (cambio) {
+      cambio = false;
+      const espera = r.procesamiento === 'Pendiente' || r.procesamiento === 'Registrado' ? SEGUNDOS_PROCESAMIENTO[r.procesamiento] : null;
+      if (espera === null) break;
+      const desde = new Date(r.procesamientoEn).getTime();
+      if (ahora.getTime() - desde < espera * 1000) break;
+      r.procesamiento = r.procesamiento === 'Pendiente' ? 'Registrado' : 'Procesado';
+      r.procesamientoEn = new Date(desde + espera * 1000).toISOString();
+      cambio = true;
+      if (r.procesamiento === 'Procesado') procesados.push(r);
+    }
+  }
+  return procesados;
+}
+
+/** Avisa al Creador y al Aprobador el resultado final del Motor (Procesado o Rechazado). */
+export function notificarProcesamientoTraslado(datos: DatosTaller, r: TrasladoRegistro, creadorId: string | undefined, fecha: string): void {
+  const procesado = r.procesamiento === 'Procesado';
+  const base = {
+    tipo: procesado ? 'TRASLADO_PROCESADO' : 'TRASLADO_RECHAZADO',
+    titulo: procesado ? 'Traslado procesado' : 'Traslado rechazado',
+    mensaje: procesado
+      ? `El Documento de Traslado N° ${r.numeroDocumento} fue procesado y registrado en las Libretas de Cuentas de Registro.`
+      : `El Documento de Traslado N° ${r.numeroDocumento} fue rechazado. Motivo: ${MOTIVO_PROCESAMIENTO_NO_CULMINADO}.`,
+    leida: false,
+    leidaEn: null,
+    createdAt: fecha,
+    documento: { id: r.documentoId, numero: r.numeroDocumento, catDocumento: TIPO_DOCUMENTO },
+  };
+  datos.notificaciones.push({ id: nuevoId(datos, 'not'), ...base, paraUsuarioId: creadorId });
+  datos.notificaciones.push({ id: nuevoId(datos, 'not'), ...base, paraRolCodigo: 'APROBADOR' });
 }
 
 interface SemillaTraslado {
@@ -712,25 +784,36 @@ interface SemillaTraslado {
   movimientos: [string, 'Débito' | 'Crédito', number][];
   justificacion: string;
   comentario?: string;
+  /** Solo aprobados: estado de procesamiento fijo de la semilla. */
+  procesamiento?: 'Pendiente' | 'Registrado' | 'Procesado' | 'Rechazado';
 }
 
-/** Cuenta Única del Tesoro (6 libretas) y Recursos Ordinarios (5 libretas): las que tienen saldo inicial aprobado. */
-const CUT = '00000281794000000005';
-const RO = '11040103570200000000';
+/** Motivo con que el documento pasa a Rechazado cuando el Motor no culmina el procesamiento. */
+export const MOTIVO_PROCESAMIENTO_NO_CULMINADO = 'Procesamiento no culminado';
+
+/** Todos los traslados y asignaciones van sobre la cuenta en soles: es la única con saldo inicial aprobado. */
+const CUT = CUENTA_SOLES;
+const RO = CUENTA_SOLES;
 
 const SEMILLAS_TRASLADO: SemillaTraslado[] = [
   { creada: '2026-09-14', estado: 'APROBADO', cuenta: CUT, justificacion: 'Consolidar lo recaudado por IPM e Impuesto al Rodaje en FONCOMUN.',
-    movimientos: [['0000000032', 'Débito', 100000], ['0000000033', 'Débito', 50000], ['0000000034', 'Crédito', 150000]] },
+    procesamiento: 'Procesado',
+    movimientos: [['0000000232', 'Débito', 100000], ['0000000233', 'Débito', 50000], ['0000000234', 'Crédito', 150000]] },
   { creada: '2026-09-22', estado: 'APROBADO', cuenta: RO, justificacion: 'Distribuir recursos ordinarios entre dos cuentas de registro.',
-    movimientos: [['0000000012', 'Débito', 10000], ['0000000013', 'Crédito', 6000], ['0000000014', 'Crédito', 4000]] },
+    procesamiento: 'Registrado',
+    movimientos: [['0000000245', 'Débito', 10000], ['0000000273', 'Crédito', 6000], ['0000000274', 'Crédito', 4000]] },
+  { creada: '2026-11-10', estado: 'APROBADO', cuenta: CUT, justificacion: 'Trasladar recursos de la cuenta de registro 2 a la 3.', procesamiento: 'Pendiente',
+    movimientos: [['0000000233', 'Débito', 5000], ['0000000234', 'Crédito', 5000]] },
+  { creada: '2026-11-12', estado: 'APROBADO', cuenta: CUT, justificacion: 'Trasladar recursos de la cuenta de registro 1 a la 3.', procesamiento: 'Rechazado',
+    movimientos: [['0000000232', 'Débito', 7000], ['0000000234', 'Crédito', 7000]] },
   { creada: '2026-10-06', estado: 'RECHAZADO', cuenta: CUT, justificacion: 'Trasladar el saldo de la cuenta de registro 5 a la 6.',
-    movimientos: [['0000000036', 'Débito', 30000], ['0000000037', 'Crédito', 30000]], comentario: '[Información incorrecta] La cuenta de destino no corresponde al recurso.' },
+    movimientos: [['0000000273', 'Débito', 30000], ['0000000237', 'Crédito', 30000]], comentario: '[Información incorrecta] La cuenta de destino no corresponde al recurso.' },
   { creada: '2026-10-20', estado: 'OBSERVADO', cuenta: RO, justificacion: 'Reasignar recursos ordinarios a la cuenta de registro 5.',
-    movimientos: [['0000000015', 'Débito', 3000], ['0000000016', 'Crédito', 3000]], comentario: 'Indique en la justificación el recurso de destino.' },
+    movimientos: [['0000000215', 'Débito', 3000], ['0000000216', 'Crédito', 3000]], comentario: 'Indique en la justificación el recurso de destino.' },
   { creada: '2026-10-28', estado: 'VERIFICADO', cuenta: CUT, justificacion: 'Trasladar recursos de la cuenta de registro 4 a la 5.',
-    movimientos: [['0000000035', 'Débito', 80000], ['0000000036', 'Crédito', 80000]] },
+    movimientos: [['0000000235', 'Débito', 80000], ['0000000273', 'Crédito', 80000]] },
   { creada: '2026-11-03', estado: 'ELABORADO', cuenta: CUT, justificacion: 'Repartir el saldo de la cuenta de registro 6 entre las cuentas 1 y 2.',
-    movimientos: [['0000000037', 'Débito', 20000], ['0000000032', 'Crédito', 12000], ['0000000033', 'Crédito', 8000]] },
+    movimientos: [['0000000237', 'Débito', 20000], ['0000000232', 'Crédito', 12000], ['0000000233', 'Crédito', 8000]] },
 ];
 
 function crearTraslados(datos: DatosTaller): void {
@@ -747,6 +830,10 @@ function crearTraslados(datos: DatosTaller): void {
     if (semilla.estado === 'OBSERVADO' || semilla.estado === 'RECHAZADO') {
       historial.push(filaHistorial(datos, 'VERIFICADO', semilla.estado, enFecha(semilla.creada, 11, 2), luis, ROL_APROBADOR, semilla.comentario ?? null));
     }
+    // MFD V2 v1.9: el traslado observado vuelve a Elaborado.
+    if (semilla.estado === 'OBSERVADO') {
+      historial.push(filaHistorial(datos, 'OBSERVADO', 'ELABORADO', enFecha(semilla.creada, 11, 2), USUARIO_SISTEMA, ROL_SISTEMA));
+    }
     // Flujo manual: termina en APROBADO (PROCESADO es solo de los documentos automáticos).
     if (semilla.estado === 'APROBADO') {
       historial.push(filaHistorial(datos, 'VERIFICADO', 'APROBADO', enFecha(semilla.creada, 11, 2), luis, ROL_APROBADOR));
@@ -758,7 +845,7 @@ function crearTraslados(datos: DatosTaller): void {
       numero: numeroDocumento(datos, CODIGO_DOCUMENTO, new Date(creada)),
       catDocumento: TIPO_DOCUMENTO,
       tipoAccion: 'creacion',
-      estado: semilla.estado,
+      estado: semilla.estado === 'OBSERVADO' ? 'ELABORADO' : semilla.estado,
       asuntoMotivo: `[OFICINA GENERAL DE ADMINISTRACIÓN] ${semilla.justificacion}`,
       entidadCreadora: ENTIDAD_CREADORA,
       unidadCreadora: UNIDAD_CREADORA,
@@ -773,7 +860,21 @@ function crearTraslados(datos: DatosTaller): void {
     };
     if (semilla.estado === 'APROBADO') solicitud.fechaAprobacion = ultima;
     datos.solicitudes.push(solicitud);
-    if (semilla.estado === 'APROBADO') registrarTraslado(datos, solicitud, ultima);
+    if (semilla.estado !== 'APROBADO') continue;
+    registrarTraslado(datos, solicitud, ultima);
+    const registro = datos.registrosTraslado[datos.registrosTraslado.length - 1];
+    registro.procesamiento = semilla.procesamiento ?? 'Procesado';
+    registro.procesamientoAutomatico = false;
+    // El Motor no pudo registrarlo: se libera el saldo (registro Inactivo) y el documento pasa a Rechazado.
+    if (registro.procesamiento === 'Rechazado') {
+      registro.estado = 'Inactivo';
+      const fin = enFecha(semilla.creada, 12, 3);
+      registro.procesamientoEn = fin;
+      historial.push(filaHistorial(datos, 'APROBADO', 'RECHAZADO', fin, USUARIO_SISTEMA, ROL_SISTEMA, MOTIVO_PROCESAMIENTO_NO_CULMINADO));
+      solicitud.estado = 'RECHAZADO';
+      solicitud.updatedAt = fin;
+      notificarProcesamientoTraslado(datos, registro, ana.id, fin);
+    }
   }
 }
 
@@ -815,19 +916,19 @@ interface SemillaAsignacion {
 /** Seis documentos de ejemplo: dos aprobados (mueven saldo) y uno en cada estado del flujo. */
 const SEMILLAS_ASIGNACION: SemillaAsignacion[] = [
   { creada: '2026-08-04', estado: 'APROBADO', cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 8 },
-    origen: '0000000032', destinos: [['0000000035', 20000], ['0000000036', 15000]], justificacion: 'Asignar lo recaudado en julio a las cuentas de registro 4 y 5.' },
+    origen: '0000000232', destinos: [['0000000235', 20000], ['0000000273', 15000]], justificacion: 'Asignar lo recaudado en julio a las cuentas de registro 4 y 5.' },
   { creada: '2026-07-10', estado: 'APROBADO', cuenta: RO, periodicidad: { tipo: 'semestral', anio: 2026, mesAsignacion: 7 },
-    origen: '0000000013', destinos: [['0000000015', 1500], ['0000000016', 1000]], justificacion: 'Asignación del primer semestre de recursos directamente recaudados.' },
+    origen: '0000000216', destinos: [['0000000264', 1500], ['0000000252', 1000]], justificacion: 'Asignación del primer semestre del FONCOR.' },
   { creada: '2026-10-08', estado: 'RECHAZADO', cuenta: CUT, periodicidad: { tipo: 'anual', anio: 2025, mesAsignacion: 10 },
-    origen: '0000000034', destinos: [['0000000037', 40000]], justificacion: 'Asignar lo recaudado en 2025 por recursos determinados.',
+    origen: '0000000234', destinos: [['0000000237', 40000]], justificacion: 'Asignar lo recaudado en 2025 por recursos determinados.',
     comentario: '[Información incorrecta] El mes de asignación no corresponde a la periodicidad anual.' },
   { creada: '2026-10-21', estado: 'OBSERVADO', cuenta: RO, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 10 },
-    origen: '0000000012', destinos: [['0000000014', 2000], ['0000000015', 1000]], justificacion: 'Asignar lo recaudado en septiembre a dos cuentas de registro.',
+    origen: '0000000202', destinos: [['0000000262', 2000], ['0000000274', 1000]], justificacion: 'Asignar lo recaudado del FONCOMUN en septiembre a dos cuentas de registro.',
     comentario: 'Detalle en el motivo el destino de los recursos asignados.' },
   { creada: '2026-11-02', estado: 'VERIFICADO', cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
-    origen: '0000000033', destinos: [['0000000035', 10000], ['0000000036', 5000], ['0000000037', 5000]], justificacion: 'Asignar lo recaudado en octubre a tres cuentas de registro.' },
+    origen: '0000000233', destinos: [['0000000235', 10000], ['0000000273', 5000], ['0000000237', 5000]], justificacion: 'Asignar lo recaudado en octubre a tres cuentas de registro.' },
   { creada: '2026-11-12', estado: 'ELABORADO', cuenta: CUT, periodicidad: { tipo: 'semestral', anio: 2026, mesAsignacion: 12 },
-    origen: '0000000034', destinos: [['0000000032', 12000]], justificacion: 'Asignación del segundo semestre de donaciones y transferencias.' },
+    origen: '0000000234', destinos: [['0000000232', 12000]], justificacion: 'Asignación del segundo semestre de donaciones y transferencias.' },
 ];
 
 function crearAsignaciones(datos: DatosTaller): void {

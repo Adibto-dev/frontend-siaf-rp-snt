@@ -253,9 +253,9 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "capa": "ui",
     "importacion": "@siaf/ui/message-box/message-box.component",
     "archivo": "src/app/shared/ui/message-box/message-box.component.ts",
-    "descripcion": "Recuadro informativo de una línea: fondo de superficie baja y un texto secundario.\n\nÚsalo para avisos o notas breves dentro de un formulario o sección. Ya existe en el kit y se\nreinventó a mano alguna vez: no vuelvas a maquetar este bloque. Para el estado vacío con título y\nlupa, el componente canónico es `empty-section`.",
+    "descripcion": "Recuadro informativo: fondo de superficie baja y un texto secundario. El texto va en `text` o, si necesita\nnegritas o varias partes, como contenido proyectado (`<message-box>Texto con <strong>código</strong></message-box>`).\n\nÚsalo para avisos o notas breves dentro de un formulario o sección. Ya existe en el kit y se\nreinventó a mano alguna vez: no vuelvas a maquetar este bloque. Para el estado vacío con título y\nlupa, el componente canónico es `empty-section`.",
     "usaSesion": false,
-    "proyectaContenido": false,
+    "proyectaContenido": true,
     "entradas": [
       {
         "nombre": "text",
@@ -266,7 +266,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       }
     ],
     "eventos": [],
-    "usar": "- Como marcador gris de una sección que aún no tiene contenido: «No se han adjuntado archivos…» en el\n  documento de sustento de la carga masiva del Plan de Cuentas.\n- Para una nota breve y fija dentro de un formulario, sin tono de éxito, advertencia ni error.\n- Ya va dentro de `empty-section`, donde muestra el mensaje inicial o el valor elegido.",
+    "usar": "- Como marcador gris de una sección que aún no tiene contenido: «No se han adjuntado archivos…» en el\n  documento de sustento de la carga masiva del Plan de Cuentas.\n- Para una nota breve y fija dentro de un formulario, sin tono de éxito, advertencia ni error.\n- Para explicar el alcance de una lista acotada por una regla, encima del buscador: «Solo se muestran cuentas con el\n  mismo recurso que la cuenta de origen…» en el panel de destinos de la asignación financiera, con los códigos en\n  negrita (contenido proyectado).\n- Ya va dentro de `empty-section`, donde muestra el mensaje inicial o el valor elegido.",
     "evitar": "- Para el patrón título + lupa + recuadro: usar `empty-section`.\n- Para avisos con tono (información, advertencia, error) o que deben anunciarse: usar `siaf-alert`.\n- Para confirmar una acción que acaba de terminar: usar `siaf-snackbar`.\n- Para una pantalla de consulta sin resultados: usar `siaf-empty-state`.",
     "teclado": "- No recibe foco: no es interactivo.",
     "accesibilidad": "- **1.3.1 Información y relaciones (A)**: es un párrafo dentro de un recuadro, sin rol ni encabezado propio:\n  el título lo pone la sección que lo contiene.\n- **1.4.3 Contraste mínimo (AA)**: `text-neutral-medium` sobre `bg-surfaces-surface-low`, 13.46:1 en claro y\n  12.09:1 en oscuro.\n- **4.1.3 Mensajes de estado (AA)**: no es región viva: si el texto cambia tras una acción, no se anuncia.",
@@ -2887,6 +2887,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       },
       {
+        "nombre": "error",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Marca el ítem con error: borde y marca lateral rojos; la cabecera y el detalle no cambian de fondo. El color no basta (1.4.1): el padre pone en la cabecera un ícono con el error en `siafTooltip` y nombre accesible."
+      },
+      {
         "nombre": "expanded",
         "tipo": "boolean",
         "porDefecto": null,
@@ -2906,10 +2913,10 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       }
     ],
-    "usar": "- Ítems de una lista que se revisan de a uno: un documento o un asiento con su resumen en la cabecera y todos sus\n  datos al abrir.\n- Cuando además el usuario puede quitar el ítem con la X y el padre decide qué pasa con `closed`.\n- Cada cuenta principal del traslado entre cuentas de registros, con sus cuentas asignadas al abrir; empieza\n  cerrada y `[(expanded)]` sirve para abrir la primera o recordar el estado.",
+    "usar": "- Ítems de una lista que se revisan de a uno: un documento o un asiento con su resumen en la cabecera y todos sus\n  datos al abrir.\n- Cuando además el usuario puede quitar el ítem con la X y el padre decide qué pasa con `closed`.\n- `[error]=\"true\"` cuando el ítem tiene algo que corregir y arriba hay un `siaf-alert` que lo resume: la tarjeta\n  dice dónde está el problema (borde y marca en rojo) y el campo, qué corregir; junto al dato con error, un ícono\n  enfocable con el detalle en tooltip, como el importe a trasladar del traslado.\n- Cada cuenta principal del traslado entre cuentas de registros, con sus cuentas asignadas al abrir; empieza\n  cerrada y `[(expanded)]` sirve para abrir la primera o recordar el estado.",
     "evitar": "- Para 2 o más registros comparables en una solicitud: usar la grilla estándar (`siaf-table-controls` + tabla +\n  `siaf-pagination`).\n- Para el único ítem elegido desde un panel lateral, sin detalle que desplegar: usar `siaf-summary-card`.\n- Para secciones con título y menú ⋮, sin X: usar `siaf-expansion-panel`; para preguntas de solo texto,\n  `siaf-accordion`.\n- Con la X visible en modo consulta: ocultarla con `[closable]=\"false\"`.",
     "teclado": "- **Tab**: pasa por la flecha, lo que el padre proyecte en la cabecera y la X.\n- **Enter / Espacio** en la flecha: abren o cierran el detalle y emiten `expandedChange`.\n- **Enter / Espacio** en la X: emiten `closed`; si el padre quita la tarjeta, el foco no se mueve solo.",
-    "accesibilidad": "- **4.1.2 Nombre, función y valor (A)**: la flecha es un `button` con `aria-expanded`, `aria-controls` hacia el\n  detalle y nombre «Expandir detalle» / «Contraer detalle»; la X toma su nombre de `closeLabel`, que el padre debe\n  completar con el ítem (por ejemplo «Quitar documento PAA-…») cuando hay varias tarjetas.\n- **1.3.1 Información y relaciones (A)**: el detalle abierto es `role=\"region\"` rotulado por la cabecera\n  (`aria-labelledby`).\n- **1.1.1 Contenido no textual (A)**: la marca azul y los íconos de los botones son decorativos (`aria-hidden`).\n- **1.4.1 Uso del color (A)**: abierta o cerrada se distingue por la flecha y por el detalle visible; la marca azul\n  no indica estado.\n- **2.4.3 Orden del foco (A)**: al quitar la tarjeta, el padre debe llevar el foco al ítem siguiente o a la acción\n  de agregar: el componente no lo mueve.\n- **2.4.7 Foco visible (AA)**: los dos botones muestran un contorno de 2 px `border-states-focus` separado 2 px.\n- **1.4.11 Contraste no textual (AA)**: ese contorno es el azul del kit (`border-states-focus`, 5.35:1 claro /\n  10.15:1 oscuro sobre la superficie).\n- **2.5.8 Tamaño del objetivo (AA)**: flecha y X miden 32 × 32 px.",
+    "accesibilidad": "- **4.1.2 Nombre, función y valor (A)**: la flecha es un `button` con `aria-expanded`, `aria-controls` hacia el\n  detalle y nombre «Expandir detalle» / «Contraer detalle»; la X toma su nombre de `closeLabel`, que el padre debe\n  completar con el ítem (por ejemplo «Quitar documento PAA-…») cuando hay varias tarjetas.\n- **1.3.1 Información y relaciones (A)**: el detalle abierto es `role=\"region\"` rotulado por la cabecera\n  (`aria-labelledby`).\n- **1.1.1 Contenido no textual (A)**: la marca azul y los íconos de los botones son decorativos (`aria-hidden`).\n- **1.4.1 Uso del color (A)**: abierta o cerrada se distingue por la flecha y por el detalle visible; la marca azul\n  no indica estado.\n- **1.4.1 Uso del color (A)**: con `error`, el rojo acompaña al ícono que el padre pone en la cabecera, con el error como nombre accesible y tooltip.\n- **2.4.3 Orden del foco (A)**: al quitar la tarjeta, el padre debe llevar el foco al ítem siguiente o a la acción\n  de agregar: el componente no lo mueve.\n- **2.4.7 Foco visible (AA)**: los dos botones muestran un contorno de 2 px `border-states-focus` separado 2 px.\n- **1.4.11 Contraste no textual (AA)**: ese contorno es el azul del kit (`border-states-focus`, 5.35:1 claro /\n  10.15:1 oscuro sobre la superficie).\n- **2.5.8 Tamaño del objetivo (AA)**: flecha y X miden 32 × 32 px.",
     "figma": [
       {
         "nodo": "19632:66",
@@ -2954,6 +2961,12 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         ]
       },
       {
+        "token": "--sys-color-border-feedback-danger",
+        "via": [
+          "var()"
+        ]
+      },
+      {
         "token": "--sys-color-border-states-enabled",
         "via": [
           "var()"
@@ -2961,6 +2974,12 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       },
       {
         "token": "--sys-color-border-states-focus",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-icon-feedback-light-danger",
         "via": [
           "var()"
         ]
@@ -3236,6 +3255,20 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "porDefecto": "[]",
         "requerida": false,
         "descripcion": null
+      },
+      {
+        "nombre": "compact",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Forma para paneles laterales: sin tarjeta, chips que pasan de línea y «Limpiar todos» de texto."
+      },
+      {
+        "nombre": "removable",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Cada chip con su × para quitar ese filtro: emite `removed` con su `key` (o `label`)."
       }
     ],
     "eventos": [
@@ -3243,16 +3276,23 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "nombre": "cleared",
         "tipo": "void",
         "descripcion": null
+      },
+      {
+        "nombre": "removed",
+        "tipo": "string",
+        "descripcion": null
       }
     ],
-    "usar": "- Arriba de los resultados de Consultas y reportes (plan de cuentas, asiento de ajuste, catálogo de tipos de\n  asiento y libros contables) para mostrar con qué criterios se buscó.\n- Con varios criterios o varios valores por criterio: cada chip lee «Etiqueta: valor, valor» en una sola línea.\n- Para volver al inicio de la consulta con un solo botón: «Quitar filtros» emite `cleared`.",
-    "evitar": "- Para elegir o cambiar un filtro: los chips no son interactivos; usar `siaf-filter-pill` (opciones cerradas) o\n  `siaf-custom-filter` (condiciones).\n- Para quitar un solo criterio: no hay × por chip; usar `siaf-filter-pill`, que limpia su propio valor.\n- Rehacer la sección con `siaf-tag` sueltos en cada módulo: ya estuvo clonada en tres.\n- Para el bloque «Parámetros aplicados» de la Guía de Estructura de Pantallas (tarjetas con ícono, nombre y valor):\n  es otro componente, `siaf-parametros-aplicados`. Las consultas de hoy siguen con estos chips.",
-    "teclado": "- **Tab**: llega al botón «Quitar filtros»; los chips no reciben foco.\n- **Enter / Espacio**: quitan todos los filtros (emite `cleared`). El botón sigue `siaf-button`.",
+    "usar": "- Arriba de los resultados de Consultas y reportes (plan de cuentas, asiento de ajuste, catálogo de tipos de\n  asiento y libros contables) para mostrar con qué criterios se buscó.\n- Con varios criterios o varios valores por criterio: cada chip lee «Etiqueta: valor, valor» en una sola línea.\n- Para volver al inicio de la consulta con un solo botón: «Quitar filtros» emite `cleared`.\n- Con `compact` y `removable` en un panel lateral con filtros (`siaf-selection-side-nav`): sin tarjeta, los chips\n  pasan de línea, cada uno con su × (`removed` con su `key`) y «Limpiar todos» al pie (`cleared`).",
+    "evitar": "- Para elegir o cambiar un filtro: los chips no son interactivos; usar `siaf-filter-pill` (opciones cerradas) o\n  `siaf-custom-filter` (condiciones).\n- Sin `removable` para quitar un solo criterio: con `removable` cada chip trae su × y emite `removed`.\n- Rehacer la sección con `siaf-tag` sueltos en cada módulo: ya estuvo clonada en tres.\n- Para el bloque «Parámetros aplicados» de la Guía de Estructura de Pantallas (tarjetas con ícono, nombre y valor):\n  es otro componente, `siaf-parametros-aplicados`. Las consultas de hoy siguen con estos chips.",
+    "teclado": "- **Tab**: llega al botón «Quitar filtros» (o «Limpiar todos»); sin `removable` los chips no reciben foco, con\n  `removable` la × de cada chip sí.\n- **Enter / Espacio**: quitan todos los filtros (emite `cleared`). El botón sigue `siaf-button`.",
     "accesibilidad": "- **1.3.1 Información y relaciones (A)**: `<section>` con título `<h3>` «Filtros aplicados de búsqueda»; cada chip\n  se lee como texto «Etiqueta: valores».\n- **1.4.3 Contraste mínimo (AA)**: el título va en `text-neutral-medium` (14.53:1 / 12.87:1) y los chips son\n  `siaf-tag` `input` elegidos, con `text-neutral-activated` sobre la capa `bg-states-light-selected` (7.69:1 /\n  17.15:1).\n- **Pendiente · 2.5.3 Etiqueta en el nombre (A)**: el botón muestra «Quitar filtros», pero su `ariaLabel` es\n  «Quitar todos los filtros», que no contiene el texto visible tal cual (afecta al control por voz).\n- **Pendiente · 2.1.1 Teclado (A)**: el carril de chips se desplaza sin barra y sin `tabindex`; los chips que no\n  caben quedan cortados y, con teclado, dependen de que el navegador enfoque el contenedor (el lector los lee todos).\n- **Pendiente · 2.4.3 Orden del foco (A)**: en las cuatro Consultas, `cleared` devuelve la pantalla al estado vacío\n  y el bloque desaparece con el foco adentro; el padre debe llevarlo (p. ej. al botón «Búsqueda» de la cabecera).\n- **2.4.7 Foco visible (AA)**: el botón es `siaf-button`: borde `border-states-focus` (5.35:1 / 10.15:1) y capa.\n- **2.5.8 Tamaño del objetivo (AA)**: el botón mide 40 px de alto.",
     "figma": [],
     "aria": {
       "roles": [],
-      "atributos": []
+      "atributos": [
+        "aria-labelledby"
+      ]
     },
     "tokens": [
       {
@@ -3287,6 +3327,12 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         ]
       },
       {
+        "token": "--sys-gap-base-xs",
+        "via": [
+          "gap-siaf-xs"
+        ]
+      },
+      {
         "token": "--sys-radius-md",
         "via": [
           "rounded-siaf-md"
@@ -3297,7 +3343,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       "siaf-button",
       "siaf-tag"
     ],
-    "sinUso": true
+    "sinUso": false
   },
   {
     "selector": "siaf-create-document",
@@ -3724,7 +3770,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "usar": "- Para un listado corto de solo lectura con texto plano en cada celda (número, documento, estado como texto), sin\n  acciones por fila.\n- Hoy solo la pinta `siaf-table`, que ninguna pantalla usa: es la base para un listado nuevo antes de escribir otra\n  `<table>` a mano.",
     "evitar": "- Para celdas con enlace al documento, tag de estado, checkbox o historial: `siaf-documents-records-table`.\n- Para seleccionar o paginar: no lo hace sola; va dentro de la grilla estándar (`siaf-table-controls` arriba y\n  `siaf-pagination` con `position=\"Bottom\"` y `rowPage` abajo).\n- Para ítems sin columnas (título, descripción, ícono): `siaf-list`.",
     "teclado": "- No recibe foco: no es interactiva. Si las filas pasan el alto máximo, el contenedor con scroll no lleva\n  `tabindex`: desplazarlo con el teclado depende del navegador.",
-    "accesibilidad": "- **1.3.1 Información y relaciones (A)**: `<table>` con `<thead>`, `<tbody>` y un `<th>` por columna (sin `scope`,\n  que con una sola fila de cabecera no hace falta). No admite `<caption>` ni `ariaLabel`: el padre debe titularla\n  con un encabezado cercano. No ordena columnas, así que no aplica `aria-sort`.\n- **1.4.3 Contraste mínimo (AA)**: celdas en `text-neutral-high` sobre la superficie (16.29:1 / 16.53:1); la\n  cabecera, en `text-neutral-high` sobre `bg-surfaces-surface-high` (más que `text-neutral-medium` en ese fondo,\n  11.46:1 / 11.39:1).",
+    "accesibilidad": "- **1.3.1 Información y relaciones (A)**: `<table>` con `<thead>`, `<tbody>` y un `<th>` por columna (sin `scope`,\n  que con una sola fila de cabecera no hace falta). No admite `<caption>` ni `ariaLabel`: el padre debe titularla\n  con un encabezado cercano. Ordena por columna: cada `th` es `th[siafOrdenable]`, con `aria-sort`.\n- **1.4.3 Contraste mínimo (AA)**: celdas en `text-neutral-high` sobre la superficie (16.29:1 / 16.53:1); la\n  cabecera, en `text-neutral-high` sobre `bg-surfaces-surface-high` (más que `text-neutral-medium` en ese fondo,\n  11.46:1 / 11.39:1).",
     "figma": [],
     "aria": {
       "roles": [],
@@ -5176,6 +5222,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       },
       {
+        "nombre": "orden",
+        "tipo": "OrdenTabla | null",
+        "porDefecto": "null",
+        "requerida": false,
+        "descripcion": "Columna ordenada (cabeceras `th[siafOrdenable]`); el padre ordena las filas antes de paginar."
+      },
+      {
         "nombre": "recordRoute",
         "tipo": "((row: DocumentsRecordsRow) => string) | null",
         "porDefecto": "null",
@@ -5218,6 +5271,11 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       },
       {
+        "nombre": "ordenChange",
+        "tipo": "OrdenTabla | null",
+        "descripcion": null
+      },
+      {
         "nombre": "rowActionTriggered",
         "tipo": "DocumentsRecordsRowActionEvent",
         "descripcion": "Clic en una de `rowActions` (solo en Registros)."
@@ -5228,10 +5286,10 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       }
     ],
-    "usar": "- En las pestañas Documentos / Registros de `siaf-documents-records-page` (plan de cuentas, asiento de ajuste,\n  catálogo de ajuste, catálogos de eventos, apertura contable y contabilización).\n- Cuando las columnas vienen de configuración (`DocumentsRecordsColumn` con `kind`, `align` y `widthClass`) y el\n  panel de columnas decide cuáles se ven.\n- Con `headerGroup` en columnas seguidas para agruparlas bajo una cabecera común (Saldos iniciales: «Cuenta\n  bancaria», «Libro bancos» y «Documentos»): la cabecera pasa a dos filas.\n- Con `rowActions` para íconos por fila en Registros antes del historial (Saldos iniciales: ver documento de\n  sustento, deshabilitado sin archivo, y ver saldos iniciales libretas); se deshabilitan por fila con `disabled`.\n- Con `selectionDisabled` para dejar marcables solo los documentos de la acción masiva: Elaborados para el creador\n  (Verificar) y Verificados para el aprobador (Aprobar). En Registros todas las filas son marcables (para exportar).",
+    "usar": "- En las pestañas Documentos / Registros de `siaf-documents-records-page` (plan de cuentas, asiento de ajuste,\n  catálogo de ajuste, catálogos de eventos, apertura contable y contabilización).\n- Cuando las columnas vienen de configuración (`DocumentsRecordsColumn` con `kind`, `align` y `widthClass`) y el\n  panel de columnas decide cuáles se ven.\n- Con `headerGroup` en columnas seguidas para agruparlas bajo una cabecera común (Saldos iniciales: «Cuenta\n  bancaria», «Libro bancos» y «Documentos»): la cabecera pasa a dos filas.\n- Con `stickyRight` en las últimas columnas para fijarlas a la derecha, junto a las acciones, al desplazar la tabla\n  (Traslados: «Imp. a trasladar»); su ancho sale de `widthClass` en px y la primera lleva la línea que las separa.\n  Las acciones también van fijas, con el ancho de sus íconos.\n- Con `rowActions` para íconos por fila en Registros antes del historial (Saldos iniciales: ver documento de\n  sustento, deshabilitado sin archivo, y ver saldos iniciales libretas); se deshabilitan por fila con `disabled`.\n- Con `selectionDisabled` para dejar marcables solo los documentos de la acción masiva: Elaborados para el creador\n  (Verificar) y Verificados para el aprobador (Aprobar). En Registros todas las filas son marcables (para exportar).",
     "evitar": "- Para un listado de solo lectura con texto plano: `siaf-table`.\n- Usarla sola, sin barra ni paginado: va dentro de la grilla estándar (`siaf-table-controls` arriba, con el\n  seleccionar todo, y `siaf-pagination` con `position=\"Bottom\"` y `rowPage` abajo).\n- Mientras llegan las filas: `siaf-table-skeleton` con las mismas columnas y `minWidthClass`, no la tabla vacía.\n- Copiar su marcado en otra pantalla: `siaf-tray-documents-view` todavía tiene una tabla parecida hecha a mano.",
     "teclado": "- **Tab**: recorre, fila por fila, el checkbox, el enlace al documento y el botón de historial;\n  un checkbox deshabilitado queda fuera.\n- **Espacio**: marca o desmarca el checkbox de la fila (emite `selectionChanged`).\n- **Enter**: en el enlace, abre el documento (`routerLink`).\n- **Enter / Espacio**: en el botón de historial, emiten `historyOpened`; en una acción de `rowActions`,\n  `rowActionTriggered`. Una acción deshabilitada queda fuera del Tab.",
-    "accesibilidad": "- **1.3.1 Información y relaciones (A)**: `<table>` con `<thead>` y un `<th scope=\"col\">` por columna; los grupos\n  (`headerGroup`) van en una primera fila con `<th scope=\"colgroup\">` y `colspan` (línea abajo y a los lados del grupo, solo en la cabecera), y las columnas sueltas y las del\n  checkbox e historial ocupan las dos filas (`rowspan`). Las del checkbox y del historial tienen el `<th>` vacío. No\n  ordena columnas, así que no aplica `aria-sort`.\n- **Pendiente · 4.1.2 Nombre, función y valor (A)**: el checkbox de cada fila no tiene nombre (ni `aria-label` ni\n  `<label>`). El botón de historial sí lleva `aria-label`, pero en Registros dice siempre «Ver historial de cuenta\n  contable», también en los asientos de ajuste.\n- **Pendiente · 2.1.1 Teclado (A)**: la fila no es clicable y sus acciones son nativas, pero el texto completo de\n  las cabeceras y celdas cortadas solo sale con `siafTooltip` al pasar el mouse: esas celdas no reciben foco (el\n  enlace sí lo muestra al enfocarlo).\n- **1.4.13 Contenido en hover o foco (AA)**: ese tooltip se cierra con Escape y se puede recorrer con el puntero.\n- **Pendiente · 1.4.3 Contraste mínimo (AA)**: el enlace va en `text-neutral-high` (16.29:1 / 16.53:1) y «Nuevo» en\n  blanco sobre `bg-brand-primary` (8.79:1 / 6.67:1), pero la etiqueta Observado de `siaf-flow-status-tag` (también\n  Pendiente y Fallido) da 3.39:1 en claro, y el enlace en hover (`text-brand-primary`) pinta en oscuro con\n  `bg-brand-primary` (2.66:1 sobre la superficie).\n- **1.4.1 Uso del color (A)**: los estados llevan su nombre en la etiqueta y «Nuevo» es texto.\n- **2.4.7 Foco visible (AA)**: sin estilo propio: enlace, checkbox y botón muestran el anillo nativo del navegador.\n- **2.5.8 Tamaño del objetivo (AA)**: botón de historial de 32 px; el checkbox mide 16 px, pero cumple por\n  espaciado (celda de 40 × 58 px).",
+    "accesibilidad": "- **1.3.1 Información y relaciones (A)**: `<table>` con `<thead>` y un `<th scope=\"col\">` por columna; los grupos\n  (`headerGroup`) van en una primera fila con `<th scope=\"colgroup\">` y `colspan` (línea abajo y a los lados del grupo, solo en la cabecera), y las columnas sueltas y las del\n  checkbox e historial ocupan las dos filas (`rowspan`). Las del checkbox y del historial tienen el `<th>` vacío.\n  Ordena por columna: cada cabecera de datos es `th[siafOrdenable]`, con `aria-sort`.\n- **Pendiente · 4.1.2 Nombre, función y valor (A)**: el checkbox de cada fila no tiene nombre (ni `aria-label` ni\n  `<label>`). El botón de historial sí lleva `aria-label`, pero en Registros dice siempre «Ver historial de cuenta\n  contable», también en los asientos de ajuste.\n- **Pendiente · 2.1.1 Teclado (A)**: la fila no es clicable y sus acciones son nativas, pero el texto completo de\n  con `cellTooltipKey`, la celda muestra en el tooltip otro texto de la fila (la lista detrás de «248 cuentas»);\n  las cabeceras y celdas cortadas solo sale con `siafTooltip` al pasar el mouse: esas celdas no reciben foco (el\n  enlace sí lo muestra al enfocarlo).\n- **1.4.13 Contenido en hover o foco (AA)**: ese tooltip se cierra con Escape y se puede recorrer con el puntero.\n- **Pendiente · 1.4.3 Contraste mínimo (AA)**: el enlace va en `text-neutral-high` (16.29:1 / 16.53:1) y «Nuevo» en\n  blanco sobre `bg-brand-primary` (8.79:1 / 6.67:1), pero la etiqueta Observado de `siaf-flow-status-tag` (también\n  Pendiente y Fallido) da 3.39:1 en claro, y el enlace en hover (`text-brand-primary`) pinta en oscuro con\n  `bg-brand-primary` (2.66:1 sobre la superficie).\n- **1.4.1 Uso del color (A)**: los estados llevan su nombre en la etiqueta y «Nuevo» es texto.\n- **2.4.7 Foco visible (AA)**: sin estilo propio: enlace, checkbox y botón muestran el anillo nativo del navegador.\n- **2.5.8 Tamaño del objetivo (AA)**: botón de historial de 32 px; el checkbox mide 16 px, pero cumple por\n  espaciado (celda de 40 × 58 px).",
     "figma": [],
     "aria": {
       "roles": [
@@ -5336,7 +5394,8 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       "[siafTooltip]",
       "siaf-flow-status-tag",
       "siaf-icon",
-      "siaf-record-status-tag"
+      "siaf-record-status-tag",
+      "siaf-status-tag"
     ],
     "sinUso": false
   },
@@ -6450,6 +6509,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       },
       {
+        "nombre": "searchable",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "En `select` y `select-multiple`, un buscador arriba de la lista que la filtra por la etiqueta (sin tildes ni mayúsculas), con «Sin resultados» cuando nada coincide. Para listas largas de un filtro (ej. Beneficiario, con decenas de entidades)."
+      },
+      {
         "nombre": "selectAllLabel",
         "tipo": "string",
         "porDefecto": "''",
@@ -6504,14 +6570,16 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       }
     ],
-    "usar": "- Para los campos de una línea de las solicitudes y de Admin: nombre de clase de ajuste, número de documento o\n  correo institucional del usuario.\n- En una tabla, panel o modal con scroll: la lista del select flota sobre la página (no la recorta el contenedor),\n  abre hacia arriba si abajo no hay espacio y sigue al campo con el scroll.\n- Dentro de una celda de tabla: sin `label` (la cabecera ya nombra la columna) y con `ariaLabel` para el lector\n  de pantalla, ej. `[ariaLabel]=\"'Importe ' + fila.id\"`. Para un importe, `ejemplo=\"0.00\"`: muestra el formato en\n  gris mientras está vacío sin volverse etiqueta (`placeholder` sí es etiqueta: flota y nombra al campo).\n- `type=\"select\"` o `select-multiple` para listas cortas y cerradas: tipo de plan contable, tipo de libro y mes,\n  ámbitos institucionales o estados en los paneles de búsqueda.\n- `type=\"decimal\"` para importes, como el importe de cada cuenta del asiento de ajuste; `number` solo para enteros.\n- `select-multiple` con `selectAllLabel=\"Seleccionar todo\"` en los paneles de parámetros de las consultas: casillas,\n  la fila para marcar todas y el valor en una línea.\n- Con `trailingIcon` y `trailingButtonLabel` para una acción dentro del campo: «Buscar» en la bandeja de documentos\n  y en `siaf-records-search-toolbar`, «Mostrar contraseña» en el login.",
+    "usar": "- Para los campos de una línea de las solicitudes y de Admin: nombre de clase de ajuste, número de documento o\n  correo institucional del usuario.\n- En una tabla, panel o modal con scroll: la lista del select flota sobre la página (no la recorta el contenedor),\n  abre hacia arriba si abajo no hay espacio y sigue al campo con el scroll.\n- Dentro de una celda de tabla: sin `label` (la cabecera ya nombra la columna) y con `ariaLabel` para el lector\n  de pantalla, ej. `[ariaLabel]=\"'Importe ' + fila.id\"`. Para un importe, `ejemplo=\"0.00\"`: muestra el formato en\n  gris mientras está vacío sin volverse etiqueta (`placeholder` sí es etiqueta: flota y nombra al campo).\n- `type=\"select\"` o `select-multiple` para listas cortas y cerradas: tipo de plan contable, tipo de libro y mes,\n  ámbitos institucionales o estados en los paneles de búsqueda.\n- `type=\"decimal\"` para importes, como el importe de cada cuenta del asiento de ajuste; `number` solo para enteros.\n- `select-multiple` con `selectAllLabel=\"Seleccionar todo\"` en los paneles de parámetros de las consultas: casillas,\n  la fila para marcar todas y el valor en una línea.\n- `type=\"select\"` o `select-multiple` con `[searchable]=\"true\"` para un filtro con decenas de opciones que se buscan por nombre, como\n  Beneficiario en los paneles de cuentas del traslado: un buscador arriba de la lista y «Sin resultados».\n- Con `trailingIcon` y `trailingButtonLabel` para una acción dentro del campo: «Buscar» en la bandeja de documentos\n  y en `siaf-records-search-toolbar`, «Mostrar contraseña» en el login.",
     "evitar": "- Para fechas: usar `siaf-date-time-picker`, no `trailingIcon=\"calendar_today\"` (como la vigencia del formulario de\n  cuenta contable).\n- Para textos largos (justificación, glosa, descripción): usar `text-area-control`.\n- Para elegir de un catálogo largo que hay que buscar (los atributos del evento, por ejemplo): usar `empty-section`\n  con `siaf-selection-side-nav`; para un Sí/No, `siaf-radio-group` con `[inline]`.\n- `type=\"number\"` para importes: el campo se vacía al teclear el separador; usar `decimal`.",
-    "teclado": "- **Tab**: enfoca el campo o el botón del select; el botón de `trailingIcon` es otra parada.\n- **Texto, número, decimal, correo y contraseña**: el teclado nativo del `<input>`; en `decimal` se descarta lo que\n  no sea dígito o separador (la coma se guarda como punto) y al salir se completan los decimales.\n- **Enter / Espacio** (select): abren o cierran la lista; al abrir, el foco entra en la opción elegida (o en la\n  primera), que siguen `siaf-select-options` (flechas, Inicio y Fin).\n- **Escape** (select): cierra la lista y el foco vuelve al botón del campo; salir de la lista con Tab también la\n  cierra. Con la lista abierta, Escape no cierra el panel que contiene al campo.",
+    "teclado": "- **Tab**: enfoca el campo o el botón del select; el botón de `trailingIcon` es otra parada.\n- **Texto, número, decimal, correo y contraseña**: el teclado nativo del `<input>`; en `decimal` se descarta lo que\n  no sea dígito o separador (la coma se guarda como punto) y al salir se completan los decimales.\n- **Enter / Espacio** (select): abren o cierran la lista; al abrir, el foco entra en la opción elegida (o en la\n  primera), que siguen `siaf-select-options` (flechas, Inicio y Fin).\n- Con `searchable`, al abrir el foco entra en el buscador; **Flecha abajo** pasa a la primera opción de la lista.\n- **Escape** (select): cierra la lista y el foco vuelve al botón del campo; salir de la lista con Tab también la\n  cierra. Con la lista abierta, Escape no cierra el panel que contiene al campo.",
     "accesibilidad": "- **Pendiente · 1.3.1 Información y relaciones (A)**: en los tipos de texto el `<label>` envuelve el `<input>`, pero\n  la etiqueta flotante solo existe con foco o valor, y la ayuda y el error, dentro del mismo `<label>`, se suman al\n  nombre en vez de ir por `aria-describedby`. Con `hint` y el campo vacío, la ayuda desplaza al `placeholder` como\n  nombre.\n- **Pendiente · 3.3.1 Identificación de errores (A)**: el error se ve (borde rojo de 2 px, ícono y texto), pero el\n  `<input>` no publica `aria-invalid` y el texto no se anuncia al aparecer; con `state=\"error\"` y sin `error`, el\n  aviso es solo el color del borde.\n- **Pendiente · 3.3.2 Etiquetas o instrucciones (A)**: el `<input>` de texto publica `aria-required`, pero en `select`\n  y `select-multiple` el obligatorio es solo el asterisco: el botón no lo publica.\n- **4.1.2 Nombre, función y valor (A)**: el select es un `<button>` con `aria-haspopup=\"listbox\"`, `aria-expanded` y\n  `aria-label` con la etiqueta. El botón de `trailingIcon` se nombra con `trailingButtonLabel`: el padre debe darlo\n  o queda sin nombre.\n- **Pendiente · 4.1.2 Nombre, función y valor (A)**: el `aria-label` del select tapa el valor elegido, que no se\n  anuncia; «Limpiar» y la X de cada chip son `span` con `role=\"button\"` anidados dentro del botón, cuyos hijos son\n  presentacionales.\n- **Pendiente · 2.1.1 Teclado (A)**: «Limpiar» (`clearable`) y «Quitar» de cada chip tienen `tabindex=\"-1\"`: solo\n  funcionan con el mouse (en `select-multiple` se puede desmarcar desde la lista).\n- **2.4.3 Orden del foco (A)**: con `siafFoco`, al abrir el select el foco entra en la opción elegida y al elegir en\n  `select`, cerrar con Escape o salir con Tab vuelve al botón del campo.\n- **2.4.7 Foco visible (AA)**: el foco pinta el borde de 2 px `border-states-focus` (5.35:1 claro / 10.15:1 oscuro),\n  también en éxito (el select con valor) y al llegar con Tab al botón del select. Con error, el borde sigue rojo y el\n  foco se ve en un contorno azul de 2 px por fuera.\n- **Pendiente · 1.4.11 Contraste no textual (AA)**: el borde del campo vacío es `border-states-enabled` (2.44:1\n  claro, 2.59:1 oscuro).\n- **1.4.3 Contraste mínimo (AA)**: texto `text-neutral-medium` 14.53:1, valor del select `text-neutral-high` 16.29:1,\n  etiqueta y `placeholder` `text-neutral-low` 5.01:1 y error `text-feedback-danger` 9.84:1.",
     "figma": [],
     "aria": {
       "roles": [
-        "button"
+        "button",
+        "option",
+        "status"
       ],
       "atributos": [
         "aria-expanded",
@@ -6547,9 +6615,16 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         ]
       },
       {
+        "token": "--sys-color-bg-surfaces-floating",
+        "via": [
+          "var()"
+        ]
+      },
+      {
         "token": "--sys-color-bg-surfaces-surface",
         "via": [
-          "bg-surface"
+          "bg-surface",
+          "var()"
         ]
       },
       {
@@ -6584,6 +6659,12 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       },
       {
         "token": "--sys-color-border-states-hover",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-divider-default",
         "via": [
           "var()"
         ]
@@ -6638,9 +6719,16 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         ]
       },
       {
+        "token": "--sys-gap-base-sm",
+        "via": [
+          "py-siaf-sm"
+        ]
+      },
+      {
         "token": "--sys-gap-base-xs",
         "via": [
           "gap-siaf-xs",
+          "p-siaf-xs",
           "px-siaf-xs",
           "py-siaf-xs"
         ]
@@ -6655,13 +6743,21 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       {
         "token": "--sys-radius-md",
         "via": [
-          "rounded-siaf-md"
+          "rounded-b-siaf-md",
+          "rounded-siaf-md",
+          "rounded-t-siaf-md"
         ]
       },
       {
         "token": "--sys-radius-sm",
         "via": [
           "rounded-siaf-sm"
+        ]
+      },
+      {
+        "token": "--sys-shadow-elevation-1",
+        "via": [
+          "shadow-siaf-elevation-1"
         ]
       }
     ],
@@ -9098,7 +9194,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "capa": "ui",
     "importacion": "@siaf/ui/popover/popover.component",
     "archivo": "src/app/shared/ui/popover/popover.component.ts",
-    "descripcion": "Popover: panel flotante anclado a un disparador, con título, texto y acciones de texto al pie\n(Figma UI KIT, nodo 9059:20300: «Full», «Title + Content» y «Content + Actions»).\n\nEl disparador se proyecta con el atributo `popover-trigger` y el padre controla `open`. Se arman los\ntres tipos con `title`, `text` y `actions`; para contenido más rico, lo que se proyecte sin atributo va\ndebajo del texto. Emite `closed` con Escape o al pulsar fuera, y `action` al elegir un botón.\n\nPara el texto completo de algo truncado va `siafTooltip`; para una lista de opciones, `siaf-menu` o\n`siaf-icon-dropdown-menu`.",
+    "descripcion": "Popover: panel flotante anclado a un disparador, con título, texto y acciones de texto al pie\n(Figma UI KIT, nodo 9059:20300: «Full», «Title + Content» y «Content + Actions»).\n\nEl disparador se proyecta con el atributo `popover-trigger` y el padre controla `open`. Flota como `siafTooltip`\n(`position: fixed`, nunca lo recorta una card): debajo del disparador y, si no entra, arriba; siempre dentro de la\nventana (si no entra ni arriba ni abajo, se limita al alto libre y desplaza por dentro), y sigue al disparador al\ndesplazar la página. Se arman los\ntres tipos con `title`, `text` y `actions`; para contenido más rico, lo que se proyecte sin atributo va\ndebajo del texto. Emite `closed` con Escape o al pulsar fuera, y `action` al elegir un botón.\n\nPara el texto completo de algo truncado va `siafTooltip`; para una lista de opciones, `siaf-menu` o\n`siaf-icon-dropdown-menu`.",
     "usaSesion": false,
     "proyectaContenido": true,
     "entradas": [
@@ -9143,6 +9239,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "porDefecto": "''",
         "requerida": false,
         "descripcion": null
+      },
+      {
+        "nombre": "width",
+        "tipo": "number",
+        "porDefecto": "268",
+        "requerida": false,
+        "descripcion": "Ancho del panel en px: 268 (kit) por defecto; 440 para una ayuda con listas, como las del traslado."
       }
     ],
     "eventos": [
@@ -9157,7 +9260,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       }
     ],
-    "usar": "- Para una explicación breve anclada a un control que el usuario abre con un clic: la ayuda de un campo de la\n  solicitud o qué significa un estado.\n- Para una confirmación liviana con una o dos acciones de texto al pie («Ver detalle», «Cerrar») sin bloquear la\n  pantalla.\n- Hoy sin uso en la app: el padre controla `open` desde el disparador proyectado con `popover-trigger`.",
+    "usar": "- Para una explicación breve anclada a un control que el usuario abre con un clic: la ayuda de un campo de la\n  solicitud o qué significa un estado.\n- Para una confirmación liviana con una o dos acciones de texto al pie («Ver detalle», «Cerrar») sin bloquear la\n  pantalla.\n- Como ayuda junto al título de una sección: «Tipo de traslado» en el traslado entre cuentas de registros, proyectado\n  en `siaf-solicitude-form-card` con `card-title-info`; el padre controla `open` desde el disparador `popover-trigger`.",
     "evitar": "- Para el texto completo de algo truncado: usar `siafTooltip`.\n- Para una lista de opciones o comandos: usar `siaf-menu` o `siaf-icon-dropdown-menu`.\n- Para confirmar acciones irreversibles (Eliminar, Anular) o pedir datos: usar `siaf-modal` o\n  `siaf-annulment-modal`.\n- Para contenido largo o formularios: usar `siaf-side-nav` (o `siaf-side-panel` si necesita todo el ancho).",
     "teclado": "- **Escape**: emite `closed` si está abierto; el padre pone `open` en false.\n- **Tab**: al abrir, el foco entra en la primera acción (o en el panel, si no tiene); salir con Tab emite `closed`.\n- **Enter / Espacio** en una acción: emiten `action` con su `value` (o su `label`).",
     "accesibilidad": "- **4.1.2 Nombre, función y valor (A)**: el panel es `role=\"dialog\"` con nombre desde `title` (`aria-labelledby`) o\n  desde `ariaLabel`; el padre debe dar `ariaLabel` si no hay título y poner `aria-expanded` en el disparador, que el\n  componente no toca.\n- **1.4.13 Contenido en hover o foco (AA)**: no depende del hover: queda visible hasta Escape, un clic fuera o que\n  el padre lo cierre, y se puede recorrer con el puntero sin que desaparezca.\n- **2.1.2 Sin trampas de teclado (A)**: no retiene el foco; Tab sale del panel y Escape lo cierra.\n- **2.4.3 Orden del foco (A)**: con `siafFoco`, al abrir el foco entra en el panel y al cerrarse (Escape, una acción\n  o salir con Tab) vuelve al disparador.\n- **2.4.7 Foco visible (AA)**: las acciones muestran un contorno de 2 px `border-states-focus` separado 2 px.\n- **1.4.11 Contraste no textual (AA)**: ese contorno es el azul del kit (`border-states-focus`, 5.35:1 claro /\n  10.15:1 oscuro sobre la superficie).\n- **2.5.8 Tamaño del objetivo (AA)**: cada acción mide al menos 32 px de alto.",
@@ -9257,7 +9360,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "usa": [
       "[siafFoco]"
     ],
-    "sinUso": true
+    "sinUso": false
   },
   {
     "selector": "siaf-process-menu-tree",
@@ -9900,7 +10003,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       }
     ],
-    "usar": "- Para las preguntas Sí/No en una línea con `[inline]`: «Cuenta Única del Tesoro (CUT)» y «¿Vigente?» en el catálogo\n  de eventos, «¿Tiene vigencia?» en el de eventos contables.\n- Para una sola opción entre pocas (2 a 5) que conviene ver todas a la vez; sin `inline` van apiladas.\n- Con `cards` cuando cada opción necesita explicarse: van como tarjetas lado a lado, con la etiqueta y su\n  `description`, y la elegida resaltada. Así se elige la modalidad del traslado entre cuentas de registros\n  («Por cuenta de origen» / «Por cuenta de destino»). Con `[columns]=\"3\"` van tres por fila (periodicidad de la\n  asignación financiera: Mensual, Semestral y Anual).\n- Con `label`, para que el grupo tenga `legend`, y con un `name` propio por grupo.",
+    "usar": "- Para las preguntas Sí/No en una línea con `[inline]`: «Cuenta Única del Tesoro (CUT)» y «¿Vigente?» en el catálogo\n  de eventos, «¿Tiene vigencia?» en el de eventos contables.\n- Para una sola opción entre pocas (2 a 5) que conviene ver todas a la vez; sin `inline` van apiladas.\n- Con `cards` cuando cada opción necesita explicarse: van como tarjetas lado a lado, con la etiqueta y su\n  `description`, y la elegida resaltada (Figma «Lists» seleccionada: fondo `bg-states-light-selected`, borde\n  `border-states-active`, etiqueta en negrita y textos en `text-neutral-activated`). Así se elige la modalidad del traslado entre cuentas de registros\n  («Por cuenta de origen» / «Por cuenta de destino»). Con `[columns]=\"3\"` van tres por fila (periodicidad de la\n  asignación financiera: Mensual, Semestral y Anual).\n- Con `label`, para que el grupo tenga `legend`, y con un `name` propio por grupo.",
     "evitar": "- Para listas largas o que vienen de un catálogo: usar `siaf-input` con `type=\"select\"` o, si hay que buscar,\n  `siaf-selection-side-nav`.\n- Para marcar varias opciones o encender algo al instante: casillas o `siaf-switch`.\n- Repetir a mano los `input type=\"radio\"` con `accent-brand-primary`, como aún hacen las secciones de vigencia y de\n  dinámica del formulario de cuenta contable.\n- Dos grupos en la misma pantalla con el `name` por defecto: comparten `radio-group` y se desmarcan entre sí.",
     "teclado": "- **Tab**: entra al grupo por la opción marcada y sale de él.\n- **Flechas**: pasan a la opción anterior o siguiente y la marcan (radio nativo).\n- **Espacio**: marca la opción enfocada.",
     "accesibilidad": "- **1.3.1 Información y relaciones (A)**: `fieldset` con `legend` (el `label`) y cada radio dentro de su `<label>`.\n  El padre debe dar `label`: sin él el grupo queda sin nombre, como hoy en los formularios de eventos, que ponen la\n  pregunta fuera del componente.\n- **4.1.2 Nombre, función y valor (A)**: radios nativos: el navegador publica el rol, el marcado y `disabled`. El\n  padre debe dar un `name` único por grupo.\n- **Pendiente · 3.3.2 Etiquetas o instrucciones (A)**: el asterisco solo existe en la `legend`, y `aria-required` va\n  en cada radio, rol que no lo admite en ARIA 1.2 (sí `radiogroup`).\n- **Pendiente · 3.3.1 Identificación de errores (A)**: no tiene entrada de error ni `aria-invalid`; el aviso de un\n  grupo obligatorio sin respuesta lo tiene que pintar y asociar el padre.\n- **2.4.7 Foco visible (AA)**: no define estilo propio; queda el anillo de foco nativo del navegador.\n- **Pendiente · 1.4.11 Contraste no textual (AA)**: el círculo lo dibuja el navegador y, marcado, lo pinta\n  `accent-brand-primary`: 8.79:1 en claro, pero 2.66:1 en oscuro.\n- **2.5.8 Tamaño del objetivo (AA)**: cada opción es una `label` de 40 px de alto, clicable entera.\n- **1.4.3 Contraste mínimo (AA)**: opciones y `legend` en `text-neutral-high` 16.29:1; asterisco\n  `text-feedback-danger` 9.84:1.",
@@ -9925,7 +10028,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         ]
       },
       {
-        "token": "--sys-color-border-states-focus",
+        "token": "--sys-color-border-states-active",
         "via": [
           "var()"
         ]
@@ -9938,6 +10041,12 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       },
       {
         "token": "--sys-color-text-feedback-danger",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-text-neutral-activated",
         "via": [
           "var()"
         ]
@@ -9971,6 +10080,12 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "token": "--sys-gap-base-xs",
         "via": [
           "gap-siaf-xs"
+        ]
+      },
+      {
+        "token": "--sys-gap-base-xxs",
+        "via": [
+          "gap-siaf-xxs"
         ]
       },
       {
@@ -10404,6 +10519,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       },
       {
+        "nombre": "orden",
+        "tipo": "OrdenTabla | null",
+        "porDefecto": "null",
+        "requerida": false,
+        "descripcion": "Columna ordenada (cabeceras `th[siafOrdenable]`); el padre ordena las filas antes de paginar."
+      },
+      {
         "nombre": "rowKey",
         "tipo": "string",
         "porDefecto": "''",
@@ -10422,6 +10544,11 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       {
         "nombre": "linkClicked",
         "tipo": "{ row: ReportTableRow; column: ReportTableColumn; }",
+        "descripcion": null
+      },
+      {
+        "nombre": "ordenChange",
+        "tipo": "OrdenTabla | null",
         "descripcion": null
       }
     ],
@@ -10988,6 +11115,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": "Texto en la tabla cuando no hay filas."
       },
       {
+        "nombre": "filterChips",
+        "tipo": "FiltroChip[]",
+        "porDefecto": "[]",
+        "requerida": false,
+        "descripcion": "Filtros aplicados: bajo el buscador, como etiquetas con su × y «Limpiar todos» (`siaf-consultas-filtros-chips`)."
+      },
+      {
         "nombre": "idKey",
         "tipo": "string",
         "porDefecto": "'id'",
@@ -11161,6 +11295,11 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": "Click en X / backdrop / Cancelar."
       },
       {
+        "nombre": "filterRemoved",
+        "tipo": "string",
+        "descripcion": "× de una etiqueta: el `key` del filtro que se quita."
+      },
+      {
         "nombre": "filtersApplied",
         "tipo": "void",
         "descripcion": "Aplicar del panel de filtros: el padre filtra las filas con los valores proyectados."
@@ -11169,6 +11308,11 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "nombre": "filtersCleared",
         "tipo": "void",
         "descripcion": "Limpiar del panel de filtros: el padre vacía todos los campos; el panel sigue abierto para aplicar."
+      },
+      {
+        "nombre": "filtersClearedAll",
+        "tipo": "void",
+        "descripcion": "«Limpiar todos» de las etiquetas: quita los filtros aplicados (no el texto del buscador)."
       },
       {
         "nombre": "nextPage",
@@ -11199,9 +11343,14 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "nombre": "selectionChange",
         "tipo": "string[]",
         "descripcion": "Emite cada vez que cambia la selección temporal (radio o check)."
+      },
+      {
+        "nombre": "sortChange",
+        "tipo": "OrdenTabla | null",
+        "descripcion": "Cambio de orden de la cabecera: con `paginated`, el padre ordena todas las filas con `ordenarSegunColumnas`."
       }
     ],
-    "usar": "- Para elegir uno (`single`) o varios (`multiple`) registros de un catálogo desde un formulario de solicitud: cuentas\n  contables, entidades, planes de cuentas, clases y detalles de ajuste, ámbitos, periodos o eventos.\n- En `multiple` la casilla «Seleccionar filas» sale sola sobre la tabla (Figma 792:68152): marca o desmarca las filas\n  visibles que se pueden elegir. Con `showSelectAll` el padre decide su estado y qué es «todo».\n- Con `paginated` y `showSelectAll` cuando el catálogo es largo (cuentas del plan, cuentas del tipo de asiento): el\n  padre pagina y decide qué cuenta como «todo seleccionado».\n- Con `disabledIds` para mostrar registros que no se pueden elegir, como las clases de ajuste ya usadas por un tipo de\n  asiento (RN-012).\n- Con `customTable` cuando la tabla no es plana: periodos del asiento de ajuste y de la apertura contable, eventos\n  del catálogo de eventos contables.\n- Con `group` en las columnas para agrupar la cabecera en dos filas: «Documento» sobre Tipo y Número en el panel del\n  responsable de la autorización excepcional.\n- Con `showFilters` cuando el catálogo se filtra por más campos que el buscador: el botón `filter_list` abre a la\n  derecha el panel «Filtros» con los campos proyectados (`<div filtros>…</div>`) y Limpiar / Aplicar\n  (`filtersCleared` vacía los campos sin cerrar el panel / `filtersApplied`); mientras está abierto, Cancelar y Aceptar del panel quedan deshabilitados. Cuentas de registros de la asignación financiera (grupo, subgrupo y\n  ubicación geográfica).\n- Con un aviso arriba de la tabla (`<div aviso>…</div>`, p. ej. un `siaf-alert` informativo) cuando la lista viene\n  acotada por una regla que el usuario debe entender: destinos de la asignación financiera vinculados a la cuenta de\n  origen.",
+    "usar": "- Para elegir uno (`single`) o varios (`multiple`) registros de un catálogo desde un formulario de solicitud: cuentas\n  contables, entidades, planes de cuentas, clases y detalles de ajuste, ámbitos, periodos o eventos.\n- En `multiple` la casilla «Seleccionar filas» sale sola sobre la tabla (Figma 792:68152): marca o desmarca las filas\n  visibles que se pueden elegir. Con `showSelectAll` el padre decide su estado y qué es «todo».\n- Con `paginated` y `showSelectAll` cuando el catálogo es largo (cuentas del plan, cuentas del tipo de asiento): el\n  padre pagina y decide qué cuenta como «todo seleccionado».\n- Con `disabledIds` para mostrar registros que no se pueden elegir, como las clases de ajuste ya usadas por un tipo de\n  asiento (RN-012).\n- Con `customTable` cuando la tabla no es plana: periodos del asiento de ajuste y de la apertura contable, eventos\n  del catálogo de eventos contables.\n- Con `group` en las columnas para agrupar la cabecera en dos filas: «Documento» sobre Tipo y Número en el panel del\n  responsable de la autorización excepcional.\n- Con `showFilters` cuando el catálogo se filtra por más campos que el buscador: el botón `filter_list` abre a la\n  derecha el panel «Filtros» con los campos proyectados (`<div filtros>…</div>`) y Limpiar / Aplicar\n  (`filtersCleared` vacía los campos sin cerrar el panel / `filtersApplied`); con `filterChips` los aplicados se ven bajo\n  el buscador como etiquetas con su × (`filterRemoved`) y «Limpiar todos» (`filtersClearedAll`); mientras está abierto, Cancelar y Aceptar del panel quedan deshabilitados. Cuentas de registros de la asignación financiera (grupo, subgrupo y\n  ubicación geográfica).\n- Con un aviso encima del buscador (`<div aviso>…</div>`, una nota `message-box`) cuando la lista viene acotada\n  por una regla que el usuario debe entender antes de buscar: destinos de la asignación financiera vinculados a la\n  cuenta de origen.",
     "evitar": "- Para elegir entre pocas opciones fijas: usar `siaf-input` tipo select, `siaf-select-options` o `siaf-radio-group`.\n- Para adjuntar archivos: usar `siaf-upload-side-nav`; para mostrar u ocultar columnas, `siaf-column-visibility-panel`.\n- Maquetar otro panel de búsqueda con overlay, tabla y botones: este reemplazó los 15 que había en los formularios.\n- Para filtrar la grilla de la página: usar `siaf-custom-filter` o `siaf-filter-pill`.",
     "teclado": "- **Tab**: al abrir, el foco entra en la X; recorre el buscador, la barra de la grilla, los controles de selección, la\n  paginación y Cancelar / Aceptar, y da la vuelta sin salir del panel. En `single` todo el grupo de radios es una sola\n  parada. Con `customTable`, la tabla proyectada trae su propio teclado.\n- **Escape**: cierra el panel (emite `closed`) y el foco vuelve al control que lo abrió.\n- **Espacio**: en `multiple` marca o desmarca la casilla enfocada; en `single` elige el radio.\n- **Flechas**: en `single` pasan al radio anterior o siguiente y lo eligen (grupo nativo por `name`); saltan los\n  deshabilitados.\n- Escribir en el buscador filtra en vivo desde 3 letras; la X «Limpiar búsqueda» lo borra (`siaf-form-table-search`\n  con `live`).\n- **Enter / Espacio**: activan la X y Cancelar (emiten `closed`) y Aceptar (emite `accepted` con los ids).",
     "accesibilidad": "- **4.1.2 Nombre, función y valor (A)**: `role=\"dialog\"` con `aria-modal=\"true\"` y `aria-label` igual al `title`; la\n  X se llama «Cerrar» más el título, y las casillas y los radios nativos exponen marcado y deshabilitado.\n- **2.4.3 Orden del foco (A)**: con `siafFoco`, al abrir lleva el foco a la X y al cerrar lo devuelve al campo que lo\n  abrió; Tab no sale a la página de atrás.\n- **2.1.2 Sin trampas de teclado (A)**: Tab queda dentro mientras está abierto, pero Escape siempre lo cierra.\n- **1.3.1 Información y relaciones (A)**: título `h2` y tabla real con `thead` y un `th` por columna.\n- **Pendiente · 2.4.6 Encabezados y etiquetas (AA)**: todas las casillas y radios se llaman «Seleccionar fila» (su\n  columna lleva un `th` vacío), y el buscador siempre se rotula «Buscar»: `searchPlaceholder` llega al `ariaLabel` de\n  `siaf-form-table-search`, que no lo usa.\n- **1.4.1 Uso del color (A)**: la fila elegida lleva la casilla o el radio marcado además del fondo\n  `bg-states-light-selected`; la no elegible, el control deshabilitado además de la opacidad.\n- **Pendiente · 4.1.3 Mensajes de estado (AA)**: «No se encontraron resultados.» aparece dentro de la tabla sin\n  `role=\"status\"`: el resultado de la búsqueda no se anuncia.\n- **2.4.7 Foco visible (AA)**: la X, las casillas y los radios muestran el anillo nativo del navegador (sin\n  `outline-none`); el buscador, la barra, la paginación y los botones del pie siguen su componente.",
@@ -11283,6 +11432,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       {
         "token": "--sys-gap-base-sm",
         "via": [
+          "mt-siaf-sm",
           "px-siaf-sm",
           "py-siaf-sm"
         ]
@@ -11318,6 +11468,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       "[siafFoco]",
       "[siafTooltip]",
       "siaf-button",
+      "siaf-consultas-filtros-chips",
       "siaf-form-table-search",
       "siaf-icon",
       "siaf-pagination",
@@ -12217,7 +12368,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       }
     ],
     "eventos": [],
-    "usar": "- Para cada sección de una solicitud: «Tipo de modificación», «Lista de cuentas contables», «Registro de asiento de\n  ajuste», «Registros de eventos», «Justificación del sustento».\n- Para los bloques de los formularios de Admin: datos de la entidad, de la UE, del usuario o del correlativo.\n- Cuando la sección lleva acciones en la cabecera (buscar, Cancelar / Aceptar) con `card-actions`, o `loading`\n  mientras llega el detalle (carga masiva de cuentas contables).",
+    "usar": "- Para cada sección de una solicitud: «Tipo de modificación», «Lista de cuentas contables», «Registro de asiento de\n  ajuste», «Registros de eventos», «Justificación del sustento».\n- Para los bloques de los formularios de Admin: datos de la entidad, de la UE, del usuario o del correlativo.\n- Con una ayuda que se abre con un clic junto al título: proyectar un `siaf-popover` con el atributo\n  `card-title-info` (en lugar de `titleInfo`), como «Tipo de traslado» en el traslado entre cuentas de registros.\n- Cuando la sección lleva acciones en la cabecera (buscar, Cancelar / Aceptar) con `card-actions`, o `loading`\n  mientras llega el detalle (carga masiva de cuentas contables).",
     "evitar": "- Para el N° y el estado del documento o para los datos generales de la solicitud: usar\n  `siaf-document-summary-card` o `siaf-solicitude-info-card`.\n- Para un contenedor genérico fuera de las solicitudes: usar `siaf-card`.\n- Sin `title` cuando hacen falta acciones: no se pinta la cabecera y las `card-actions` no aparecen.\n- Para secciones que el usuario pliega: usar `siaf-expansion-panel` dentro de la tarjeta.",
     "teclado": "- No recibe foco: es un contenedor. Las `card-actions` y el contenido siguen el teclado de su componente; el ícono\n  (i) de `titleInfo` no es enfocable.",
     "accesibilidad": "- **1.3.1 Información y relaciones (A)**: el título es un `h2` dentro de un `section`, así cada sección de la\n  solicitud aparece en la lista de encabezados.\n- **1.4.3 Contraste mínimo (AA)**: título `text-neutral-high` sobre la superficie, 16.29:1 (oscuro 16.53:1).\n- **Pendiente · 1.1.1 Contenido no textual (A)**: el ícono (i) de `titleInfo` recibe `label` pero sigue\n  `decorative` (`aria-hidden`), así que su texto no llega al lector de pantalla; hoy ningún consumidor lo usa.\n- **Pendiente · 2.1.1 Teclado (A)**: ese texto solo se ve en el atributo `title` al pasar el puntero; el ícono no\n  recibe foco.\n- **Pendiente · 4.1.3 Mensajes de estado (AA)**: con `loading` la cabecera pinta una barra animada sin texto ni\n  `aria-busy`, así que la carga no se anuncia.",
@@ -16572,5 +16723,92 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       "readonly-field"
     ],
     "sinUso": false
+  },
+  {
+    "selector": "th[siafOrdenable]",
+    "clase": "SortHeaderComponent",
+    "tipo": "componente",
+    "capa": "ui",
+    "importacion": "@siaf/ui/sort-header/sort-header.component",
+    "archivo": "src/app/shared/ui/sort-header/sort-header.component.ts",
+    "descripcion": "Cabecera de columna ordenable (Figma «Traspasos entre cuentas de registros», nodo 640:88697): el título es un botón\ny, cuando la columna está ordenada, lleva la flecha `arrow_upward` (ascendente) o `arrow_downward` (descendente);\nsin orden, al pasar el mouse o enfocar el título se ve la flecha en gris deshabilitado (`text-neutral-disabled`), que\navisa que la columna ordena, y al salir desaparece. Cada clic sigue el ciclo ascendente → descendente → sin orden\n(`siguienteOrden`), y el padre ordena las filas con `ordenarFilas` antes de paginar.",
+    "usaSesion": false,
+    "proyectaContenido": true,
+    "entradas": [
+      {
+        "nombre": "orden",
+        "tipo": "OrdenTabla | null",
+        "porDefecto": "null",
+        "requerida": false,
+        "descripcion": "Orden actual de la tabla."
+      },
+      {
+        "nombre": "siafOrdenable",
+        "tipo": "string",
+        "porDefecto": "''",
+        "requerida": true,
+        "descripcion": "Clave de la columna."
+      },
+      {
+        "nombre": "sinOrden",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Cabecera que no ordena (grupo de columnas, checkbox o acciones) en una fila armada con `@for`."
+      }
+    ],
+    "eventos": [
+      {
+        "nombre": "ordenChange",
+        "tipo": "OrdenTabla | null",
+        "descripcion": null
+      }
+    ],
+    "usar": "- En el `th` de las columnas de datos (texto, números, importes y fechas):\n  `<th siafOrdenable=\"numero\" [orden]=\"orden()\" (ordenChange)=\"orden.set($event)\">Número</th>`.\n- Dentro de las tablas del kit (`siaf-documents-records-table`, `siaf-data-table`, `siaf-report-table`,\n  `siaf-selection-side-nav`), que ya lo traen en sus cabeceras.",
+    "evitar": "- En columnas de checkbox, acciones, historial o estado con ícono: su `th` queda normal.\n- Para filtrar: usar el buscador o los filtros de la tabla.",
+    "teclado": "- **Tab**: llega al título de la columna.\n- **Enter / Espacio**: pasan al siguiente orden.",
+    "accesibilidad": "- **4.1.2 Nombre, función y valor (A)**: el `th` lleva `aria-sort` (`ascending`, `descending` o `none`) y el título\n  es un `button` cuyo nombre es el de la columna.\n- **1.4.1 Uso del color (A)**: el orden se ve por la flecha, no por el color.\n- **2.4.7 Foco visible (AA)**: contorno de 2 px `border-states-focus`.",
+    "figma": [
+      {
+        "nodo": "640:88697",
+        "nombre": null
+      }
+    ],
+    "aria": {
+      "roles": [],
+      "atributos": [
+        "aria-sort"
+      ]
+    },
+    "tokens": [
+      {
+        "token": "--sys-color-border-states-focus",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-text-neutral-disabled",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-gap-base-xxs",
+        "via": [
+          "gap-siaf-xxs"
+        ]
+      },
+      {
+        "token": "--sys-radius-sm",
+        "via": [
+          "rounded-siaf-sm"
+        ]
+      }
+    ],
+    "usa": [
+      "siaf-icon"
+    ],
+    "sinUso": true
   }
 ];

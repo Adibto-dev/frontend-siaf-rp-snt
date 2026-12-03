@@ -53,7 +53,7 @@
               <siaf-button variant="accent" size="md" icon="search" [iconOnly]="true" ariaLabel="Buscar cuenta bancaria" (click)="abrirPanelCuenta()" />
             }
           </div>
-          <siaf-summary-card [fields]="datosCuenta()" [bordered]="true" [showClose]="!soloLectura()" closeLabel="Quitar cuenta bancaria" (closed)="elegirCuenta('')" />
+          <siaf-summary-card [fields]="datosCuenta()" [bordered]="true" [showClose]="!soloLectura()" closeLabel="Quitar cuenta bancaria" (closed)="pedirQuitarCuenta()" />
         } @else {
           <empty-section title="Cuenta bancaria" [disabled]="soloLectura()" (actionClicked)="abrirPanelCuenta()" />
         }
@@ -63,9 +63,18 @@
       <siaf-solicitude-form-card title="Asignación financiera">
         <div class="flex items-center gap-siaf-xs">
           <h3 class="m-0 text-sm font-bold uppercase text-text">Periodicidad</h3>
-          <span class="inline-flex text-[var(--sys-color-text-neutral-medium)]" tabindex="0" role="img" aria-label="Información de la periodicidad" [siafTooltip]="ayudaPeriodicidad">
-            <siaf-icon name="info" variant="outlined" [size]="20" />
-          </span>
+          <siaf-popover title="¿Qué periodicidad elegir?" align="start" [width]="440" [open]="ayudaPeriodicidadAbierta()" (closed)="ayudaPeriodicidadAbierta.set(false)">
+            <siaf-button popover-trigger variant="text" size="sm" icon="info" [iconOnly]="true" ariaLabel="Ayuda sobre la periodicidad" (click)="ayudaPeriodicidadAbierta.set(!ayudaPeriodicidadAbierta())" />
+            <div class="siaf-text-body-2 flex flex-col gap-siaf-sm" data-ayuda-periodicidad>
+              <p class="m-0">Depende de cada cuánto se distribuye el recurso de la cuenta de origen:</p>
+              <ul class="m-0 flex list-disc flex-col gap-siaf-xxs pl-siaf-lg">
+                <li><strong>Mensual:</strong> se asigna lo recaudado en un mes. El año es el de trabajo; eliges el mes de asignación.</li>
+                <li><strong>Semestral:</strong> se asigna lo recaudado en un semestre. Eliges el año y el mes en que se entrega.</li>
+                <li><strong>Anual:</strong> se asigna lo recaudado en todo el ejercicio. Eliges el año y el mes en que se entrega.</li>
+              </ul>
+              <p class="m-0">La periodicidad de cada recurso figura en la tabla de recursos determinados.</p>
+            </div>
+          </siaf-popover>
         </div>
         <div class="grid gap-siaf-md md:grid-cols-3">
           <siaf-input label="Periodicidad" type="select" [required]="true" [options]="opcionesPeriodicidad" [value]="tipoPeriodicidad()" [readonly]="soloLectura()" [disabled]="periodicidadDeshabilitada()" (valueChange)="elegirPeriodicidad($event)" />
@@ -101,27 +110,35 @@
               [closable]="!soloLectura()"
               [closeLabel]="'Quitar ' + origen()"
               (expandedChange)="tarjetaAbierta.set($event)"
+              [error]="excedido()"
               (closed)="quitarOrigen()"
             >
               <div card-info class="grid items-center gap-siaf-md md:grid-cols-[minmax(0,1fr)_150px_130px_150px_150px]">
                 <div class="min-w-0">
-                  <p class="siaf-text-body-2-bold m-0 truncate text-text">{{ origen() }} - {{ libretaOrigen()?.descripcion }}</p>
-                  <p class="siaf-text-caption-1 m-0 truncate">{{ libretaOrigen()?.numero }}</p>
+                  <p class="siaf-text-body-2-bold m-0 truncate text-text" siafTooltip>{{ libretaOrigen()?.descripcion }}</p>
+                  <p class="siaf-text-caption-1 m-0 truncate" siafTooltip>ID {{ origen() }} · N.° {{ libretaOrigen()?.numero }}</p>
                 </div>
                 <div class="flex min-w-0 flex-col gap-0.5">
-                  <span class="siaf-text-caption-1 w-fit text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.fuenteFinanciamiento.termino">{{ abrev.fuenteFinanciamiento.abreviatura }}</span>
+                  <span class="siaf-text-caption-1 w-fit uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.fuenteFinanciamiento.termino">{{ abrev.fuenteFinanciamiento.abreviatura }}</span>
                   <span class="siaf-text-body-2-bold w-fit text-[var(--sys-color-text-neutral-high)]" [siafTooltip]="textoFuenteSubfuente(origen())">{{ codigoFuente(origen()) }}</span>
                 </div>
                 <span class="siaf-text-body-2 inline-flex items-center gap-siaf-xs">
                   <siaf-icon name="account_tree" [size]="20" />{{ cantidadDestinos(filasDestino().length) }}
                 </span>
                 <div class="flex min-w-0 flex-col items-end gap-0.5 text-right">
-                  <span class="siaf-text-caption-1 text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</span>
+                  <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</span>
                   <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ formatoImporte(libretaOrigen()?.saldoDisponible ?? 0) }}</span>
                 </div>
                 <div class="flex min-w-0 flex-col items-end gap-0.5 text-right">
-                  <span class="siaf-text-caption-1 text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.importeAsignar.termino">{{ abrev.importeAsignar.abreviatura }}</span>
-                  <span class="siaf-text-body-2-bold whitespace-nowrap" [class]="excedido() ? 'text-[var(--sys-color-text-feedback-danger)]' : 'text-[var(--sys-color-text-neutral-high)]'">{{ formatoImporte(totalAsignar()) }}</span>
+                  <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.importeAsignar.termino">{{ abrev.importeAsignar.abreviatura }}</span>
+                  <span class="inline-flex items-center gap-siaf-xxs">
+                    <span class="siaf-text-body-2-bold whitespace-nowrap" [class]="excedido() ? 'text-[var(--sys-color-text-feedback-danger)]' : 'text-[var(--sys-color-text-neutral-high)]'">{{ formatoImporte(totalAsignar()) }}</span>
+                    @if (excedido()) {
+                      <span class="inline-flex text-[var(--sys-color-icon-feedback-light-danger)]" tabindex="0" role="img" [attr.aria-label]="mensajeErrorOrigen()" [siafTooltip]="mensajeErrorOrigen()" data-error-tarjeta>
+                        <siaf-icon name="error" [size]="16" />
+                      </span>
+                    }
+                  </span>
                 </div>
               </div>
 
@@ -139,13 +156,13 @@
                   <message-box text="No se agregaron cuentas de destino. Haga clic en el botón para agregarlas o use la carga masiva." />
                 } @else {
                   <div class="siaf-table-shell">
-                    <table class="siaf-table min-w-[1700px]">
+                    <table class="siaf-table" [class]="mostrarConceptoDestino() ? 'min-w-[1620px]' : 'min-w-[1400px]'">
                       <caption class="sr-only">Cuentas de destino de {{ origen() }}</caption>
                       <thead>
                         <tr class="siaf-table-head-row">
                           <th class="siaf-table-th w-[48px]" rowspan="2"><span class="sr-only">Asignada</span></th>
                           <th class="siaf-table-th siaf-table-th--grupo" colspan="3">Clasificador institucional</th>
-                          <th class="siaf-table-th siaf-table-th--grupo" colspan="4">Cuenta de registro</th>
+                          <th class="siaf-table-th siaf-table-th--grupo" [attr.colspan]="mostrarConceptoDestino() ? 3 : 2">Cuenta de registro</th>
                           <th class="siaf-table-th siaf-table-sticky-cell siaf-table-sticky-cell--borde w-[200px]" [style.right.px]="soloLectura() ? 0 : 64" rowspan="2" [siafTooltip]="abrev.importeAcreditar.termino">{{ abrev.importeAcreditar.abreviatura }}</th>
                           @if (!soloLectura()) {
                             <th class="siaf-table-th w-[64px] siaf-table-sticky-cell" rowspan="2"><span class="sr-only">Quitar</span></th>
@@ -156,9 +173,12 @@
                           <th class="siaf-table-th w-[100px]">Sub grupo</th>
                           <th class="siaf-table-th siaf-table-th--grupo-fin w-[260px]">Descripción</th>
                           <th class="siaf-table-th siaf-table-th--grupo-inicio w-[320px]">Descripción</th>
-                          <th class="siaf-table-th w-[300px]">Número</th>
-                          <th class="siaf-table-th w-[90px]"><span [siafTooltip]="abrev.fuenteFinanciamiento.termino">{{ abrev.fuenteFinanciamiento.abreviatura }}</span></th>
-                          <th class="siaf-table-th siaf-table-th--grupo-fin w-[220px]">Concepto</th>
+                          @if (mostrarConceptoDestino()) {
+                            <th class="siaf-table-th w-[300px]">Número</th>
+                            <th class="siaf-table-th siaf-table-th--grupo-fin w-[220px]">Concepto</th>
+                          } @else {
+                            <th class="siaf-table-th siaf-table-th--grupo-fin w-[300px]">Número</th>
+                          }
                         </tr>
                       </thead>
                       <tbody>
@@ -171,8 +191,9 @@
                             <td class="siaf-table-td">{{ c.entidad }}</td>
                             <td class="siaf-table-td">{{ f.id }} - {{ f.libreta?.descripcion }}</td>
                             <td class="siaf-table-td">{{ f.libreta?.numero }}</td>
-                            <td class="siaf-table-td"><span [siafTooltip]="textoFuenteSubfuente(f.id)">{{ codigoFuente(f.id) }}</span></td>
-                            <td class="siaf-table-td">{{ nombreConcepto(f.id) }}</td>
+                            @if (mostrarConceptoDestino()) {
+                              <td class="siaf-table-td">{{ nombreConcepto(f.id) }}</td>
+                            }
                             @if (soloLectura()) {
                               <td class="siaf-table-td siaf-table-sticky-cell siaf-table-sticky-cell--borde text-right">{{ formatoImporte(f.importe) }}</td>
                             } @else {
@@ -267,13 +288,13 @@
     [mode]="panelLibretas() === 'origen' ? 'single' : 'multiple'"
     idKey="idCorrelativo"
     [rows]="libretasPagina()"
-    [columns]="panelLibretas() === 'destino' ? columnasLibretaDestino : columnasLibreta"
+    [columns]="panelLibretas() === 'destino' ? columnasPanelDestino() : columnasLibreta"
     [searchValue]="busquedaLibreta()"
     [selectedIds]="libretasTemporales()"
     [disabledIds]="libretasBloqueadas()"
     [requireSelection]="false"
     [emptyMessage]="panelLibretas() === 'destino' ? 'No hay cuentas de registro con el mismo recurso que la cuenta de origen.' : 'La cuenta bancaria no tiene cuentas de registro.'"
-    tableMinWidthClass="min-w-[1750px]"
+    [tableMinWidthClass]="panelLibretas() === 'destino' ? 'min-w-[1400px]' : 'min-w-[1750px]'"
     [paginated]="true"
     [page]="paginaLibretas()"
     [totalPages]="totalPaginasLibretas()"
@@ -288,22 +309,22 @@
     (rowsPerPageChange)="cambiarFilasLibretas($event)"
     (filtersApplied)="aplicarFiltrosLibreta()"
     (filtersCleared)="limpiarFiltrosLibreta()"
+    (sortChange)="ordenLibretas.set($event); paginaLibretas.set(1)"
+    [filterChips]="etiquetasFiltrosLibreta()"
+    (filterRemoved)="quitarFiltroLibreta($event)"
+    (filtersClearedAll)="quitarTodosLosFiltrosLibreta()"
     (closed)="panelLibretas.set(null)"
     (accepted)="aceptarLibretas($event)"
   >
     @if (panelLibretas() === 'destino' && libretaOrigen(); as o) {
-      <div aviso class="mt-siaf-md">
-        <siaf-alert tone="info" title="Cuentas vinculadas a la cuenta de origen">
-          <span class="siaf-text-caption-1">
-            Se muestran solo las cuentas de registro con {{ recursoOrigen().length > 2 ? 'el mismo recurso' : 'la misma fuente y sub fuente' }} que la
-            cuenta de origen <strong>{{ o.idCorrelativo }} – {{ o.descripcion }}</strong>:
-          </span>
-          <span class="siaf-text-caption-1">
-            @for (p of recursoOrigen(); track p.rotulo) {
-              @if (!$first) { · }{{ p.rotulo }} <strong>{{ p.codigo }}</strong> {{ p.nombre }}
-            }
-          </span>
-        </siaf-alert>
+      <div aviso class="mb-siaf-md">
+        <message-box>
+          Solo se muestran cuentas de registro con {{ recursoOrigen().length > 2 ? 'el mismo recurso' : 'la misma fuente y sub fuente' }} que la cuenta
+          de origen <strong>{{ o.idCorrelativo }} – {{ o.descripcion }}</strong>:
+          @for (p of recursoOrigen(); track p.rotulo) {
+            @if (!$first) { · }{{ p.rotulo }} <strong>{{ p.codigo }}</strong> {{ p.nombre }}
+          }.
+        </message-box>
       </div>
     }
     <div filtros class="grid gap-siaf-md">
@@ -383,6 +404,22 @@
   (canceled)="quitarPendiente.set(null)"
   (closed)="quitarPendiente.set(null)"
   (confirmed)="confirmarQuitar()"
+/>
+
+<!-- Quitar la cuenta bancaria con el origen ya cargado: se pierde lo armado. -->
+<siaf-modal
+  variant="custom"
+  title="¿Quitar la cuenta bancaria?"
+  [description]="descripcionQuitarCuenta()"
+  [open]="quitarCuentaPendiente()"
+  confirmVariant="primary"
+  confirmLabel="Aceptar"
+  cancelLabel="Cancelar"
+  [showIllustration]="true"
+  illustrationSrc="assets/figma/modals/delete.svg"
+  (canceled)="quitarCuentaPendiente.set(false)"
+  (closed)="quitarCuentaPendiente.set(false)"
+  (confirmed)="confirmarQuitarCuenta()"
 />
 
 <siaf-modal

@@ -1,4 +1,6 @@
 import { NgClass } from '@angular/common';
+import { SortHeaderComponent } from '../sort-header/sort-header.component';
+import type { OrdenTabla } from '../../utils/orden-tabla.util';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
@@ -13,6 +15,7 @@ import type {
 import { FlowStatus, FlowStatusTagComponent } from '../flow-status-tag/flow-status-tag.component';
 import { IconComponent } from '../icon/icon.component';
 import { RecordStatus, RecordStatusTagComponent } from '../record-status-tag/record-status-tag.component';
+import { StatusTagComponent } from '../status-tag/status-tag.component';
 import { TooltipDirective } from '../tooltip/tooltip.directive';
 
 export type DocumentsRecordsSelectionChange = {
@@ -34,6 +37,9 @@ export type DocumentsRecordsSelectionChange = {
  *   panel de columnas decide cuáles se ven.
  * - Con `headerGroup` en columnas seguidas para agruparlas bajo una cabecera común (Saldos iniciales: «Cuenta
  *   bancaria», «Libro bancos» y «Documentos»): la cabecera pasa a dos filas.
+ * - Con `stickyRight` en las últimas columnas para fijarlas a la derecha, junto a las acciones, al desplazar la tabla
+ *   (Traslados: «Imp. a trasladar»); su ancho sale de `widthClass` en px y la primera lleva la línea que las separa.
+ *   Las acciones también van fijas, con el ancho de sus íconos.
  * - Con `rowActions` para íconos por fila en Registros antes del historial (Saldos iniciales: ver documento de
  *   sustento, deshabilitado sin archivo, y ver saldos iniciales libretas); se deshabilitan por fila con `disabled`.
  * - Con `selectionDisabled` para dejar marcables solo los documentos de la acción masiva: Elaborados para el creador
@@ -54,12 +60,13 @@ export type DocumentsRecordsSelectionChange = {
  * @accesibilidad
  * - **1.3.1 Información y relaciones (A)**: `<table>` con `<thead>` y un `<th scope="col">` por columna; los grupos
  *   (`headerGroup`) van en una primera fila con `<th scope="colgroup">` y `colspan` (línea abajo y a los lados del grupo, solo en la cabecera), y las columnas sueltas y las del
- *   checkbox e historial ocupan las dos filas (`rowspan`). Las del checkbox y del historial tienen el `<th>` vacío. No
- *   ordena columnas, así que no aplica `aria-sort`.
+ *   checkbox e historial ocupan las dos filas (`rowspan`). Las del checkbox y del historial tienen el `<th>` vacío.
+ *   Ordena por columna: cada cabecera de datos es `th[siafOrdenable]`, con `aria-sort`.
  * - **Pendiente · 4.1.2 Nombre, función y valor (A)**: el checkbox de cada fila no tiene nombre (ni `aria-label` ni
  *   `<label>`). El botón de historial sí lleva `aria-label`, pero en Registros dice siempre «Ver historial de cuenta
  *   contable», también en los asientos de ajuste.
  * - **Pendiente · 2.1.1 Teclado (A)**: la fila no es clicable y sus acciones son nativas, pero el texto completo de
+ *   con `cellTooltipKey`, la celda muestra en el tooltip otro texto de la fila (la lista detrás de «248 cuentas»);
  *   las cabeceras y celdas cortadas solo sale con `siafTooltip` al pasar el mouse: esas celdas no reciben foco (el
  *   enlace sí lo muestra al enfocarlo).
  * - **1.4.13 Contenido en hover o foco (AA)**: ese tooltip se cierra con Escape y se puede recorrer con el puntero.
@@ -75,7 +82,7 @@ export type DocumentsRecordsSelectionChange = {
 @Component({
   selector: 'siaf-documents-records-table',
   standalone: true,
-  imports: [FlowStatusTagComponent, IconComponent, NgClass, RecordStatusTagComponent, RouterLink, TooltipDirective],
+  imports: [FlowStatusTagComponent, IconComponent, NgClass, RecordStatusTagComponent, RouterLink, SortHeaderComponent, StatusTagComponent, TooltipDirective],
   template: `
     <div class="siaf-table-scroll min-w-0">
       <table class="siaf-text-body-2 w-full border-collapse text-left" [ngClass]="minWidthClass">
@@ -85,17 +92,17 @@ export type DocumentsRecordsSelectionChange = {
             @for (celda of cabeceraSuperior; track celda.clave) {
               @if (celda.columna; as column) {
                 <!-- MFD RF-01: al superponer el mouse se muestra el texto completo de la columna -->
-                <th class="truncate px-siaf-md py-siaf-sm" scope="col" [siafTooltip]="column.tooltip ?? ''" [attr.rowspan]="conGrupos ? 2 : null" [ngClass]="[column.widthClass || 'w-[180px]', column.align === 'right' ? 'text-right' : column.align === 'center' ? 'text-center' : 'text-left']">{{ column.label }}</th>
+                <th class="truncate px-siaf-md py-siaf-sm" scope="col" [siafOrdenable]="column.key" [orden]="orden" (ordenChange)="ordenChange.emit($event)" [siafTooltip]="column.tooltip ?? ''" [attr.rowspan]="conGrupos ? 2 : null" [ngClass]="[column.widthClass || 'w-[180px]', column.align === 'right' ? 'text-right' : column.align === 'center' ? 'text-center' : 'text-left']" [class.siaf-table-sticky-cell]="column.stickyRight" [class.siaf-table-sticky-cell--borde]="bordeFijo === column.key" [class.siaf-fijo-cabecera]="column.stickyRight" [style.right.px]="derechaDe(column)" [style.min-width.px]="anchoFijo(column)">{{ column.label }}</th>
               } @else {
-                <th class="siaf-table-th--grupo truncate px-siaf-md py-siaf-sm" scope="colgroup" siafTooltip [attr.colspan]="celda.span">{{ celda.grupo }}</th>
+                <th class="siaf-table-th--grupo truncate px-siaf-md py-siaf-sm" scope="colgroup" [siafTooltip]="celda.tooltip ?? ''" [attr.colspan]="celda.span" [class.siaf-table-sticky-cell]="derechaDeGrupo(celda.grupo!) !== null" [class.siaf-table-sticky-cell--borde]="derechaDeGrupo(celda.grupo!) !== null" [class.siaf-fijo-cabecera]="derechaDeGrupo(celda.grupo!) !== null" [style.right.px]="derechaDeGrupo(celda.grupo!)">{{ celda.grupo }}</th>
               }
             }
-            <th class="sticky right-0 w-14 rounded-r-siaf-sm border-l border-[var(--sys-color-divider-strong)] bg-surface-high px-siaf-sm py-siaf-sm" [attr.rowspan]="conGrupos ? 2 : null"></th>
+            <th class="sticky right-0 z-[1] rounded-r-siaf-sm border-l border-[var(--sys-color-divider-strong)] siaf-fijo-cabecera px-siaf-sm py-siaf-sm" [style.width.px]="anchoAcciones" [style.min-width.px]="anchoAcciones" [attr.rowspan]="conGrupos ? 2 : null"></th>
           </tr>
           @if (conGrupos) {
             <tr class="siaf-text-caption-1-bold-caps h-10 bg-surface-high text-text">
               @for (column of columnasAgrupadas; track column.key) {
-                <th class="truncate px-siaf-md py-siaf-sm" scope="col" [siafTooltip]="column.tooltip ?? ''" [class.siaf-table-th--grupo-inicio]="bordesDeGrupo.inicio.has(column.key)" [class.siaf-table-th--grupo-fin]="bordesDeGrupo.fin.has(column.key)" [ngClass]="[column.widthClass || 'w-[180px]', column.align === 'right' ? 'text-right' : column.align === 'center' ? 'text-center' : 'text-left']">{{ column.label }}</th>
+                <th class="truncate px-siaf-md py-siaf-sm" scope="col" [siafOrdenable]="column.key" [orden]="orden" (ordenChange)="ordenChange.emit($event)" [siafTooltip]="column.tooltip ?? ''" [class.siaf-table-th--grupo-inicio]="bordesDeGrupo.inicio.has(column.key)" [class.siaf-table-th--grupo-fin]="bordesDeGrupo.fin.has(column.key)" [class.siaf-table-sticky-cell]="column.stickyRight" [class.siaf-table-sticky-cell--borde]="bordeFijo === column.key" [class.siaf-fijo-cabecera]="column.stickyRight" [style.right.px]="derechaDe(column)" [style.min-width.px]="anchoFijo(column)" [ngClass]="[column.widthClass || 'w-[180px]', column.align === 'right' ? 'text-right' : column.align === 'center' ? 'text-center' : 'text-left']">{{ column.label }}</th>
               }
             </tr>
           }
@@ -121,7 +128,7 @@ export type DocumentsRecordsSelectionChange = {
                 />
               </td>
               @for (column of columns; track column.key) {
-                <td class="px-siaf-md py-siaf-sm" [ngClass]="[column.align === 'right' ? 'text-right' : column.align === 'center' ? 'text-center' : 'text-left', column.kind === 'document-link' ? 'max-w-[440px]' : '']">
+                <td class="px-siaf-md py-siaf-sm" [class.siaf-table-sticky-cell]="column.stickyRight" [class.siaf-table-sticky-cell--borde]="bordeFijo === column.key" [class.siaf-fijo-celda]="column.stickyRight" [style.right.px]="derechaDe(column)" [ngClass]="[column.align === 'right' ? 'text-right' : column.align === 'center' ? 'text-center' : 'text-left', column.kind === 'document-link' ? 'max-w-[440px]' : '']">
                   @if (column.kind === 'document-link') {
                     <span class="flex min-w-0 items-center gap-siaf-xs">
                       <a class="siaf-text-body-2 min-w-0 flex-1 truncate text-text hover:text-brand-primary" siafTooltip [routerLink]="documentRoute(row)" (click)="onDocumentClick(row)">{{ row[column.key] }}</a>
@@ -131,14 +138,20 @@ export type DocumentsRecordsSelectionChange = {
                     </span>
                   } @else if (column.kind === 'flow-status') {
                     <siaf-flow-status-tag [status]="flowStatus(row[column.key])" size="small" />
+                  } @else if (column.kind === 'status-tag') {
+                    @if (row[column.key]) {
+                      <siaf-status-tag [tone]="column.tones?.[textoDe(row[column.key])] ?? 'default'" appearance="solid" size="small">{{ row[column.key] }}</siaf-status-tag>
+                    } @else {
+                      <span>—</span>
+                    }
                   } @else if (column.kind === 'record-status') {
                     <siaf-record-status-tag [status]="recordStatus(row[column.key])" [size]="activeTab === 'records' ? 'small' : 'standard'" />
                   } @else {
-                    <span class="block truncate" siafTooltip>{{ row[column.key] }}</span>
+                    <span class="block truncate" [siafTooltip]="column.cellTooltipKey ? textoDe(row[column.cellTooltipKey]) : ''">{{ row[column.key] }}</span>
                   }
                 </td>
               }
-              <td data-sin-clic-fila class="sticky right-0 border-l border-[var(--sys-color-divider-strong)] bg-surface px-siaf-sm py-siaf-xs">
+              <td data-sin-clic-fila class="sticky right-0 z-[1] border-l border-[var(--sys-color-divider-strong)] siaf-fijo-celda px-siaf-sm py-siaf-xs">
                 <span class="flex items-center gap-siaf-xs">
                 @for (accion of accionesVisibles; track accion.id) {
                   <button
@@ -166,6 +179,11 @@ export type DocumentsRecordsSelectionChange = {
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class DocumentsRecordsTableComponent {
+  /** Texto de una celda para su tooltip (`cellTooltipKey`). */
+  textoDe(valor: string | boolean | undefined): string {
+    return typeof valor === 'string' ? valor : '';
+  }
+
   private readonly notificationsState = inject(NotificationsStateService);
   private readonly router = inject(Router);
 
@@ -182,7 +200,9 @@ export class DocumentsRecordsTableComponent {
   /** Hay al menos una columna con `headerGroup`: la cabecera va en dos filas. */
   conGrupos = false;
   /** Primera fila de la cabecera: columnas sueltas (ocupan las dos filas) o grupos de columnas seguidas. */
-  cabeceraSuperior: { clave: string; columna?: DocumentsRecordsColumn; grupo?: string; span?: number }[] = [];
+  cabeceraSuperior: { clave: string; columna?: DocumentsRecordsColumn; grupo?: string; tooltip?: string; span?: number }[] = [];
+  /** Primera columna fija: lleva la línea que separa lo fijo de lo que se desplaza. */
+  bordeFijo = '';
   /** Segunda fila: las columnas que están dentro de un grupo, en orden. */
   columnasAgrupadas: DocumentsRecordsColumn[] = [];
   /** Primera y última columna de cada grupo: llevan la línea vertical que cierra el grupo en la cabecera. */
@@ -197,7 +217,7 @@ export class DocumentsRecordsTableComponent {
       } else if (anterior?.grupo === columna.headerGroup) {
         anterior.span = (anterior.span ?? 1) + 1;
       } else {
-        superior.push({ clave: `grupo-${columna.key}`, grupo: columna.headerGroup, span: 1 });
+        superior.push({ clave: `grupo-${columna.key}`, grupo: columna.headerGroup, tooltip: columna.headerGroupTooltip, span: 1 });
       }
     }
     this.cabeceraSuperior = superior;
@@ -211,8 +231,45 @@ export class DocumentsRecordsTableComponent {
       if (this._columns[i + 1]?.headerGroup !== c.headerGroup) fin.add(c.key);
     });
     this.bordesDeGrupo = { inicio, fin };
+    // Primera columna fija: lleva la línea que separa lo fijo de lo que se desplaza.
+    this.bordeFijo = this._columns.find((c) => c.stickyRight)?.key ?? '';
+  }
+
+  /** Ancho de la columna de acciones: el historial y, en Registros, las `rowActions` (íconos de 32 px, 8 px entre ellos). */
+  get anchoAcciones(): number {
+    const iconos = 1 + (this.activeTab === 'records' ? this.rowActions.length : 0);
+    return 24 + iconos * 32 + (iconos - 1) * 8;
+  }
+
+  /** Ancho en px de una columna fija (sale de `w-[160px]`), para que su posición no dependa del contenido. */
+  anchoFijo(column: DocumentsRecordsColumn): number | null {
+    if (!column.stickyRight) return null;
+    return Number(/w-\[(\d+)px\]/.exec(column.widthClass ?? '')?.[1] ?? 160);
+  }
+
+  /**
+   * Distancia al borde derecho de una columna fija (`stickyRight`): el ancho de las acciones y de las fijas que la
+   * siguen. Se calcula al pintar porque depende de la pestaña y de las acciones de fila.
+   */
+  derechaDe(column: DocumentsRecordsColumn): number | null {
+    if (!column.stickyRight) return null;
+    let derecha = this.anchoAcciones;
+    for (let i = this._columns.length - 1; i >= 0 && this._columns[i].key !== column.key; i--) {
+      derecha += this.anchoFijo(this._columns[i]) ?? 0;
+    }
+    return derecha;
+  }
+
+  /** Distancia al borde derecho de la cabecera de un grupo de columnas fijas: la de su última columna. */
+  derechaDeGrupo(grupo: string): number | null {
+    const columnas = this._columns.filter((c) => c.headerGroup === grupo);
+    const ultima = columnas[columnas.length - 1];
+    return ultima?.stickyRight ? this.derechaDe(ultima) : null;
   }
   @Input() rows: DocumentsRecordsRow[] = [];
+  /** Columna ordenada (cabeceras `th[siafOrdenable]`); el padre ordena las filas antes de paginar. */
+  @Input() orden: OrdenTabla | null = null;
+  @Output() ordenChange = new EventEmitter<OrdenTabla | null>();
   @Input() minWidthClass = '';
   @Input() recordTrackKey = '';
   @Input() documentRoute: (row: DocumentsRecordsRow) => string = () => '';

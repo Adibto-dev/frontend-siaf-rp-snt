@@ -54,28 +54,65 @@
               <siaf-button variant="accent" size="md" icon="search" [iconOnly]="true" ariaLabel="Buscar cuenta bancaria" (click)="abrirPanelCuenta()" />
             }
           </div>
-          <siaf-summary-card [fields]="datosCuenta()" [bordered]="true" [showClose]="!soloLectura()" closeLabel="Quitar cuenta bancaria" (closed)="elegirCuenta('')" />
+          <siaf-summary-card [fields]="datosCuenta()" [bordered]="true" [showClose]="!soloLectura()" closeLabel="Quitar cuenta bancaria" (closed)="pedirQuitarCuenta()" />
         } @else {
           <empty-section title="Cuenta bancaria" [disabled]="soloLectura()" (actionClicked)="abrirPanelCuenta()" />
         }
       </siaf-solicitude-form-card>
 
-      <!-- ── Modalidad de traslado ── -->
-      <siaf-solicitude-form-card title="Modalidad de traslado">
-        <siaf-radio-group
-          name="modalidad-traslado"
-          [cards]="true"
-          [options]="opcionesForma"
-          [value]="forma()"
-          [disabled]="soloLectura() || !cuentaElegida()"
-          (valueChange)="elegirForma($event)"
-        />
-      </siaf-solicitude-form-card>
+      <!-- ── Tipo de traslado: solo al crear o editar (ayuda al armado; no es un dato del documento) ── -->
+      @if (!soloLectura()) {
+        <siaf-solicitude-form-card title="Tipo de traslado">
+          <siaf-popover card-title-info title="¿Qué tipo de traslado elegir?" align="start" [width]="440" [open]="ayudaTipoAbierta()" (closed)="ayudaTipoAbierta.set(false)">
+            <siaf-button popover-trigger variant="text" size="sm" icon="info" [iconOnly]="true" ariaLabel="Ayuda sobre el tipo de traslado" (click)="ayudaTipoAbierta.set(!ayudaTipoAbierta())" />
+            <ul class="siaf-text-body-2 m-0 flex list-disc flex-col gap-siaf-sm pl-siaf-lg" data-ayuda-tipo-traslado>
+              <li>
+                <strong>Por cuenta de origen:</strong><br />
+                Empiezas por la cuenta que entrega el saldo y la repartes en una o más cuentas de destino.
+                <ul class="mt-siaf-xxs flex list-[circle] flex-col gap-siaf-xxs pl-siaf-lg">
+                  <li>1 a 1: Fondo A → Fondo B</li>
+                  <li>1 a varias: Fondo A → Fondo B y Fondo C</li>
+                </ul>
+              </li>
+              <li>
+                <strong>Por cuenta de destino:</strong><br />
+                Empiezas por la cuenta que recibe el saldo y la completas con una o más cuentas de origen.
+                <ul class="mt-siaf-xxs flex list-[circle] flex-col gap-siaf-xxs pl-siaf-lg">
+                  <li>Varias a 1: Fondo A y Fondo B → Fondo C</li>
+                </ul>
+              </li>
+            </ul>
+          </siaf-popover>
+          <!-- La clave vuelve a crear el grupo al cancelar el cambio, para que quede marcada la opción anterior. -->
+          @for (clave of [claveRadioForma()]; track clave) {
+            <siaf-radio-group
+              name="modalidad-traslado"
+              [cards]="true"
+              [options]="opcionesForma"
+              [value]="forma()"
+              [disabled]="soloLectura() || !cuentaElegida()"
+              (valueChange)="elegirForma($event)"
+            />
+          }
+        </siaf-solicitude-form-card>
+      }
 
       <!-- ── Traslado entre cuentas de registro ── -->
       <siaf-solicitude-form-card title="Traslado entre cuentas de registro">
+        <siaf-popover card-title-info title="¿Cómo registrar el traslado?" align="start" [width]="440" [open]="ayudaTrasladoAbierta()" (closed)="ayudaTrasladoAbierta.set(false)">
+          <siaf-button popover-trigger variant="text" size="sm" icon="info" [iconOnly]="true" ariaLabel="Ayuda sobre cómo registrar el traslado" (click)="ayudaTrasladoAbierta.set(!ayudaTrasladoAbierta())" />
+          <div class="siaf-text-body-2 flex flex-col gap-siaf-sm" data-ayuda-traslado>
+            <ol class="m-0 list-decimal pl-siaf-lg">
+              <li>Selecciona los beneficiarios: solo se mostrarán sus cuentas de registro.</li>
+              <li>Agrega las cuentas que entregan saldo (débito) y las que lo reciben (crédito).</li>
+              <li>El débito de cada cuenta no puede superar su saldo contable.</li>
+              <li>El total debitado debe ser igual al total acreditado.</li>
+            </ol>
+            <p class="m-0">El saldo de la cuenta bancaria no cambia: solo se redistribuye entre sus cuentas de registro.</p>
+          </div>
+        </siaf-popover>
         @if (!forma() || !cuentaElegida()) {
-          <message-box text="No se ha seleccionado ningún tipo. Elija la cuenta bancaria y la modalidad de traslado." />
+          <message-box text="No se ha seleccionado ningún tipo. Elija la cuenta bancaria y el tipo de traslado." />
         } @else {
           @if (alertaSaldo(); as alerta) {
             <siaf-alert tone="error" title="Saldo insuficiente" [description]="alerta" />
@@ -106,27 +143,36 @@
                 [expanded]="estaAbierta(t.id)"
                 [closable]="!soloLectura()"
                 [closeLabel]="'Quitar ' + t.id"
+                [error]="tarjetasConError().has(t.id)"
                 (expandedChange)="alternar(t.id, $event)"
                 (closed)="quitarPrincipal(t.id)"
               >
                 <div card-info class="grid items-center gap-siaf-md md:grid-cols-[minmax(0,1fr)_150px_150px_150px]">
                   <div class="min-w-0">
-                    <p class="siaf-text-body-2-bold m-0 truncate text-text">{{ t.id }} - {{ t.libreta?.descripcion }}</p>
-                    <p class="siaf-text-caption-1 m-0 truncate">{{ t.libreta?.numero }}</p>
+                    <p class="siaf-text-body-2-bold m-0 truncate text-text" siafTooltip>{{ t.libreta?.descripcion }}</p>
+                    <p class="siaf-text-caption-1 m-0 truncate" siafTooltip>ID {{ t.id }} · N.° {{ t.libreta?.numero }}</p>
                   </div>
                   <span class="siaf-text-body-2 inline-flex items-center gap-siaf-xs">
                     <siaf-icon name="account_tree" [size]="20" />{{ cantidadAsignadas(t.filas.length) }}
                   </span>
                   <div class="flex min-w-0 flex-col items-end gap-0.5 text-right">
-                    <span class="siaf-text-caption-1 text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</span>
+                    <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</span>
                     <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ formatoImporte(t.libreta?.saldoDisponible ?? 0) }}</span>
                   </div>
                   <div class="flex min-w-0 flex-col items-end gap-0.5 text-right">
-                    <span class="siaf-text-caption-1 text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="textos().importePrincipalTermino">{{ textos().importePrincipal }}</span>
-                    <span
+                    <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="textos().importePrincipalTermino">{{ textos().importePrincipal }}</span>
+                    <span class="inline-flex items-center gap-siaf-xxs">
+                      <span
                       class="siaf-text-body-2-bold whitespace-nowrap"
-                      [class]="tarjetaExcedida(t.id, t.filas) ? 'text-[var(--sys-color-text-feedback-danger)]' : 'text-[var(--sys-color-text-neutral-high)]'"
+                      [class]="tarjetasConError().has(t.id) ? 'text-[var(--sys-color-text-feedback-danger)]' : 'text-[var(--sys-color-text-neutral-high)]'"
                     >{{ formatoImporte(t.total) }}</span>
+                      @if (tarjetasConError().has(t.id)) {
+                        @let mensaje = mensajeErrorTarjeta(t.id, t.filas, t.total);
+                        <span class="inline-flex text-[var(--sys-color-icon-feedback-light-danger)]" tabindex="0" role="img" [attr.aria-label]="mensaje" [siafTooltip]="mensaje" data-error-tarjeta>
+                          <siaf-icon name="error" [size]="16" />
+                        </span>
+                      }
+                    </span>
                   </div>
                 </div>
 
@@ -266,14 +312,14 @@
     [disabledIds]="libretasBloqueadas()"
     [requireSelection]="false"
     emptyMessage="La cuenta bancaria no tiene cuentas de registro."
-    [tableMinWidthClass]="mostrarFuenteFinanciamiento ? 'min-w-[1750px]' : 'min-w-[1400px]'"
+    [tableMinWidthClass]="mostrarFuenteFinanciamiento ? 'min-w-[1950px]' : 'min-w-[1500px]'"
     [paginated]="true"
     [page]="paginaLibretas()"
     [totalPages]="totalPaginasLibretas()"
     [pageSize]="filasLibretas()"
     [rowsPerPage]="filasLibretas()"
     [totalItems]="libretasFiltradas().length"
-    [showFilters]="!panelEsOrigen() || mostrarFuenteFinanciamiento"
+    [showFilters]="true"
     (searchChange)="buscarLibreta($event)"
     (selectionChange)="libretasTemporales.set($event)"
     (previousPage)="paginaLibretas.set(paginaLibretas() - 1)"
@@ -281,19 +327,29 @@
     (rowsPerPageChange)="cambiarFilasLibretas($event)"
     (filtersApplied)="aplicarFiltrosLibreta()"
     (filtersCleared)="limpiarFiltrosLibreta()"
+    (sortChange)="ordenLibretas.set($event); paginaLibretas.set(1)"
+    [filterChips]="etiquetasFiltrosLibreta()"
+    (filterRemoved)="quitarFiltroLibreta($event)"
+    (filtersClearedAll)="quitarTodosLosFiltrosLibreta()"
     (closed)="panelLibretas.set(null)"
     (accepted)="aceptarLibretas($event)"
   >
     <div filtros class="grid gap-siaf-md">
       @if (panelEsOrigen()) {
-        <siaf-input label="Fuente" type="select" [options]="opcionesFiltros().fuente" [value]="filtrosEnEdicion().fuente" (valueChange)="editarFiltro('fuente', $event)" />
-        <siaf-input label="Sub fuente" type="select" [options]="opcionesFiltros().subfuente" [value]="filtrosEnEdicion().subfuente" [disabled]="!opcionesFiltros().subfuente.length || !filtrosEnEdicion().fuente" (valueChange)="editarFiltro('subfuente', $event)" />
-        @if (filtrosEnEdicion().subfuente && opcionesFiltros().concepto.length) {
-          <siaf-input label="Concepto" type="select" [options]="opcionesFiltros().concepto" [value]="filtrosEnEdicion().concepto" (valueChange)="editarFiltro('concepto', $event)" />
+        @if (mostrarFuenteFinanciamiento) {
+          <siaf-input label="Fuente" type="select" [options]="opcionesFiltros().fuente" [value]="filtrosEnEdicion().fuente" (valueChange)="editarFiltro('fuente', $event)" />
+          <siaf-input label="Sub fuente" type="select" [options]="opcionesFiltros().subfuente" [value]="filtrosEnEdicion().subfuente" [disabled]="!opcionesFiltros().subfuente.length || !filtrosEnEdicion().fuente" (valueChange)="editarFiltro('subfuente', $event)" />
+          @if (filtrosEnEdicion().subfuente && opcionesFiltros().concepto.length) {
+            <siaf-input label="Concepto" type="select" [options]="opcionesFiltros().concepto" [value]="filtrosEnEdicion().concepto" (valueChange)="editarFiltro('concepto', $event)" />
+          }
         }
+        <siaf-input label="Grupo" type="select" [options]="opcionesFiltros().grupo" [value]="filtrosEnEdicion().grupo" (valueChange)="editarFiltro('grupo', $event)" />
+        <siaf-input label="Sub grupo" type="select" [options]="opcionesFiltros().subgrupo" [value]="filtrosEnEdicion().subgrupo" [disabled]="!filtrosEnEdicion().grupo" (valueChange)="editarFiltro('subgrupo', $event)" />
+        <siaf-input label="Entidad" type="select-multiple" [searchable]="true" [clearable]="true" [options]="opcionesFiltros().beneficiario" [value]="entidadesElegidas()" (valueChange)="editarFiltro('beneficiario', $event)" />
       } @else {
         <siaf-input label="Grupo" type="select" [options]="opcionesFiltros().grupo" [value]="filtrosEnEdicion().grupo" (valueChange)="editarFiltro('grupo', $event)" />
         <siaf-input label="Sub grupo" type="select" [options]="opcionesFiltros().subgrupo" [value]="filtrosEnEdicion().subgrupo" [disabled]="!filtrosEnEdicion().grupo" (valueChange)="editarFiltro('subgrupo', $event)" />
+        <siaf-input label="Entidad" type="select-multiple" [searchable]="true" [clearable]="true" [options]="opcionesFiltros().beneficiario" [value]="entidadesElegidas()" (valueChange)="editarFiltro('beneficiario', $event)" />
         @if (filtrosEnEdicion().subgrupo === subgrupoGobiernosLocales) {
           <hr class="m-0 border-0 border-t border-[var(--sys-color-divider-default)]" />
           <h4 class="m-0 text-sm font-bold uppercase text-text">Ubicación geográfica</h4>
@@ -350,6 +406,22 @@
   (canceled)="quitarPendiente.set(null)"
   (closed)="quitarPendiente.set(null)"
   (confirmed)="confirmarQuitar()"
+/>
+
+<!-- Cambiar el tipo de traslado o quitar la cuenta bancaria con cuentas ya cargadas: se pierde lo armado. -->
+<siaf-modal
+  variant="custom"
+  [title]="cambioPendiente()?.tipo === 'cuenta' ? '¿Quitar la cuenta bancaria?' : '¿Cambiar el tipo de traslado?'"
+  [description]="descripcionCambio()"
+  [open]="!!cambioPendiente()"
+  confirmVariant="primary"
+  confirmLabel="Aceptar"
+  cancelLabel="Cancelar"
+  [showIllustration]="true"
+  [illustrationSrc]="cambioPendiente()?.tipo === 'cuenta' ? 'assets/figma/modals/delete.svg' : 'assets/figma/modals/undo.svg'"
+  (canceled)="cancelarCambio()"
+  (closed)="cancelarCambio()"
+  (confirmed)="confirmarCambio()"
 />
 
 <!-- Cancelar con datos o cambios sin grabar (también la flecha atrás del navegador): salidaProtegidaGuard. -->

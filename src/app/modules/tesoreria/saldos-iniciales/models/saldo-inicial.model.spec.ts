@@ -1,4 +1,4 @@
-import { CUENTAS_BANCARIAS, CUENTAS_REGISTRO, calcularSaldo, cuentasRegistroDe, esCuentaDeDemostracion, formatoImporte, tipoCambio } from './saldo-inicial.model';
+import { CUENTAS_BANCARIAS, CUENTAS_REGISTRO, calcularSaldo, conSaldoPrevio, cuentasRegistroDe, esCuentaDeDemostracion, esCuentaDeRecaudacion, formatoImporte, tipoCambio } from './saldo-inicial.model';
 
 describe('saldo-inicial.model', () => {
   it('el tipo de cambio de dólares cambia con la fecha dentro de 3.39 – 3.45 y en soles es 1', () => {
@@ -10,17 +10,26 @@ describe('saldo-inicial.model', () => {
     expect(tipoCambio('PEN', '2026-07-13')).toBe(1);
   });
 
-  it('cada cuenta bancaria tiene entre 2 y 6 cuentas de registro vinculadas, sin contar las de demostración', () => {
-    for (const cuenta of CUENTAS_BANCARIAS) {
-      const cantidad = cuentasRegistroDe(cuenta.numero).filter((c) => !esCuentaDeDemostracion(c.idCorrelativo)).length;
-      expect(cantidad).toBeGreaterThanOrEqual(2);
-      expect(cantidad).toBeLessThanOrEqual(6);
-    }
+  it('hay dos cuentas bancarias del BCRP: la de soles con el poblado y la de dólares con sus 5 cuentas de registro', () => {
+    expect(CUENTAS_BANCARIAS.map((c) => [c.numero, c.moneda, c.entidadCodigo])).toEqual([
+      ['11040103570200000000', 'PEN', '0001'],
+      ['12073303572000000003', 'USD', '0001'],
+    ]);
+    expect(cuentasRegistroDe('12073303572000000003').map((c) => c.idCorrelativo).sort()).toEqual(['0000000212', '0000000213', '0000000214', '0000000300', '0000000301']);
+    expect(cuentasRegistroDe('11040103570200000000').length + 5).toBe(CUENTAS_REGISTRO.length);
   });
 
-  it('la Cuenta Única del Tesoro suma 30 cuentas de demostración con IDs propios', () => {
-    const demo = cuentasRegistroDe('00000281794000000005').filter((c) => esCuentaDeDemostracion(c.idCorrelativo));
-    expect(demo.length).toBe(30);
+  it('sin descripciones repetidas y el MEF en soles solo con las 43 cuentas del poblado', () => {
+    const descripciones = CUENTAS_REGISTRO.map((c) => c.descripcion);
+    expect(new Set(descripciones).size).toBe(descripciones.length);
+    const delMef = cuentasRegistroDe('11040103570200000000').filter((c) => c.numero.split(' ')[1] === '0009');
+    expect(delMef.length).toBe(43);
+    expect(delMef.every((c) => esCuentaDeRecaudacion(c.idCorrelativo))).toBeTrue();
+  });
+
+  it('la cuenta en soles suma 28 cuentas de demostración con IDs propios (sin las 2 del MEF)', () => {
+    const demo = cuentasRegistroDe('11040103570200000000').filter((c) => esCuentaDeDemostracion(c.idCorrelativo));
+    expect(demo.length).toBe(28);
     expect(demo.map((c) => c.idCorrelativo).sort()[0]).toBe('0000000100');
     expect(new Set(CUENTAS_REGISTRO.map((c) => c.idCorrelativo)).size).toBe(CUENTAS_REGISTRO.length);
   });
@@ -49,5 +58,19 @@ describe('saldo-inicial.model', () => {
     expect(saldo.importeCuenta).toBe(100000.01);
     expect(saldo.importeNacional).toBe(Math.round(100000.01 * saldo.tipoCambio * 100) / 100);
     expect(formatoImporte(saldo.importeCuenta)).toBe('100,000.01');
+  });
+
+  it('conSaldoPrevio: devuelve el saldo de antes de aplicar un documento aprobado (suma débitos, resta créditos)', () => {
+    const libretas = [
+      { idCorrelativo: 'A', saldoDisponible: 5000 },
+      { idCorrelativo: 'B', saldoDisponible: 16000 },
+      { idCorrelativo: 'C', saldoDisponible: 700 },
+    ];
+    const previas = conSaldoPrevio(libretas, [
+      { idCorrelativo: 'A', naturaleza: 'Débito', importe: 10000 },
+      { idCorrelativo: 'B', naturaleza: 'Crédito', importe: 6000 },
+    ]);
+    expect(previas.map((l) => l.saldoDisponible)).toEqual([15000, 10000, 700]);
+    expect(libretas[0].saldoDisponible).toBe(5000);
   });
 });

@@ -1,3 +1,4 @@
+import { MessageBoxComponent } from '../../../../shared/ui/message-box/message-box.component';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, computed, signal } from '@angular/core';
 
 import { AlertComponent } from '../../../../shared/ui/alert/alert.component';
@@ -20,7 +21,7 @@ import { FILTROS_VACIOS, cumpleFiltros, mismaFuente, opcionesFiltro, partesRecur
   selector: 'siaf-asignacion-carga-masiva',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AlertComponent, ButtonComponent, SideNavComponent, TextFieldComponent, TooltipDirective, UploaderComponent],
+  imports: [AlertComponent, ButtonComponent, MessageBoxComponent, SideNavComponent, TextFieldComponent, TooltipDirective, UploaderComponent],
   template: `
     <siaf-side-nav
       [open]="open"
@@ -35,12 +36,12 @@ import { FILTROS_VACIOS, cumpleFiltros, mismaFuente, opcionesFiltro, partesRecur
           <section class="grid gap-siaf-sm">
             <h3 class="m-0 text-sm font-medium uppercase text-text">Descargar plantilla</h3>
             @if (origen) {
-              <p class="siaf-text-caption-1 m-0 text-[var(--sys-color-text-neutral-low)]">
+              <message-box>
                 Solo puede asignar a cuentas con el mismo recurso que la cuenta de origen:
                 @for (p of recursoOrigen(); track p.rotulo) {
                   @if (!$first) { · }{{ p.rotulo }} <strong>{{ p.codigo }}</strong>@if (p.rotulo === 'Concepto') { {{ p.nombre }}}
                 }.
-              </p>
+              </message-box>
             }
             <div class="grid gap-siaf-sm sm:grid-cols-2">
               <siaf-input label="Grupo" type="select" placeholder="Todos" [options]="opcionesGrupo()" [value]="grupo()" (valueChange)="elegirGrupo($event)" />

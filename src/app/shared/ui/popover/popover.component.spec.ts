@@ -56,7 +56,7 @@ describe('PopoverComponent', () => {
     expect(panel()!.getAttribute('aria-labelledby')).toBe(titulo.id);
     expect(panel()!.textContent).toContain('Lorem ipsum dolor sit amet.');
     expect(Array.from(panel()!.querySelectorAll('button')).map((b) => b.textContent?.trim())).toEqual(['Ver detalle', 'Cerrar']);
-    expect(panel()!.classList).toContain('w-[268px]');
+    expect(panel()!.style.width).toBe('268px');
     expect(panel()!.classList).toContain('shadow-siaf-elevation-6');
   });
 
@@ -95,5 +95,24 @@ describe('PopoverComponent', () => {
     el().querySelector<HTMLButtonElement>('.fuera')!.click();
     fixture.detectChanges();
     expect(fixture.componentInstance.cierres).toBe(2);
+  });
+
+  it('flota con posición fija debajo del disparador y dentro de la ventana', () => {
+    abrir();
+    const p = panel()!;
+    const disparador = el().querySelector<HTMLElement>('[popover-trigger]')!.getBoundingClientRect();
+    const caja = p.getBoundingClientRect();
+    expect(getComputedStyle(p).position).toBe('fixed');
+    expect(caja.top).toBeGreaterThanOrEqual(disparador.bottom);
+    expect(caja.left).toBeGreaterThanOrEqual(0);
+    expect(caja.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
+  });
+
+  it('si abajo no entra, se abre arriba del disparador', () => {
+    const anfitrion = el().firstElementChild as HTMLElement;
+    anfitrion.style.cssText = `position: fixed; left: 40px; top: ${window.innerHeight - 40}px`;
+    abrir();
+    const disparador = el().querySelector<HTMLElement>('[popover-trigger]')!.getBoundingClientRect();
+    expect(panel()!.getBoundingClientRect().bottom).toBeLessThanOrEqual(disparador.top);
   });
 });

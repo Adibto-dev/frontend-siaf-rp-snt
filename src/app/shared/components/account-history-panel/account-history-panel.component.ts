@@ -1,5 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, computed, inject, signal } from '@angular/core';
+import { SortHeaderComponent } from '../../../shared/ui/sort-header/sort-header.component';
+import { OrdenTabla, ordenarFilas } from '../../../shared/utils/orden-tabla.util';
 
 import { SidePanelAnimacion } from '../../ui/side-panel-animacion';
 
@@ -77,7 +79,7 @@ const DEMO_PLAN_NAME = 'Plan Contable Gubernamental Unico';
 @Component({
   selector: 'siaf-account-history-panel',
   standalone: true,
-  imports: [FocoDirective, 
+  imports: [SortHeaderComponent, FocoDirective, 
     ActionTrackerComponent, IconComponent, NgTemplateOutlet, PaginationComponent, RecordStatusTagComponent, StepsComponent, SummaryCardComponent, TooltipDirective],
   template: `
     @if (anim.visible()) {
@@ -149,12 +151,12 @@ const DEMO_PLAN_NAME = 'Plan Contable Gubernamental Unico';
                           <table class="siaf-text-body-2 w-full border-collapse text-left">
                             <thead>
                               <tr class="siaf-text-caption-1-bold-caps h-10 bg-[var(--sys-color-bg-surfaces-surface-high)] text-text">
-                                <th class="w-[160px] rounded-l-siaf-sm px-siaf-md py-siaf-sm">Código</th>
-                                <th class="rounded-r-siaf-sm px-siaf-md py-siaf-sm">Nombre de la cuenta contable</th>
+                                <th siafOrdenable="codigo" [orden]="ordenCuentas()" (ordenChange)="ordenCuentas.set($event)" class="w-[160px] rounded-l-siaf-sm px-siaf-md py-siaf-sm">Código</th>
+                                <th siafOrdenable="nombre" [orden]="ordenCuentas()" (ordenChange)="ordenCuentas.set($event)" class="rounded-r-siaf-sm px-siaf-md py-siaf-sm">Nombre de la cuenta contable</th>
                               </tr>
                             </thead>
                             <tbody>
-                              @for (prev of previousAccounts; track prev.codigo) {
+                              @for (prev of cuentasOrdenadas(); track prev.codigo) {
                                 <tr class="h-12 border-b border-[var(--sys-color-divider-default)] bg-surface text-[var(--sys-color-text-neutral-medium)]">
                                   <td class="px-siaf-md py-siaf-sm">{{ prev.codigo }}</td>
                                   <td class="px-siaf-md py-siaf-sm text-text">{{ prev.nombre }}</td>
@@ -202,12 +204,12 @@ const DEMO_PLAN_NAME = 'Plan Contable Gubernamental Unico';
                           <table class="siaf-text-body-2 w-full min-w-[720px] border-collapse text-left">
                             <thead>
                               <tr class="siaf-text-caption-1-bold-caps h-10 bg-[var(--sys-color-bg-surfaces-surface-high)] text-text">
-                                <th class="w-[120px] rounded-l-siaf-sm px-siaf-md py-siaf-sm">Codigo</th>
-                                <th class="rounded-r-siaf-sm px-siaf-md py-siaf-sm">Nombre de la entidad</th>
+                                <th siafOrdenable="code" [orden]="ordenEntidades()" (ordenChange)="ordenEntidades.set($event)" class="w-[120px] rounded-l-siaf-sm px-siaf-md py-siaf-sm">Codigo</th>
+                                <th siafOrdenable="name" [orden]="ordenEntidades()" (ordenChange)="ordenEntidades.set($event)" class="rounded-r-siaf-sm px-siaf-md py-siaf-sm">Nombre de la entidad</th>
                               </tr>
                             </thead>
                             <tbody>
-                              @for (row of entityRows; track row.code) {
+                              @for (row of entidadesOrdenadas(); track row.code) {
                                 <tr class="h-12 border-b border-[var(--sys-color-divider-default)] bg-surface text-[var(--sys-color-text-neutral-medium)]">
                                   <td class="px-siaf-md py-siaf-sm">{{ row.code }}</td>
                                   <td class="px-siaf-md py-siaf-sm">{{ row.name }}</td>
@@ -362,6 +364,16 @@ export class AccountHistoryPanelComponent implements OnChanges {
     return [
       { label: 'Nombre del plan de cuentas contable', value: planDesc }
     ];
+  }
+
+  /** Columnas ordenadas desde las cabeceras de cuentas anteriores y entidades. */
+  readonly ordenCuentas = signal<OrdenTabla | null>(null);
+  readonly ordenEntidades = signal<OrdenTabla | null>(null);
+  cuentasOrdenadas(): { codigo: string; nombre: string }[] {
+    return ordenarFilas(this.previousAccounts, this.ordenCuentas());
+  }
+  entidadesOrdenadas(): EntityRow[] {
+    return ordenarFilas(this.entityRows, this.ordenEntidades());
   }
 
   get entityRows(): EntityRow[] {

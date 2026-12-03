@@ -1,4 +1,7 @@
-import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Input, signal } from '@angular/core';
+
+import { SortHeaderComponent } from '../../ui/sort-header/sort-header.component';
+import { OrdenTabla, ordenarFilas } from '../../utils/orden-tabla.util';
 
 export interface DataTableColumn {
   key: string;
@@ -30,7 +33,7 @@ export type DataTableRow = Record<string, string | number>;
  * @accesibilidad
  * - **1.3.1 Información y relaciones (A)**: `<table>` con `<thead>`, `<tbody>` y un `<th>` por columna (sin `scope`,
  *   que con una sola fila de cabecera no hace falta). No admite `<caption>` ni `ariaLabel`: el padre debe titularla
- *   con un encabezado cercano. No ordena columnas, así que no aplica `aria-sort`.
+ *   con un encabezado cercano. Ordena por columna: cada `th` es `th[siafOrdenable]`, con `aria-sort`.
  * - **1.4.3 Contraste mínimo (AA)**: celdas en `text-neutral-high` sobre la superficie (16.29:1 / 16.53:1); la
  *   cabecera, en `text-neutral-high` sobre `bg-surfaces-surface-high` (más que `text-neutral-medium` en ese fondo,
  *   11.46:1 / 11.39:1).
@@ -38,18 +41,19 @@ export type DataTableRow = Record<string, string | number>;
 @Component({
   selector: 'siaf-data-table',
   standalone: true,
+  imports: [SortHeaderComponent],
   template: `
     <div class="siaf-table-shell">
       <table class="siaf-table">
         <thead>
           <tr class="siaf-table-head-row">
             @for (column of columns; track column.key) {
-              <th class="siaf-table-th">{{ column.label }}</th>
+              <th class="siaf-table-th" [siafOrdenable]="column.key" [orden]="orden()" (ordenChange)="orden.set($event)">{{ column.label }}</th>
             }
           </tr>
         </thead>
         <tbody>
-          @for (row of rows; track row[idKey]) {
+          @for (row of filasOrdenadas(); track row[idKey]) {
             <tr class="siaf-table-row">
               @for (column of columns; track column.key) {
                 <td class="siaf-table-td">{{ row[column.key] }}</td>
@@ -66,4 +70,11 @@ export class DataTableComponent {
   @Input({ required: true }) columns: DataTableColumn[] = [];
   @Input({ required: true }) rows: DataTableRow[] = [];
   @Input() idKey = 'id';
+
+  /** Columna ordenada desde la cabecera (ascendente → descendente → sin orden). */
+  readonly orden = signal<OrdenTabla | null>(null);
+
+  filasOrdenadas(): DataTableRow[] {
+    return ordenarFilas(this.rows, this.orden());
+  }
 }

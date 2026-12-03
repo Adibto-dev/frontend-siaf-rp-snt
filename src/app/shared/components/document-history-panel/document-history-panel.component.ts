@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, inject, signal } from '@angular/core';
+import { SortHeaderComponent } from '../../../shared/ui/sort-header/sort-header.component';
+import { OrdenTabla, ordenarFilas } from '../../../shared/utils/orden-tabla.util';
 
 import { FlowStatusTagComponent, FlowStatus } from '../../ui/flow-status-tag/flow-status-tag.component';
 import { IconComponent } from '../../ui/icon/icon.component';
@@ -89,7 +91,7 @@ const FLOW_STATUS_MAP: Record<string, FlowStatus> = {
 @Component({
   selector: 'siaf-document-history-panel',
   standalone: true,
-  imports: [FocoDirective, FlowStatusTagComponent, IconComponent],
+  imports: [SortHeaderComponent, FocoDirective, FlowStatusTagComponent, IconComponent],
   template: `
     @if (open) {
       <section
@@ -207,14 +209,14 @@ const FLOW_STATUS_MAP: Record<string, FlowStatus> = {
                     <table class="siaf-text-body-2 w-full min-w-[640px] border-collapse text-left">
                       <thead>
                         <tr class="siaf-text-caption-1-bold-caps h-10 border-b border-[var(--sys-color-divider-strong)] bg-[var(--sys-color-bg-surfaces-surface-high)] text-text">
-                          <th class="rounded-l-siaf-sm px-siaf-md py-siaf-sm">Usuario</th>
-                          <th class="px-siaf-md py-siaf-sm">Unidad Organizacional</th>
-                          <th class="px-siaf-md py-siaf-sm w-[160px]">Fecha</th>
-                          <th class="rounded-r-siaf-sm px-siaf-md py-siaf-sm w-[130px]">Estado</th>
+                          <th siafOrdenable="usuario" [orden]="orden()" (ordenChange)="orden.set($event)" class="rounded-l-siaf-sm px-siaf-md py-siaf-sm">Usuario</th>
+                          <th siafOrdenable="rol" [orden]="orden()" (ordenChange)="orden.set($event)" class="px-siaf-md py-siaf-sm">Unidad Organizacional</th>
+                          <th siafOrdenable="fecha" [orden]="orden()" (ordenChange)="orden.set($event)" class="px-siaf-md py-siaf-sm w-[160px]">Fecha</th>
+                          <th siafOrdenable="estado" [orden]="orden()" (ordenChange)="orden.set($event)" class="rounded-r-siaf-sm px-siaf-md py-siaf-sm w-[130px]">Estado</th>
                         </tr>
                       </thead>
                       <tbody>
-                        @for (row of rows(); track $index) {
+                        @for (row of filasOrdenadas(); track $index) {
                           <tr class="border-b border-[var(--sys-color-divider-default)]">
                             <td class="px-siaf-md py-siaf-sm text-[var(--sys-color-text-neutral-medium)]">{{ row.usuario || '—' }}</td>
                             <td class="whitespace-pre-wrap px-siaf-md py-siaf-sm text-[var(--sys-color-text-neutral-medium)]">{{ row.rol || '—' }}</td>
@@ -261,6 +263,11 @@ export class DocumentHistoryPanelComponent implements OnChanges {
   /** Sección de atributos expandida por defecto (como en el Figma). */
   readonly attributesExpanded = signal(true);
   readonly rows = signal<HistoryRow[]>([]);
+  /** Columna ordenada desde la cabecera; la fecha ordena junto con la hora. */
+  readonly orden = signal<OrdenTabla | null>(null);
+  filasOrdenadas(): HistoryRow[] {
+    return ordenarFilas(this.rows(), this.orden(), (fila, clave) => (clave === 'fecha' ? `${fila.fecha} ${fila.hora}` : (fila as unknown as Record<string, unknown>)[clave]));
+  }
   readonly skeletonRows = Array.from({ length: 4 });
 
   ngOnChanges(): void {

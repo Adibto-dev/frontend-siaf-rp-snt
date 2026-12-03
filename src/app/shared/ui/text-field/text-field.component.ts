@@ -42,6 +42,8 @@ export type TextFieldState = 'enabled' | 'error' | 'success';
  * - `type="decimal"` para importes, como el importe de cada cuenta del asiento de ajuste; `number` solo para enteros.
  * - `select-multiple` con `selectAllLabel="Seleccionar todo"` en los paneles de parámetros de las consultas: casillas,
  *   la fila para marcar todas y el valor en una línea.
+ * - `type="select"` o `select-multiple` con `[searchable]="true"` para un filtro con decenas de opciones que se buscan por nombre, como
+ *   Beneficiario en los paneles de cuentas del traslado: un buscador arriba de la lista y «Sin resultados».
  * - Con `trailingIcon` y `trailingButtonLabel` para una acción dentro del campo: «Buscar» en la bandeja de documentos
  *   y en `siaf-records-search-toolbar`, «Mostrar contraseña» en el login.
  * @evitar
@@ -57,6 +59,7 @@ export type TextFieldState = 'enabled' | 'error' | 'success';
  *   no sea dígito o separador (la coma se guarda como punto) y al salir se completan los decimales.
  * - **Enter / Espacio** (select): abren o cierran la lista; al abrir, el foco entra en la opción elegida (o en la
  *   primera), que siguen `siaf-select-options` (flechas, Inicio y Fin).
+ * - Con `searchable`, al abrir el foco entra en el buscador; **Flecha abajo** pasa a la primera opción de la lista.
  * - **Escape** (select): cierra la lista y el foco vuelve al botón del campo; salir de la lista con Tab también la
  *   cierra. Con la lista abierta, Escape no cierra el panel que contiene al campo.
  * @accesibilidad
@@ -160,12 +163,36 @@ export type TextFieldState = 'enabled' | 'error' | 'success';
           @if (selectOpen) {
             <button class="fixed inset-0 z-[59] cursor-default bg-transparent" type="button" data-capa-cierre tabindex="-1" aria-hidden="true" (mousedown)="$event.preventDefault()" (click)="closeSelect()"></button>
             <div class="fixed z-[60] [&_.max-h-72]:max-h-[var(--siaf-menu-alto)]" [style.top.px]="menuPos?.top" [style.bottom.px]="menuPos?.bottom" [style.left.px]="menuPos?.left" [style.width.px]="menuPos?.width" [style.--siaf-menu-alto.px]="menuPos?.alto" siafFoco [siafFocoAtrapar]="false" (siafFocoEscape)="closeSelect()" (siafFocoSalida)="closeSelect()">
-              <siaf-select-options
-                [options]="selectOptions"
-                [selectedValue]="selectValue"
-                [selectedValues]="selectValues"
-                (selected)="onOptionSelected($event)"
-              />
+              @if (searchable) {
+                <!-- Buscador de la lista: filtra por la etiqueta, sin tildes ni mayúsculas. Flecha abajo entra en la lista. -->
+                <div class="rounded-t-siaf-md border-b border-[var(--sys-color-divider-default)] bg-[var(--sys-color-bg-surfaces-floating,var(--sys-color-bg-surfaces-surface))] p-siaf-xs shadow-siaf-elevation-1">
+                  <div class="flex items-center gap-siaf-xs rounded-siaf-sm border border-[var(--sys-color-border-states-enabled)] px-siaf-xs focus-within:border-[var(--sys-color-border-states-focus)]">
+                    <siaf-icon class="shrink-0 text-[var(--sys-color-text-neutral-medium)]" name="search" [size]="20" />
+                    <input
+                      class="siaf-text-body-2 h-10 min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-[var(--sys-color-text-neutral-low)]"
+                      type="text"
+                      data-foco-inicial
+                      data-buscador-select
+                      placeholder="Buscar…"
+                      [attr.aria-label]="'Buscar en ' + nombreAccesible"
+                      [value]="busqueda"
+                      (input)="buscar($any($event.target).value)"
+                      (keydown.arrowdown)="entrarEnLista($event)"
+                      (click)="$event.stopPropagation()"
+                    />
+                  </div>
+                </div>
+              }
+              @if (searchable && !selectOptions.length) {
+                <p class="siaf-text-body-2 m-0 rounded-b-siaf-md bg-[var(--sys-color-bg-surfaces-floating,var(--sys-color-bg-surfaces-surface))] px-siaf-md py-siaf-sm text-[var(--sys-color-text-neutral-medium)] shadow-siaf-elevation-1" role="status" data-sin-resultados>Sin resultados</p>
+              } @else {
+                <siaf-select-options
+                  [options]="selectOptions"
+                  [selectedValue]="selectValue"
+                  [selectedValues]="selectValues"
+                  (selected)="onOptionSelected($event)"
+                />
+              }
             </div>
           }
         } @else if (type === 'select-multiple') {
@@ -219,15 +246,39 @@ export type TextFieldState = 'enabled' | 'error' | 'success';
           @if (selectOpen) {
             <button class="fixed inset-0 z-[59] cursor-default bg-transparent" type="button" data-capa-cierre tabindex="-1" aria-hidden="true" (mousedown)="$event.preventDefault()" (click)="closeSelect()"></button>
             <div class="fixed z-[60] [&_.max-h-72]:max-h-[var(--siaf-menu-alto)]" [style.top.px]="menuPos?.top" [style.bottom.px]="menuPos?.bottom" [style.left.px]="menuPos?.left" [style.width.px]="menuPos?.width" [style.--siaf-menu-alto.px]="menuPos?.alto" siafFoco [siafFocoAtrapar]="false" (siafFocoEscape)="closeSelect()" (siafFocoSalida)="closeSelect()">
-              <siaf-select-options
-                [options]="selectOptions"
-                [selectedValues]="selectValues"
-                [multiple]="true"
-                [checkboxes]="!!selectAllLabel"
-                [selectAllLabel]="selectAllLabel"
-                (selected)="onOptionSelected($event)"
-                (allSelected)="onAllSelected($event)"
-              />
+              @if (searchable) {
+                <!-- Buscador de la lista: filtra por la etiqueta, sin tildes ni mayúsculas. Flecha abajo entra en la lista. -->
+                <div class="rounded-t-siaf-md border-b border-[var(--sys-color-divider-default)] bg-[var(--sys-color-bg-surfaces-floating,var(--sys-color-bg-surfaces-surface))] p-siaf-xs shadow-siaf-elevation-1">
+                  <div class="flex items-center gap-siaf-xs rounded-siaf-sm border border-[var(--sys-color-border-states-enabled)] px-siaf-xs focus-within:border-[var(--sys-color-border-states-focus)]">
+                    <siaf-icon class="shrink-0 text-[var(--sys-color-text-neutral-medium)]" name="search" [size]="20" />
+                    <input
+                      class="siaf-text-body-2 h-10 min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-[var(--sys-color-text-neutral-low)]"
+                      type="text"
+                      data-foco-inicial
+                      data-buscador-select
+                      placeholder="Buscar…"
+                      [attr.aria-label]="'Buscar en ' + nombreAccesible"
+                      [value]="busqueda"
+                      (input)="buscar($any($event.target).value)"
+                      (keydown.arrowdown)="entrarEnLista($event)"
+                      (click)="$event.stopPropagation()"
+                    />
+                  </div>
+                </div>
+              }
+              @if (searchable && !selectOptions.length) {
+                <p class="siaf-text-body-2 m-0 rounded-b-siaf-md bg-[var(--sys-color-bg-surfaces-floating,var(--sys-color-bg-surfaces-surface))] px-siaf-md py-siaf-sm text-[var(--sys-color-text-neutral-medium)] shadow-siaf-elevation-1" role="status" data-sin-resultados>Sin resultados</p>
+              } @else {
+                <siaf-select-options
+                  [options]="selectOptions"
+                  [selectedValues]="selectValues"
+                  [multiple]="true"
+                  [checkboxes]="!!selectAllLabel"
+                  [selectAllLabel]="selectAllLabel"
+                  (selected)="onOptionSelected($event)"
+                  (allSelected)="onAllSelected($event)"
+                />
+              }
             </div>
           }
         } @else {
@@ -336,6 +387,13 @@ export class TextFieldComponent implements OnChanges, OnDestroy, ControlValueAcc
    * marcar o desmarcar todas, y el valor en una sola línea en vez de chips.
    */
   @Input() selectAllLabel = '';
+  /**
+   * En `select` y `select-multiple`, un buscador arriba de la lista que la filtra por la etiqueta (sin tildes ni mayúsculas), con «Sin
+   * resultados» cuando nada coincide. Para listas largas de un filtro (ej. Beneficiario, con decenas de entidades).
+   */
+  @Input() searchable = false;
+  /** Texto escrito en el buscador de la lista (`searchable`); se limpia al cerrarla. */
+  busqueda = '';
 
   @Output() valueChange = new EventEmitter<string | number | string[]>();
   @Output() trailingAction = new EventEmitter<void>();
@@ -533,7 +591,21 @@ export class TextFieldComponent implements OnChanges, OnDestroy, ControlValueAcc
   }
 
   get selectOptions(): SelectOption[] {
-    return this.options;
+    const termino = normalizarBusqueda(this.busqueda.trim());
+    if (!this.searchable || !termino) return this.options;
+    return this.options.filter((o) => normalizarBusqueda(o.label).includes(termino));
+  }
+
+  buscar(texto: string): void {
+    this.busqueda = texto;
+    this.cdr.markForCheck();
+  }
+
+  /** Flecha abajo en el buscador: el foco pasa a la primera opción de la lista. */
+  entrarEnLista(event: Event): void {
+    event.preventDefault();
+    const contenedor = (event.target as HTMLElement).closest('[siaffoco]');
+    contenedor?.querySelector<HTMLElement>('[role="option"]:not([disabled])')?.focus();
   }
 
   /** Texto del valor en modo lectura: la etiqueta de la opción en un select, el valor escrito en los demás. */
@@ -719,6 +791,7 @@ export class TextFieldComponent implements OnChanges, OnDestroy, ControlValueAcc
 
   closeSelect(): void {
     this.selectOpen = false;
+    this.busqueda = '';
     this.dejarDeSeguir();
     this.focused = false;
     this.onTouched();
@@ -785,4 +858,9 @@ export class TextFieldComponent implements OnChanges, OnDestroy, ControlValueAcc
     this.valueChange.emit(value);
     this.onChange(value);
   }
+}
+
+/** Texto para comparar en el buscador del select: minúsculas y sin tildes. */
+function normalizarBusqueda(texto: string): string {
+  return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }

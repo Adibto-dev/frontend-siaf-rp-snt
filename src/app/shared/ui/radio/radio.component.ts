@@ -20,7 +20,8 @@ export interface RadioOption {
  *   de eventos, «¿Tiene vigencia?» en el de eventos contables.
  * - Para una sola opción entre pocas (2 a 5) que conviene ver todas a la vez; sin `inline` van apiladas.
  * - Con `cards` cuando cada opción necesita explicarse: van como tarjetas lado a lado, con la etiqueta y su
- *   `description`, y la elegida resaltada. Así se elige la modalidad del traslado entre cuentas de registros
+ *   `description`, y la elegida resaltada (Figma «Lists» seleccionada: fondo `bg-states-light-selected`, borde
+ *   `border-states-active`, etiqueta en negrita y textos en `text-neutral-activated`). Así se elige la modalidad del traslado entre cuentas de registros
  *   («Por cuenta de origen» / «Por cuenta de destino»). Con `[columns]="3"` van tres por fila (periodicidad de la
  *   asignación financiera: Mensual, Semestral y Anual).
  * - Con `label`, para que el grupo tenga `legend`, y con un `name` propio por grupo.
@@ -71,9 +72,9 @@ export interface RadioOption {
       @for (option of options; track option.value) {
         @if (cards) {
           <label
-            class="flex cursor-pointer items-center gap-siaf-md rounded-siaf-sm border px-siaf-md py-siaf-sm text-text"
+            class="flex min-h-12 cursor-pointer items-center gap-siaf-md rounded-siaf-sm border px-siaf-md py-siaf-sm text-text"
             [class]="(option.value === value
-              ? 'border-[var(--sys-color-border-states-focus)] bg-[var(--sys-color-bg-states-light-selected)]'
+              ? 'border-[var(--sys-color-border-states-active)] bg-[var(--sys-color-bg-states-light-selected)]'
               : 'border-[var(--sys-color-divider-strong)]') + (disabled ? ' opacity-60' : '')"
           >
             <input
@@ -87,10 +88,11 @@ export interface RadioOption {
               (change)="selectValue(option.value)"
               (blur)="markTouched()"
             />
-            <span class="flex flex-col">
-              <span class="siaf-text-body-2">{{ option.label }}</span>
+            <!-- Elegida (Figma «Lists» seleccionada): etiqueta en negrita y ambos textos en text-neutral-activated. -->
+            <span class="flex min-w-0 flex-col gap-siaf-xxs" [class.text-[var(--sys-color-text-neutral-activated)]]="option.value === value">
+              <span [class]="option.value === value ? 'siaf-text-body-2-bold' : 'siaf-text-body-2'">{{ option.label }}</span>
               @if (option.description) {
-                <span class="siaf-text-caption-1 text-[var(--sys-color-text-neutral-medium)]">{{ option.description }}</span>
+                <span class="siaf-text-caption-1" [class.text-[var(--sys-color-text-neutral-medium)]]="option.value !== value">{{ option.description }}</span>
               }
             </span>
           </label>

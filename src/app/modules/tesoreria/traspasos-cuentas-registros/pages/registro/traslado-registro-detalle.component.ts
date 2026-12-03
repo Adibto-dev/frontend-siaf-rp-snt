@@ -1,0 +1,269 @@
+import { NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { forkJoin } from 'rxjs';
+
+import { FormTableSearchComponent } from '../../../../../shared/components/form-table-search/form-table-search.component';
+import { FILAS_POR_PAGINA, PaginationComponent } from '../../../../../shared/components/pagination/pagination.component';
+import { SolicitudeFormCardComponent } from '../../../../../shared/components/solicitude-form-card/solicitude-form-card.component';
+import { SolicitudePageLayoutComponent } from '../../../../../shared/components/solicitude-page-layout/solicitude-page-layout.component';
+import { MessageBoxComponent } from '../../../../../shared/ui/message-box/message-box.component';
+import { ReadonlyFieldComponent } from '../../../../../shared/ui/readonly-field/readonly-field.component';
+import { RecordStatusTagComponent } from '../../../../../shared/ui/record-status-tag/record-status-tag.component';
+import { StatusTagComponent, type StatusTagTone } from '../../../../../shared/ui/status-tag/status-tag.component';
+import { TooltipDirective } from '../../../../../shared/ui/tooltip/tooltip.directive';
+import { ABREVIATURAS } from '../../../../../shared/utils/abreviaturas.util';
+import { buildProcessBreadcrumbs } from '../../../../../shared/utils/breadcrumbs.util';
+import { cuentaPorNumero, cuentasRegistroDe, formatoImporte } from '../../../saldos-iniciales/models/saldo-inicial.model';
+import { TrasladosApiService } from '../../api/traslados-api.service';
+import { PROCESS_ID, PROCESS_ROUTE } from '../../config/traslados.rutas';
+import { NOMBRE_DOCUMENTO, type EstadoProcesamientoTraslado, type TrasladoRegistro } from '../../models/traslado.model';
+
+/** Una cuenta de registro del traslado con su importe y su saldo antes y después. */
+interface CuentaDetalle {
+  idCorrelativo: string;
+  numero: string;
+  descripcion: string;
+  importe: number;
+  saldoAntes: number;
+  saldoDespues: number;
+}
+
+/** Colores del UI Kit (Flow tags): Pendiente amarillo, Registrado gris, Procesado verde, Rechazado rojo. */
+const TONO_PROCESAMIENTO: Record<EstadoProcesamientoTraslado, StatusTagTone> = {
+  Pendiente: 'warning',
+  Registrado: 'default',
+  Procesado: 'success',
+  Rechazado: 'danger',
+};
+
+function fechaHora(iso: string | null | undefined, conHora = true): string {
+  if (!iso) return '—';
+  const f = new Date(iso);
+  const dos = (n: number) => String(n).padStart(2, '0');
+  const fecha = `${dos(f.getDate())}/${dos(f.getMonth() + 1)}/${f.getFullYear()}`;
+  return conHora ? `${fecha} ${dos(f.getHours())}:${dos(f.getMinutes())}:${dos(f.getSeconds())}` : fecha;
+}
+
+/** Minúsculas y sin tildes, para buscar. */
+function normalizar(texto: string): string {
+  return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+}
+
+/**
+ * «Detalle del traslado entre cuentas de registros»: la información de un registro de la pestaña Registros, como el
+ * Detalle del saldo inicial pero sin la cabecera del documento (ni etiqueta ni botones, solo «Regresar»). Muestra los
+ * datos del registro con su estado de procesamiento, la cuenta de origen (débito) y las de destino (crédito) con el
+ * saldo de cada una antes y después del traslado (siempre calculado, esté o no procesado), y el documento que lo creó.
+ */
+@Component({
+  selector: 'siaf-traslado-registro-detalle',
+  standalone: true,
+  imports: [
+    FormTableSearchComponent,
+    MessageBoxComponent,
+    NgTemplateOutlet,
+    PaginationComponent,
+    ReadonlyFieldComponent,
+    RecordStatusTagComponent,
+    SolicitudeFormCardComponent,
+    SolicitudePageLayoutComponent,
+    StatusTagComponent,
+    TooltipDirective,
+  ],
+  template: `
+    <div class="min-h-[calc(100vh-56px)] bg-[var(--sys-color-bg-surfaces-surface-lowest)] text-text">
+      <siaf-solicitude-page-layout
+        [breadcrumbs]="breadcrumbs"
+        heading="Detalle del traslado entre cuentas de registros"
+        [showReturn]="true"
+        [showTag]="false"
+        [customActions]="true"
+        [showButtonGroup]="false"
+        [loading]="cargando()"
+        (returned)="regresar()"
+      >
+        @if (cargando()) {
+          <div class="rounded-siaf-md bg-surface p-siaf-xl">
+            <div class="grid grid-cols-3 gap-siaf-md">
+              @for (i of [1, 2, 3]; track i) {
+                <div class="siaf-skeleton-pulse h-4 w-32 rounded bg-[var(--sys-color-bg-surfaces-surface-low)]"></div>
+              }
+            </div>
+          </div>
+        } @else if (registro(); as r) {
+          <siaf-solicitude-form-card title="Datos del registro">
+            <div class="grid gap-x-siaf-lg gap-y-siaf-md sm:grid-cols-3">
+              <readonly-field [caption]="abrev.secuencia.termino" [value]="r.secuencia" />
+              <readonly-field [caption]="abrev.fechaOperacion.termino" [value]="fecha(r.fechaRegistro, false)" />
+              <readonly-field caption="Modalidad" [value]="r.modalidad" />
+              <readonly-field caption="Cuenta bancaria" [value]="r.cuentaBancaria" />
+              <readonly-field caption="Denominación" [value]="denominacion()" />
+              <readonly-field caption="Moneda" [value]="r.moneda" />
+              <div class="grid gap-siaf-xs">
+                <span class="text-xs text-text-subtle">Estado de registro</span>
+                <span><siaf-record-status-tag [status]="r.estado" /></span>
+              </div>
+              <div class="grid gap-siaf-xs">
+                <span class="text-xs text-text-subtle">Estado de procesamiento</span>
+                <span><siaf-status-tag appearance="solid" [tone]="tono(r.procesamiento)">{{ r.procesamiento }}</siaf-status-tag></span>
+              </div>
+              <readonly-field caption="Fecha de procesamiento" [value]="fecha(r.procesamientoEn)" />
+              <readonly-field [caption]="abrev.importeDebitar.termino" [value]="importe(r.total)" [bold]="true" [highlight]="true" />
+            </div>
+          </siaf-solicitude-form-card>
+
+          <siaf-solicitude-form-card title="Cuenta de origen - Débito">
+            <ng-container *ngTemplateOutlet="tablaCuentas; context: { $implicit: origen(), titulo: 'Cuenta de origen' }" />
+          </siaf-solicitude-form-card>
+
+          <siaf-solicitude-form-card title="Cuentas de destino - Crédito">
+            <div class="grid gap-siaf-sm">
+              <siaf-form-table-search placeholder="Buscar" [value]="busqueda()" (valueChange)="busqueda.set($event); pagina.set(1)" />
+              <ng-container *ngTemplateOutlet="tablaCuentas; context: { $implicit: destinosPagina(), titulo: 'Cuentas de destino' }" />
+              <siaf-pagination
+                navigation="Activate"
+                position="Bottom"
+                [rowPage]="true"
+                [page]="pagina()"
+                [pageSize]="tamano()"
+                [totalItems]="destinosFiltrados().length"
+                [totalPages]="totalPaginas()"
+                [rowsPerPage]="tamano()"
+                (previous)="pagina.set(pagina() - 1)"
+                (next)="pagina.set(pagina() + 1)"
+                (rowsPerPageChange)="tamano.set($event); pagina.set(1)"
+              />
+            </div>
+          </siaf-solicitude-form-card>
+
+          <siaf-solicitude-form-card title="Documento">
+            <div class="grid gap-x-siaf-lg gap-y-siaf-md sm:grid-cols-3">
+              <readonly-field caption="Número" [value]="r.numeroDocumento" />
+              <readonly-field caption="Denominación" [value]="nombreDocumento" />
+              <readonly-field caption="Tipo de acción" value="Creación" />
+            </div>
+          </siaf-solicitude-form-card>
+        } @else {
+          <siaf-solicitude-form-card>
+            <message-box text="No se encontró el registro de traslado. Vuelva a la lista de registros." />
+          </siaf-solicitude-form-card>
+        }
+      </siaf-solicitude-page-layout>
+    </div>
+
+    <ng-template #tablaCuentas let-cuentas let-titulo="titulo">
+      <div class="siaf-table-shell">
+        <table class="siaf-table min-w-[960px]">
+          <caption class="sr-only">{{ titulo }}</caption>
+          <thead>
+            <tr class="siaf-table-head-row">
+              <th class="siaf-table-th w-[100px]" [siafTooltip]="abrev.idCorrelativo.termino">{{ abrev.idCorrelativo.abreviatura }}</th>
+              <th class="siaf-table-th w-[200px]">Número</th>
+              <th class="siaf-table-th">Descripción</th>
+              <th class="siaf-table-th w-[160px] text-right">Saldo antes</th>
+              <th class="siaf-table-th w-[160px] text-right">Importe</th>
+              <th class="siaf-table-th w-[160px] text-right">Saldo después</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of cuentas; track c.idCorrelativo) {
+              <tr class="siaf-table-row">
+                <td class="siaf-table-td">{{ c.idCorrelativo }}</td>
+                <td class="siaf-table-td">{{ c.numero }}</td>
+                <td class="siaf-table-td">{{ c.descripcion }}</td>
+                <td class="siaf-table-td text-right">{{ importe(c.saldoAntes) }}</td>
+                <td class="siaf-table-td text-right">{{ importe(c.importe) }}</td>
+                <td class="siaf-table-td text-right">{{ importe(c.saldoDespues) }}</td>
+              </tr>
+            } @empty {
+              <tr class="siaf-table-row">
+                <td class="siaf-table-td text-center" colspan="6">No se encontraron cuentas de registro.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </ng-template>
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class TrasladoRegistroDetalleComponent {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly trasladosApi = inject(TrasladosApiService);
+
+  readonly abrev = ABREVIATURAS;
+  readonly nombreDocumento = NOMBRE_DOCUMENTO;
+  readonly breadcrumbs = buildProcessBreadcrumbs(PROCESS_ID, PROCESS_ROUTE);
+  readonly cargando = signal(true);
+  readonly registro = signal<TrasladoRegistro | null>(null);
+  private readonly saldosAntes = signal(new Map<string, number>());
+
+  readonly busqueda = signal('');
+  readonly pagina = signal(1);
+  readonly tamano = signal(FILAS_POR_PAGINA);
+
+  readonly denominacion = computed(() => cuentaPorNumero(this.registro()?.cuentaBancaria ?? '')?.denominacion ?? '—');
+
+  private readonly cuentas = computed((): (CuentaDetalle & { naturaleza: string })[] => {
+    const r = this.registro();
+    if (!r) return [];
+    const libretas = new Map(cuentasRegistroDe(r.cuentaBancaria).map((c) => [c.idCorrelativo, c]));
+    const saldos = this.saldosAntes();
+    return r.movimientos.map((m) => {
+      const saldoAntes = saldos.get(m.idCorrelativo) ?? 0;
+      const signo = m.naturaleza === 'Débito' ? -1 : 1;
+      return {
+        idCorrelativo: m.idCorrelativo,
+        numero: libretas.get(m.idCorrelativo)?.numero ?? '—',
+        descripcion: libretas.get(m.idCorrelativo)?.descripcion ?? '—',
+        importe: m.importe,
+        saldoAntes,
+        saldoDespues: Math.round((saldoAntes + signo * m.importe) * 100) / 100,
+        naturaleza: m.naturaleza,
+      };
+    });
+  });
+
+  readonly origen = computed(() => this.cuentas().filter((c) => c.naturaleza === 'Débito'));
+  readonly destinosFiltrados = computed(() => {
+    const texto = normalizar(this.busqueda());
+    return this.cuentas().filter(
+      (c) => c.naturaleza === 'Crédito' && (!texto || normalizar(`${c.idCorrelativo} ${c.numero} ${c.descripcion}`).includes(texto)),
+    );
+  });
+  readonly totalPaginas = computed(() => Math.max(1, Math.ceil(this.destinosFiltrados().length / this.tamano())));
+  readonly destinosPagina = computed(() => {
+    const inicio = (this.pagina() - 1) * this.tamano();
+    return this.destinosFiltrados().slice(inicio, inicio + this.tamano());
+  });
+
+  constructor() {
+    const id = this.route.snapshot.paramMap.get('registroId') ?? '';
+    forkJoin([this.trasladosApi.listarRegistros(), this.trasladosApi.saldosAntes(id)]).subscribe({
+      next: ([registros, saldos]) => {
+        this.registro.set(registros.find((r) => r.id === id) ?? null);
+        this.saldosAntes.set(new Map(saldos.map((s) => [s.idCorrelativo, s.saldoAntes])));
+        this.cargando.set(false);
+      },
+      error: () => this.cargando.set(false),
+    });
+  }
+
+  tono(estado: EstadoProcesamientoTraslado | undefined): StatusTagTone {
+    return estado ? TONO_PROCESAMIENTO[estado] : 'default';
+  }
+
+  fecha(iso: string | null | undefined, conHora = true): string {
+    return fechaHora(iso, conHora);
+  }
+
+  importe(valor: number): string {
+    return formatoImporte(valor);
+  }
+
+  regresar(): void {
+    this.router.navigate([PROCESS_ROUTE], { queryParams: { tab: 'records' } });
+  }
+}

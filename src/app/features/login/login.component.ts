@@ -259,6 +259,8 @@ function leerAvisoInactividad(): boolean {
         title="¿Reiniciar los datos de la demo?"
         description="Se borrará todo lo grabado en la demo (solicitudes, registros y notificaciones) y se restaurarán los datos iniciales."
         confirmLabel="Reiniciar"
+        [showIllustration]="true"
+        illustrationSrc="assets/figma/modals/settings.svg"
         (confirmed)="reiniciarDatos()"
         (canceled)="confirmarReinicio.set(false)"
         (closed)="confirmarReinicio.set(false)"

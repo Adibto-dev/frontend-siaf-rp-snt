@@ -6,6 +6,8 @@ export const PROCESS_ROUTE = '/procesos/traspasos-cuentas-registros';
 export const REQUEST_SEGMENT = 'solicitud';
 export const REQUEST_ROUTE = `${PROCESS_ROUTE}/${REQUEST_SEGMENT}`;
 export const CONSULTAS_ROUTE = `${PROCESS_ROUTE}/consultas`;
+/** Detalle de un registro de la pestaña Registros: `${RECORD_ROUTE}/<id del registro>`. */
+export const RECORD_ROUTE = `${PROCESS_ROUTE}/registro`;
 
 /**
  * MFD «Documentos» en `docs/menu-procesos.xlsx` (columna id): arma las migas de pan y el título de la pantalla.

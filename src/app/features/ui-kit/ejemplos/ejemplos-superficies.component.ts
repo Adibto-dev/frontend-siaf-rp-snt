@@ -8,6 +8,8 @@ import { CardComponent } from '../../../shared/ui/card/card.component';
 import { CollapsibleCardComponent } from '../../../shared/ui/collapsible-card/collapsible-card.component';
 import { DeskCardComponent, DeskCardTone } from '../../../shared/ui/desk-card/desk-card.component';
 import { DocumentSummaryCardComponent } from '../../../shared/ui/document-summary-card/document-summary-card.component';
+import { TooltipDirective } from '../../../shared/ui/tooltip/tooltip.directive';
+import { IconComponent } from '../../../shared/ui/icon/icon.component';
 import { ExpansionPanelComponent } from '../../../shared/ui/expansion-panel/expansion-panel.component';
 import { IconDropdownMenuItem } from '../../../shared/ui/icon-dropdown-menu/icon-dropdown-menu.component';
 import { PopoverAction, PopoverComponent } from '../../../shared/ui/popover/popover.component';
@@ -22,7 +24,7 @@ import { DATOS_RESUMEN_DE_MUESTRA } from './reporte-de-muestra';
   selector: 'ui-kit-ejemplos-superficies',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
+  imports: [TooltipDirective, IconComponent, 
     AccordionComponent, CollapsibleCardComponent, DeskCardComponent, ExpansionPanelComponent, ButtonComponent, CardComponent, DocumentSummaryCardComponent, PopoverComponent,
     ReportSummaryCardComponent, SolicitudeFormCardComponent,
     SolicitudeInfoCardComponent, StepperCardComponent, SummaryCardComponent, TextFieldComponent,
@@ -136,6 +138,14 @@ import { DATOS_RESUMEN_DE_MUESTRA } from './reporte-de-muestra';
             <siaf-button variant="secondary" size="sm" (click)="reiniciarTarjetas()">Restaurar tarjetas</siaf-button>
           }
         </div>
+        <h4 class="mb-2 mt-siaf-lg text-sm font-bold text-text">Con error ([error]="true")</h4>
+        <siaf-collapsible-card [error]="true" [closable]="false">
+          <div card-info class="flex flex-col gap-0.5 leading-[normal]">
+            <span class="text-sm font-bold text-[var(--sys-color-text-neutral-high)]">Fondo de Recaudación General</span>
+            <span class="inline-flex items-center gap-siaf-xxs text-sm font-bold text-[var(--sys-color-text-feedback-danger)]">10,000.00<span class="inline-flex" tabindex="0" role="img" aria-label="Supera el saldo disponible en 2,000.00" siafTooltip="Supera el saldo disponible en 2,000.00"><siaf-icon name="error" [size]="16" /></span></span>
+          </div>
+          <p class="m-0 p-siaf-lg text-sm text-text">El detalle no cambia: los campos con error se marcan solos.</p>
+        </siaf-collapsible-card>
         <p class="mt-2 text-xs text-text-muted">La X quita la tarjeta del ejemplo: en la app, el padre decide qué hacer con «closed».</p>
       }
       @case ('siaf-popover') {

@@ -27,7 +27,7 @@ import {
   nuevoId,
   numeroDocumento,
   registrarAutorizacion,
-  registrarSaldos, ROL_SISTEMA, USUARIO_SISTEMA, avisarAutorizacionAjuste, cuentasConSaldoInicial } from './mock-db';
+  registrarSaldos, ROL_SISTEMA, avanzarProcesamientoTraslados, notificarProcesamientoTraslado, saldosAntesDeTraslado, USUARIO_SISTEMA, avisarAutorizacionAjuste, cuentasConSaldoInicial } from './mock-db';
 import { CONTRASENA_DEMO, USUARIOS_DEMO, UsuarioDemo, buscarUsuarioPorPerfil } from './usuarios-demo';
 
 /**
@@ -654,6 +654,12 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
   }
   s.estado = nuevo;
   s.updatedAt = ahora;
+  // Traslado (MFD V2 v1.9, 4.6 C): al observar, el documento vuelve a Elaborado. La observación y su motivo quedan en
+  // el historial (VERIFICADO → OBSERVADO) y el sistema registra el retorno (OBSERVADO → ELABORADO).
+  if (nuevo === 'OBSERVADO' && s.catDocumento?.codigo === CODIGO_TRASLADO) {
+    s.historialEstados = [...(s.historialEstados ?? []), filaHistorial(datos, 'OBSERVADO', 'ELABORADO', ahora, USUARIO_SISTEMA, ROL_SISTEMA)];
+    s.estado = 'ELABORADO';
+  }
   if (nuevo === 'VERIFICADO') s.fechaEvaluacion = ahora;
   if (nuevo === 'APROBADO') s.fechaAprobacion = ahora;
 
@@ -684,6 +690,11 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
 
 const registrosTraslado: Manejador = ({ datos, sesion }) =>
   ok(datos.registrosTraslado.filter((r) => !sesion || r.entidadSiglas === sesion.perfil.entidadSiglas));
+
+const saldosDeTraslado: Manejador = ({ datos, sesion, params }) => {
+  const r = datos.registrosTraslado.find((x) => x.id === params[0] && (!sesion || x.entidadSiglas === sesion.perfil.entidadSiglas));
+  return r ? ok(saldosAntesDeTraslado(datos, r)) : error(404, 'No se encontró el registro de traslado.');
+};
 
 const registrosAsignacion: Manejador = ({ datos, sesion }) =>
   ok(datos.registrosAsignacion.filter((r) => !sesion || r.entidadSiglas === sesion.perfil.entidadSiglas));
@@ -750,6 +761,7 @@ const RUTAS: [string, RegExp, Manejador][] = [
   ['PATCH', /^\/solicitudes\/([^/]+)$/, actualizarSolicitud],
   ['GET', /^\/traslados\/libretas$/, libretasTraslado],
   ['GET', /^\/traslados$/, registrosTraslado],
+  ['GET', /^\/traslados\/([^/]+)\/saldos$/, saldosDeTraslado],
   ['GET', /^\/asignaciones$/, registrosAsignacion],
   ['GET', /^\/saldos-iniciales$/, registrosSaldos],
 ];
@@ -768,7 +780,14 @@ export const mockBackendInterceptor: HttpInterceptorFn = (req, next): Observable
     const coincidencia = req.method === metodo ? patron.exec(ruta) : null;
     if (!coincidencia) continue;
     const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
-    const respuesta = manejador({ req, params: coincidencia.slice(1), query, sesion: sesionDelToken(token), datos: leerDatos() });
+    const datos = leerDatos();
+    // Motor Automático simulado: avanza los traslados aprobados según el tiempo transcurrido y avisa los procesados.
+    const procesados = avanzarProcesamientoTraslados(datos);
+    if (procesados.length) {
+      procesados.forEach((r) => notificarProcesamientoTraslado(datos, r, buscarSolicitud(datos, r.documentoId)?.creador?.id, r.procesamientoEn));
+      guardarDatos(datos);
+    }
+    const respuesta = manejador({ req, params: coincidencia.slice(1), query, sesion: sesionDelToken(token), datos });
     return responder(req, respuesta);
   }
 

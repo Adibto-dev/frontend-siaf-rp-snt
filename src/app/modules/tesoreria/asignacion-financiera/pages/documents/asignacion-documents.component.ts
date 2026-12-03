@@ -23,6 +23,12 @@ import { RegistroHistorial, RegistroHistorialPanelComponent } from '../../../tra
 const cuentas = (r: AsignacionRegistro, naturaleza: 'Débito' | 'Crédito'): string =>
   r.movimientos.filter((m) => m.naturaleza === naturaleza).map((m) => m.idCorrelativo).join(', ');
 
+const idsDe = (r: AsignacionRegistro, naturaleza: 'Débito' | 'Crédito'): string[] =>
+  r.movimientos.filter((m) => m.naturaleza === naturaleza).map((m) => m.idCorrelativo);
+const resumenCuentas = (ids: string[]): string => (ids.length === 1 ? ids[0] : `${ids.length} cuentas`);
+const tooltipCuentas = (ids: string[]): string =>
+  ids.length <= 1 ? '' : ids.slice(0, 10).join(', ') + (ids.length > 10 ? ` … y ${ids.length - 10} más` : '');
+
 /**
  * «Documentos y registros» de la asignación financiera. La pantalla entera la arma
  * `siaf-documents-records-page`: esta página solo carga la bandeja (documentos) y las asignaciones aprobadas
@@ -135,7 +141,9 @@ export class AsignacionDocumentsComponent implements OnInit {
       tipoPeriodicidad: r.periodicidad ? NOMBRE_PERIODICIDAD[r.periodicidad.tipo] : '—',
       periodo: textoPeriodo(r.periodicidad),
       origenes: cuentas(r, 'Débito'),
-      destinos: cuentas(r, 'Crédito'),
+      destinos: resumenCuentas(idsDe(r, 'Crédito')),
+      destinosTooltip: tooltipCuentas(idsDe(r, 'Crédito')),
+      destinosLista: idsDe(r, 'Crédito').join(', '),
       moneda: r.moneda,
       total: formatoImporte(r.total),
       fechaRegistro: new Date(r.fechaRegistro).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }),

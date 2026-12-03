@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Observable } from 'rxjs';
 import { map, switchMap } from 'rxjs/operators';
@@ -16,7 +16,8 @@ import { BreadcrumbItem } from '../../../../../shared/components/breadcrumb/brea
 import { DetailHistoryTabsComponent } from '../../../../../shared/components/detail-history-tabs/detail-history-tabs.component';
 import { HistorialSource, buildCurrentComment, buildHistoryEntries } from '../../../../../shared/components/detail-history-tabs/detail-history-tabs.utils';
 import { RequestApprovalModalsComponent } from '../../../../../shared/components/request-approval-modals/request-approval-modals.component';
-import { SelectionColumn, SelectionSideNavComponent } from '../../../../../shared/components/selection-side-nav/selection-side-nav.component';
+import { SelectionColumn, SelectionSideNavComponent, ordenarSegunColumnas } from '../../../../../shared/components/selection-side-nav/selection-side-nav.component';
+import type { OrdenTabla } from '../../../../../shared/utils/orden-tabla.util';
 import { SolicitudeFormCardComponent } from '../../../../../shared/components/solicitude-form-card/solicitude-form-card.component';
 import { SolicitudeHeaderState } from '../../../../../shared/components/solicitude-header/solicitude-header.component';
 import { SolicitudeInfoCardComponent, SolicitudeInfoField } from '../../../../../shared/components/solicitude-info-card/solicitude-info-card.component';
@@ -30,6 +31,7 @@ import { FlowStatus } from '../../../../../shared/ui/flow-status-tag/flow-status
 import { IconComponent } from '../../../../../shared/ui/icon/icon.component';
 import { AlertComponent } from '../../../../../shared/ui/alert/alert.component';
 import { MessageBoxComponent } from '../../../../../shared/ui/message-box/message-box.component';
+import { PopoverComponent } from '../../../../../shared/ui/popover/popover.component';
 import { RadioComponent, RadioOption } from '../../../../../shared/ui/radio/radio.component';
 import { SidePanelComponent } from '../../../../../shared/ui/side-panel/side-panel.component';
 import { SnackbarVariant } from '../../../../../shared/ui/snackbar/snackbar.component';
@@ -49,14 +51,21 @@ import {
   codigoFuente,
   cumpleFiltros,
   nombreConcepto,
+  SEPARADOR_FILTRO,
   SUBGRUPO_GOBIERNOS_LOCALES,
+  valoresFiltro,
+  beneficiarioRecaudacion,
+  codigoBeneficiario,
+  nombreLegible,
   opcionesFiltro,
   textoFuenteSubfuente,
+  etiquetasDeFiltros,
+  quitarFiltro,
 } from '../../../asignacion-financiera/utils/clasificacion-cuentas.util';
 import { fechaElaboracion } from '../../../../../shared/utils/fecha.util';
 import { crearSnapshotFormulario, hayCambiosRespectoAlSnapshot } from '../../../../../shared/utils/form-snapshot.util';
 import { MIN_CARACTERES_TEXTO_LIBRE, cumpleMinimoTextoLibre } from '../../../../../shared/utils/texto-libre.util';
-import { CUENTAS_BANCARIAS, CUENTA_DEMOSTRACION, cuentaPorNumero, entidadPorCodigo, formatoImporte, redondear } from '../../../saldos-iniciales/models/saldo-inicial.model';
+import { CUENTAS_BANCARIAS, CUENTA_DEMOSTRACION, conSaldoPrevio, cuentaPorNumero, entidadPorCodigo, formatoImporte, redondear } from '../../../saldos-iniciales/models/saldo-inicial.model';
 import { TrasladosApiService } from '../../api/traslados-api.service';
 import { PROCESS_ID, PROCESS_ROUTE, REQUEST_SEGMENT } from '../../config/traslados.rutas';
 import {
@@ -154,6 +163,7 @@ const TEXTOS: Record<FormaSeleccion, TextosForma> = {
     IconComponent,
     AlertComponent,
     MessageBoxComponent,
+    PopoverComponent,
     RadioComponent,
     RequestApprovalModalsComponent,
     SelectionSideNavComponent,
@@ -192,9 +202,14 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     { label: 'Sigla', value: 'TRL' },
   ];
 
+  /** Ayuda de «Tipo de traslado» (popover del Figma, nodo 1006:31941). */
+  readonly ayudaTipoAbierta = signal(false);
+  /** Ayuda de «Traslado entre cuentas de registro» (Figma, nodo 1006:31948). */
+  readonly ayudaTrasladoAbierta = signal(false);
+
   readonly opcionesForma: RadioOption[] = [
-    { value: 'origen', label: 'Por cuenta de origen', description: 'Selecciona cuentas de origen y asigna sus destinos.' },
-    { value: 'destino', label: 'Por cuenta de destino', description: 'Selecciona cuentas de destino y asocia sus orígenes.' },
+    { value: 'origen', label: 'Por cuenta de origen', description: 'Traslada recursos de una cuenta de origen a una o más cuentas de destino.' },
+    { value: 'destino', label: 'Por cuenta de destino', description: 'Traslada recursos de una o más cuentas de origen a una cuenta de destino.' },
   ];
 
   private solicitudId: string | null = null;
@@ -272,7 +287,7 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     { key: 'moneda', label: 'Moneda', widthClass: 'w-[100px]' },
     { key: 'entidad', label: 'Entidad financiera', widthClass: 'w-[35%]' },
   ];
-  /** La Cuenta Única del Tesoro primero: es la que tiene las cuentas de registros de demostración. */
+  /** La cuenta en soles («MEF - DGTP - CUT») primero: es la que tiene las cuentas de registros de demostración. */
   private readonly filasCuenta: FilaCuentaBancaria[] = [...CUENTAS_BANCARIAS].sort((a, b) => Number(b.numero === CUENTA_DEMOSTRACION) - Number(a.numero === CUENTA_DEMOSTRACION)).map((c) => ({
     numero: c.numero,
     denominacion: c.denominacion,
@@ -297,7 +312,15 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
   /** Cuentas de registro de la cuenta elegida, con su saldo disponible de hoy. */
   readonly libretas = signal<LibretaSaldo[]>([]);
   readonly cargandoLibretas = signal(false);
-  private readonly libretaPorId = computed(() => new Map(this.libretas().map((l) => [l.idCorrelativo, l])));
+  /**
+   * Cuentas por ID con el saldo a mostrar y validar. En un documento Aprobado el saldo ya se movió: se muestra el de
+   * antes de aplicarlo (si no, el débito se restaría dos veces y saldría un «Saldo insuficiente» falso).
+   */
+  private readonly libretaPorId = computed(() => {
+    const movimientos = this.estado() === 'APROBADO' ? this.solicitud()?.detalleTraslado?.movimientos ?? [] : [];
+    const libretas = movimientos.length ? conSaldoPrevio(this.libretas(), movimientos) : this.libretas();
+    return new Map(libretas.map((l) => [l.idCorrelativo, l]));
+  });
 
   readonly forma = signal<FormaSeleccion | ''>('');
   readonly textos = computed(() => TEXTOS[this.forma() || 'origen']);
@@ -319,6 +342,8 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
 
   /** Origen: la cuenta de registro con su Concepto y su FF/SUB FF (por los que se filtra), y su saldo. */
   private readonly columnasOrigen: SelectionColumn<LibretaSaldo>[] = (<SelectionColumn<LibretaSaldo>[]>[
+    { key: 'codigoBeneficiario', label: 'Código', widthClass: 'w-[90px]', group: 'Beneficiario', render: (l) => beneficiarioRecaudacion(l.idCorrelativo)?.enteCodigo ?? codigoBeneficiario(l.idCorrelativo) },
+    { key: 'entidad', label: 'Descripción', widthClass: 'w-[280px]', group: 'Beneficiario', render: (l) => descripcionBeneficiario(l.idCorrelativo) },
     { key: 'idCorrelativo', label: ABREVIATURAS.idCorrelativo.abreviatura, widthClass: 'w-[100px]', group: 'Cuenta de registro' },
     { key: 'numero', label: 'Número', widthClass: 'w-[300px]', group: 'Cuenta de registro' },
     { key: 'descripcion', label: 'Descripción', widthClass: 'w-[300px]', group: 'Cuenta de registro' },
@@ -334,13 +359,10 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     { key: 'concepto', label: 'Concepto', widthClass: 'w-[220px]', group: 'Cuenta de registro', render: (l) => nombreConcepto(l.idCorrelativo) },
     { key: 'saldoDisponible', label: ABREVIATURAS.importeCuenta.abreviatura, widthClass: 'w-[170px]', cellClass: 'text-right', group: 'Saldo', render: (l) => formatoImporte(l.saldoDisponible) },
   ]).filter((c) => this.mostrarFuenteFinanciamiento || (c.key !== 'fuenteFinanciamiento' && c.key !== 'concepto'));
-  /** Destino: primero el Clasificador Institucional del titular (por el que se filtra), luego la cuenta. */
-  private readonly columnasDestino: SelectionColumn<LibretaSaldo>[] = [
-    { key: 'grupo', label: 'Grupo', widthClass: 'w-[80px]', group: 'Clasificador institucional', render: (l) => codigo(clasificacionDe(l.idCorrelativo).grupo), tooltip: (l) => clasificacionDe(l.idCorrelativo).grupo },
-    { key: 'subgrupo', label: 'Sub grupo', widthClass: 'w-[100px]', group: 'Clasificador institucional', render: (l) => codigo(clasificacionDe(l.idCorrelativo).subgrupo), tooltip: (l) => clasificacionDe(l.idCorrelativo).subgrupo },
-    { key: 'entidad', label: 'Descripción', widthClass: 'w-[280px]', group: 'Clasificador institucional', render: (l) => clasificacionDe(l.idCorrelativo).entidad },
-    ...this.columnasOrigen.map((c) => (c.key === 'saldoDisponible' ? { ...c, stickyRight: true } : c)),
-  ];
+  /** Destino: las mismas columnas que el origen, sin el Clasificador Institucional (solo se usa para filtrar). */
+  private readonly columnasDestino: SelectionColumn<LibretaSaldo>[] = this.columnasOrigen.map((c) =>
+    c.key === 'saldoDisponible' ? { ...c, stickyRight: true } : c,
+  );
 
   /** Panel de cuentas de registro: para elegir las principales, o las asignadas a una principal. */
   readonly panelLibretas = signal<{ para: 'principal' } | { para: 'secundaria'; principal: string } | null>(null);
@@ -358,9 +380,11 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
   readonly columnasLibreta = this.columnasDestino;
   readonly filtrosLibreta = signal<FiltrosCuenta>(FILTROS_VACIOS);
   readonly filtrosEnEdicion = signal<FiltrosCuenta>(FILTROS_VACIOS);
+  /** Entidades elegidas en el filtro (selección múltiple). */
+  readonly entidadesElegidas = computed(() => valoresFiltro(this.filtrosEnEdicion().beneficiario));
   /** Opciones de cada filtro según las cuentas de la cuenta bancaria y lo ya elegido (concepto: solo el nombre). */
   readonly opcionesFiltros = computed(() => {
-    const ids = this.libretas().map((l) => l.idCorrelativo);
+    const ids = this.idsElegibles();
     const f = this.filtrosEnEdicion();
     return {
       fuente: opcionesFiltro(ids, f, 'fuente'),
@@ -368,10 +392,18 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
       concepto: opcionesFiltro(ids, f, 'concepto').map((o) => ({ ...o, label: String(o.value).split(' - ').slice(1).join(' - ') })),
       grupo: opcionesFiltro(ids, f, 'grupo'),
       subgrupo: opcionesFiltro(ids, f, 'subgrupo'),
+      area: opcionesFiltro(ids, f, 'area'),
       departamento: opcionesFiltro(ids, f, 'departamento'),
       provincia: opcionesFiltro(ids, f, 'provincia'),
       distrito: opcionesFiltro(ids, f, 'distrito'),
+      // Entidad: solo las que tienen cuentas con los demás filtros elegidos (ninguna opción deja la tabla vacía).
+      beneficiario: opcionesFiltro(ids.filter((id) => cumpleFiltros(id, { ...f, beneficiario: '', descripcionFuente: '', descripcionEntidad: '' })), f, 'beneficiario'),
     };
+  });
+  /** Cuentas que el panel puede ofrecer: las de la cuenta bancaria menos las que ya cumplen el otro papel. */
+  private readonly idsElegibles = computed(() => {
+    const bloqueadas = new Set(this.libretasBloqueadas());
+    return this.libretas().map((l) => l.idCorrelativo).filter((id) => !bloqueadas.has(id));
   });
   readonly libretasFiltradas = computed(() => {
     const f = this.filtrosLibreta();
@@ -380,9 +412,12 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
   readonly paginaLibretas = signal(1);
   readonly filasLibretas = signal(FILAS_POR_PAGINA);
   readonly totalPaginasLibretas = computed(() => Math.max(1, Math.ceil(this.libretasFiltradas().length / this.filasLibretas())));
+  /** Columna ordenada en la cabecera del panel de cuentas de registros. */
+  readonly ordenLibretas = signal<OrdenTabla | null>(null);
   readonly libretasPagina = computed(() => {
     const desde = (Math.min(this.paginaLibretas(), this.totalPaginasLibretas()) - 1) * this.filasLibretas();
-    return this.libretasFiltradas().slice(desde, desde + this.filasLibretas());
+    // El orden de la cabecera se aplica a todas las filtradas, antes de paginar.
+    return ordenarSegunColumnas(this.libretasFiltradas(), this.columnasLibreta, this.ordenLibretas()).slice(desde, desde + this.filasLibretas());
   });
   readonly tituloPanelLibretas = computed(() => (this.panelLibretas()?.para === 'principal' ? this.textos().panelPrincipales : this.textos().panelSecundarias));
   /** Una cuenta es origen o destino, no las dos: en cada panel se bloquean las que ya cumplen el otro papel. */
@@ -475,7 +510,14 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     })),
   );
   readonly historial = computed(() => buildHistoryEntries(this.fuentesHistorial()));
-  readonly comentarioActual = computed(() => buildCurrentComment(this.estado(), this.fuentesHistorial()));
+  /** MFD V2 v1.9: el documento observado vuelve a Elaborado; el último paso del historial es OBSERVADO → ELABORADO. */
+  readonly devueltoPorObservacion = computed(() => {
+    const historial = this.solicitud()?.historialEstados ?? [];
+    return this.estado() === 'ELABORADO' && historial[historial.length - 1]?.estadoAnterior === 'OBSERVADO';
+  });
+  /** En Elaborado devuelto por observación, se sigue mostrando el motivo de la observación al Creador. */
+  readonly comentarioActual = computed(() =>
+    buildCurrentComment(this.devueltoPorObservacion() ? 'OBSERVADO' : this.estado(), this.fuentesHistorial()));
 
   readonly trazabilidad = computed<ActionTrackerSummary[]>(() => {
     const historial = this.solicitud()?.historialEstados ?? [];
@@ -486,7 +528,7 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
       const nombre = h?.creador ? `${h.creador.nombres} ${h.creador.apellidoPaterno} ${h.creador.apellidoMaterno}`.trim() : '';
       return { label, actionBy: nombre.toUpperCase(), date: h ? new Date(h.createdAt).toLocaleString('es-PE') : '' };
     };
-    const tercero = this.estado() === 'OBSERVADO'
+    const tercero = this.estado() === 'OBSERVADO' || this.devueltoPorObservacion()
       ? quien('OBSERVADO', 'Observado por')
       : this.estado() === 'RECHAZADO' ? quien('RECHAZADO', 'Rechazado por') : quien('APROBADO', 'Aprobado por');
     return [quien('ELABORADO', 'Elaborado por'), quien('VERIFICADO', 'Verificado por'), tercero];
@@ -536,16 +578,63 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     this.cargarLibretas(numero);
   }
 
-  /** Cambiar la modalidad empieza de nuevo: los pares se arman distinto. */
+  /** Cambiar la modalidad empieza de nuevo: los pares se arman distinto. Con cuentas cargadas, primero se confirma. */
   elegirForma(valor: string): void {
     if (valor === this.forma()) return;
+    if (this.principales().length > 0) {
+      this.cambioPendiente.set({ tipo: 'forma', forma: valor as FormaSeleccion });
+      return;
+    }
     this.forma.set(valor as FormaSeleccion);
+    this.limpiarTraslado();
+  }
+
+  /** X de la cuenta bancaria: con cuentas cargadas, primero se confirma porque se pierden. */
+  pedirQuitarCuenta(): void {
+    if (this.principales().length > 0) this.cambioPendiente.set({ tipo: 'cuenta' });
+    else this.elegirCuenta('');
+  }
+
+  /** Cambio de tipo de traslado o de cuenta bancaria que espera confirmación (se pierde lo cargado). */
+  readonly cambioPendiente = signal<{ tipo: 'forma'; forma: FormaSeleccion } | { tipo: 'cuenta' } | null>(null);
+  /** Cambia al cancelar: vuelve a crear el grupo de radios para que quede marcada la opción anterior. */
+  readonly claveRadioForma = signal(0);
+
+  /** Qué se pierde, con las cantidades reales: cuentas principales, sus asignadas e importes. */
+  readonly descripcionCambio = computed(() => {
+    const principales = this.principales().length;
+    const asignadas = this.asignaciones().length;
+    const porOrigen = this.forma() !== 'destino';
+    const ladoP = porOrigen ? 'origen' : 'destino';
+    const ladoA = porOrigen ? 'destino' : 'origen';
+    const p = principales === 1 ? `la cuenta de ${ladoP}` : `las ${principales} cuentas de ${ladoP}`;
+    const a = asignadas === 1 ? `su cuenta de ${ladoA}` : `sus ${asignadas} cuentas de ${ladoA}`;
+    const detalle = asignadas > 0 ? `${p} y ${a}, con sus importes` : p;
+    return `Se quitarán ${detalle}.
+Esta acción no se puede deshacer.`;
+  });
+
+  cancelarCambio(): void {
+    if (this.cambioPendiente()?.tipo === 'forma') this.claveRadioForma.update((n) => n + 1);
+    this.cambioPendiente.set(null);
+  }
+
+  confirmarCambio(): void {
+    const cambio = this.cambioPendiente();
+    this.cambioPendiente.set(null);
+    if (!cambio) return;
+    if (cambio.tipo === 'cuenta') {
+      this.elegirCuenta('');
+      return;
+    }
+    this.forma.set(cambio.forma);
     this.limpiarTraslado();
   }
 
   // ── Cuentas de registro ───────────────────────────────────────────
   private reiniciarPanelLibretas(): void {
     this.busquedaLibreta.set('');
+    this.ordenLibretas.set(null);
     this.filtrosLibreta.set(FILTROS_VACIOS);
     this.filtrosEnEdicion.set(FILTROS_VACIOS);
     this.paginaLibretas.set(1);
@@ -563,12 +652,37 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
 
   /** Un campo del panel «Filtros»: Fuente, Grupo, Departamento y Provincia limpian lo que depende de ellos. */
   editarFiltro(campo: keyof FiltrosCuenta, evento: string | number | string[]): void {
-    const valor = String(Array.isArray(evento) ? evento[0] ?? '' : evento ?? '');
+    // La Entidad es de selección múltiple: sus valores se guardan unidos.
+    const valor = Array.isArray(evento) ? (campo === 'beneficiario' ? evento.join(SEPARADOR_FILTRO) : evento[0] ?? '') : String(evento ?? '');
     this.filtrosEnEdicion.update((f) => ({ ...f, [campo]: valor, ...Object.fromEntries((DEPENDIENTES[campo] ?? []).map((d) => [d, ''])) }));
+    // Las entidades elegidas que se quedaron sin cuentas con el cambio (otro Grupo o Sub grupo) se quitan.
+    const elegidas = valoresFiltro(this.filtrosEnEdicion().beneficiario);
+    const vigentes = elegidas.filter((v) => this.opcionesFiltros().beneficiario.some((o) => o.value === v));
+    if (vigentes.length !== elegidas.length) {
+      this.filtrosEnEdicion.update((f) => ({ ...f, beneficiario: vigentes.join(SEPARADOR_FILTRO) }));
+    }
   }
 
   aplicarFiltrosLibreta(): void {
     this.filtrosLibreta.set(this.filtrosEnEdicion());
+    this.paginaLibretas.set(1);
+  }
+
+  /** Etiquetas de los filtros aplicados, bajo el buscador del panel. */
+  readonly etiquetasFiltrosLibreta = computed(() => etiquetasDeFiltros(this.filtrosLibreta()));
+
+  /** × de una etiqueta: quita ese filtro (y los que dependen de él) de lo aplicado y del formulario. */
+  quitarFiltroLibreta(campo: string): void {
+    const clave = campo as keyof FiltrosCuenta;
+    this.filtrosLibreta.update((f) => quitarFiltro(f, clave));
+    this.filtrosEnEdicion.set(this.filtrosLibreta());
+    this.paginaLibretas.set(1);
+  }
+
+  /** «Limpiar todos» de las etiquetas: quita todos los filtros aplicados; el buscador sigue igual. */
+  quitarTodosLosFiltrosLibreta(): void {
+    this.filtrosLibreta.set(FILTROS_VACIOS);
+    this.filtrosEnEdicion.set(FILTROS_VACIOS);
     this.paginaLibretas.set(1);
   }
 
@@ -693,6 +807,19 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     return filas.some((f) => this.excedeSaldo(this.origenDeFila(principal, f.id)));
   }
 
+  /**
+   * Detalle del error de una tarjeta (tooltip del ícono junto al importe): por origen, cuánto supera el importe a
+   * trasladar al saldo; por destino, qué cuentas de origen de la tabla no alcanzan.
+   */
+  mensajeErrorTarjeta(principal: string, filas: readonly { id: string }[], total: number): string {
+    if (this.forma() === 'destino') {
+      const ids = filas.map((f) => f.id).filter((id) => this.excedeSaldo(id));
+      return `Supera el saldo disponible de: ${ids.join(', ')}.`;
+    }
+    const saldo = this.libretaPorId().get(principal)?.saldoDisponible ?? 0;
+    return `El importe a trasladar (${formatoImporte(total)}) supera el saldo disponible (${formatoImporte(saldo)}) en ${formatoImporte(redondear(total - saldo))}.`;
+  }
+
   /** Cuentas de origen cuyo débito supera su saldo disponible, en el orden de las tarjetas. */
   readonly origenesExcedidos = computed(() => {
     const ids = new Set<string>();
@@ -706,6 +833,17 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
   });
 
   /** Texto de la alerta única de la sección, o vacío si todos los importes caben en el saldo de su origen. */
+  /** Tarjetas con algún importe que supera el saldo de su origen: se marcan en rojo y se abren solas. */
+  readonly tarjetasConError = computed(
+    () => new Set(this.tarjetas().filter((t) => this.tarjetaExcedida(t.id, t.filas)).map((t) => t.id)),
+    { equal: (a, b) => a.size === b.size && [...a].every((id) => b.has(id)) },
+  );
+  private readonly abrirTarjetasConError = effect(() => {
+    const ids = this.tarjetasConError();
+    if (ids.size === 0) return;
+    untracked(() => this.abiertas.update((s) => new Set([...s, ...ids])));
+  });
+
   readonly alertaSaldo = computed(() => {
     const ids = this.origenesExcedidos();
     if (ids.length === 0) return '';
@@ -947,4 +1085,12 @@ function filtrar<T extends object>(filas: T[], texto: string): T[] {
   const q = texto.trim().toLowerCase();
   if (!q) return filas;
   return filas.filter((f) => Object.values(f).some((v) => String(v).toLowerCase().includes(q)));
+}
+
+/**
+ * Descripción del beneficiario en los paneles (su código, el del ente: «710»): la del ente, tal como viene en el poblado («SUNAT INGRESOS VARIOS»); las
+ * cuentas generadas del demo no tienen ente y muestran la entidad.
+ */
+function descripcionBeneficiario(idCorrelativo: string): string {
+  return beneficiarioRecaudacion(idCorrelativo)?.ente ?? nombreLegible(clasificacionDe(idCorrelativo).entidad);
 }

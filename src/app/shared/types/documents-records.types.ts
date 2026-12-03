@@ -36,11 +36,24 @@ export type DocumentsRecordsColumn = {
   group: ColumnGroup;
   widthClass?: string;
   align?: 'left' | 'right' | 'center';
-  kind?: 'text' | 'document-link' | 'flow-status' | 'record-status';
+  kind?: 'text' | 'document-link' | 'flow-status' | 'record-status' | 'status-tag';
+  /** Con `kind: 'status-tag'`: tono de `siaf-status-tag` por valor (p. ej. Procesado → success). Sin valor, «—». */
+  tones?: Record<string, 'default' | 'info' | 'success' | 'warning' | 'danger'>;
   /** Cabecera agrupadora: las columnas seguidas con el mismo texto comparten una celda arriba (p. ej. «Libro bancos»). */
   headerGroup?: string;
+  /** Término completo de la cabecera agrupadora cuando es una abreviatura (p. ej. «Imp. a trasladar»): sale como tooltip. */
+  headerGroupTooltip?: string;
   /** Término completo cuando `label` es una abreviatura del glosario (`ABREVIATURAS`): sale como tooltip. */
   tooltip?: string;
+  /** Clave de la fila con el texto del tooltip de la celda (p. ej. la lista de cuentas detrás de «248 cuentas»). */
+  cellTooltipKey?: string;
+  /** Clave de la fila con el valor que va al Excel cuando difiere del que se ve (p. ej. la lista completa de IDs). */
+  exportKey?: string;
+  /**
+   * Fija la columna a la derecha, junto a las acciones, al desplazar la tabla en horizontal (p. ej. Imp. a trasladar).
+   * Solo para las últimas columnas; necesita un ancho en px en `widthClass` (`w-[160px]`).
+   */
+  stickyRight?: boolean;
 };
 
 export type DocumentsRecordsFilterOption = {

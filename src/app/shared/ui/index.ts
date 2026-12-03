@@ -64,3 +64,4 @@ export type { IconDropdownMenuItem, IconDropdownMenuAlign } from './icon-dropdow
 export { MessageBoxComponent } from './message-box/message-box.component';
 export { ReadonlyFieldComponent } from './readonly-field/readonly-field.component';
 export { TextAreaControlComponent } from './text-area-control/text-area-control.component';
+export * from './sort-header/sort-header.component';

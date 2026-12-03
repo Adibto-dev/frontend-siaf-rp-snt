@@ -1,6 +1,8 @@
 import { ABREVIATURAS } from '../../../../../shared/utils/abreviaturas.util';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Input, computed, signal } from '@angular/core';
+import { SortHeaderComponent } from '../../../../../shared/ui/sort-header/sort-header.component';
+import { OrdenTabla, ordenarFilas } from '../../../../../shared/utils/orden-tabla.util';
 
 import { FormTableSearchComponent } from '../../../../../shared/components/form-table-search/form-table-search.component';
 import { PaginationComponent } from '../../../../../shared/components/pagination/pagination.component';
@@ -50,6 +52,7 @@ interface Dato {
   selector: 'siaf-saldo-detalle',
   standalone: true,
   imports: [
+    SortHeaderComponent,
     FormTableSearchComponent,
     MessageBoxComponent,
     NgTemplateOutlet,
@@ -142,16 +145,16 @@ interface Dato {
                       }
                     </tr>
                     <tr class="siaf-table-head-row">
-                      <th class="siaf-table-th siaf-table-th--grupo-inicio w-[100px]" [siafTooltip]="abrev.idCorrelativo.termino">{{ abrev.idCorrelativo.abreviatura }}</th>
-                      <th class="siaf-table-th">Número</th>
-                      <th class="siaf-table-th siaf-table-th--grupo-fin">Descripción</th>
+                      <th class="siaf-table-th siaf-table-th--grupo-inicio w-[100px]" siafOrdenable="idCorrelativo" [orden]="orden()" (ordenChange)="ordenar($event)" [siafTooltip]="abrev.idCorrelativo.termino">{{ abrev.idCorrelativo.abreviatura }}</th>
+                      <th class="siaf-table-th" siafOrdenable="numero" [orden]="orden()" (ordenChange)="ordenar($event)">Número</th>
+                      <th class="siaf-table-th siaf-table-th--grupo-fin" siafOrdenable="descripcion" [orden]="orden()" (ordenChange)="ordenar($event)">Descripción</th>
                       @for (g of grupos(); track g) {
-                    <th class="siaf-table-th siaf-table-th--grupo-inicio w-[170px] text-right" [siafTooltip]="abrev.importeCuenta.termino">{{ abrev.importeCuenta.abreviatura }}</th>
-                      <th class="siaf-table-th siaf-table-th--grupo-fin w-[170px] text-right" [siafTooltip]="abrev.importeNacional.termino">{{ abrev.importeNacional.abreviatura }}</th>
+                    <th class="siaf-table-th siaf-table-th--grupo-inicio w-[170px] text-right" [siafOrdenable]="'importe|' + g" [orden]="orden()" (ordenChange)="ordenar($event)" [siafTooltip]="abrev.importeCuenta.termino">{{ abrev.importeCuenta.abreviatura }}</th>
+                      <th class="siaf-table-th siaf-table-th--grupo-fin w-[170px] text-right" [siafOrdenable]="'importeNacional|' + g" [orden]="orden()" (ordenChange)="ordenar($event)" [siafTooltip]="abrev.importeNacional.termino">{{ abrev.importeNacional.abreviatura }}</th>
                   }
                       @if (r.ajuste) {
-                        <th class="siaf-table-th siaf-table-th--grupo-inicio w-[150px] text-right" [siafTooltip]="abrev.saldoInicial.termino">{{ abrev.saldoInicial.abreviatura }}</th>
-                        <th class="siaf-table-th siaf-table-th--grupo-fin w-[150px] text-right" [siafTooltip]="abrev.saldoActualizadoEnGrupo.termino">{{ abrev.saldoActualizadoEnGrupo.abreviatura }}</th>
+                        <th class="siaf-table-th siaf-table-th--grupo-inicio w-[150px] text-right" siafOrdenable="saldoInicial" [orden]="orden()" (ordenChange)="ordenar($event)" [siafTooltip]="abrev.saldoInicial.termino">{{ abrev.saldoInicial.abreviatura }}</th>
+                        <th class="siaf-table-th siaf-table-th--grupo-fin w-[150px] text-right" siafOrdenable="saldoActual" [orden]="orden()" (ordenChange)="ordenar($event)" [siafTooltip]="abrev.saldoActualizadoEnGrupo.termino">{{ abrev.saldoActualizadoEnGrupo.abreviatura }}</th>
                       }
                     </tr>
                   </thead>
@@ -322,6 +325,22 @@ export class SaldoDetalleComponent {
   // ── Cuentas de registro ───────────────────────────────────────────
   readonly busqueda = signal('');
   readonly pagina = signal(1);
+  /** Columna ordenada desde la cabecera; se aplica antes de paginar. */
+  readonly orden = signal<OrdenTabla | null>(null);
+
+  ordenar(orden: OrdenTabla | null): void {
+    this.orden.set(orden);
+    this.pagina.set(1);
+  }
+
+  /** Valor de una celda para ordenar: los importes de cada grupo solo cuentan en su grupo (Debe / Haber). */
+  valorParaOrden(fila: object, clave: string): unknown {
+    const [campo, grupo] = clave.split('|');
+    const libreta = fila as Record<string, unknown>;
+    if (grupo && grupo !== 'Libretas' && grupo !== libreta['naturaleza']) return null;
+    return libreta[campo];
+  }
+
   readonly tamano = signal(25);
   readonly libretas = computed(() => {
     const r = this.registro();
@@ -360,7 +379,7 @@ export class SaldoDetalleComponent {
   });
 
   readonly tabla = computed(() => {
-    const filas = this.libretas();
+    const filas = ordenarFilas(this.libretas(), this.orden(), (fila, clave) => this.valorParaOrden(fila, clave));
     const totalPaginas = Math.max(1, Math.ceil(filas.length / this.tamano()));
     const actual = Math.min(this.pagina(), totalPaginas);
     return { filas: filas.slice((actual - 1) * this.tamano(), actual * this.tamano()), totalPaginas };

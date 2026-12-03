@@ -72,6 +72,13 @@ export const TESORERIA_ROUTES: Routes = [
       ),
   },
   {
+    path: 'procesos/traspasos-cuentas-registros/registro/:registroId',
+    loadComponent: () =>
+      import('./traspasos-cuentas-registros/pages/registro/traslado-registro-detalle.component').then(
+        (m) => m.TrasladoRegistroDetalleComponent,
+      ),
+  },
+  {
     path: 'procesos/traspasos-cuentas-registros/consultas',
     loadComponent: () =>
       import('./traspasos-cuentas-registros/pages/consultas/traslados-consultas.component').then(

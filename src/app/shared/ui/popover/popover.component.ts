@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, HostListener, Input, Output, inject } from '@angular/core';
+import { AfterViewChecked, ChangeDetectionStrategy, Component, ElementRef, EventEmitter, HostListener, Input, Output, ViewChild, DestroyRef, inject } from '@angular/core';
 import { FocoDirective } from '../foco/foco.directive';
 
 /** Botón de texto al pie del popover. `action` emite `value`, o `label` si no lo tiene. */
@@ -13,7 +13,10 @@ let siguienteId = 0;
  * Popover: panel flotante anclado a un disparador, con título, texto y acciones de texto al pie
  * (Figma UI KIT, nodo 9059:20300: «Full», «Title + Content» y «Content + Actions»).
  *
- * El disparador se proyecta con el atributo `popover-trigger` y el padre controla `open`. Se arman los
+ * El disparador se proyecta con el atributo `popover-trigger` y el padre controla `open`. Flota como `siafTooltip`
+ * (`position: fixed`, nunca lo recorta una card): debajo del disparador y, si no entra, arriba; siempre dentro de la
+ * ventana (si no entra ni arriba ni abajo, se limita al alto libre y desplaza por dentro), y sigue al disparador al
+ * desplazar la página. Se arman los
  * tres tipos con `title`, `text` y `actions`; para contenido más rico, lo que se proyecte sin atributo va
  * debajo del texto. Emite `closed` con Escape o al pulsar fuera, y `action` al elegir un botón.
  *
@@ -25,7 +28,8 @@ let siguienteId = 0;
  *   solicitud o qué significa un estado.
  * - Para una confirmación liviana con una o dos acciones de texto al pie («Ver detalle», «Cerrar») sin bloquear la
  *   pantalla.
- * - Hoy sin uso en la app: el padre controla `open` desde el disparador proyectado con `popover-trigger`.
+ * - Como ayuda junto al título de una sección: «Tipo de traslado» en el traslado entre cuentas de registros, proyectado
+ *   en `siaf-solicitude-form-card` con `card-title-info`; el padre controla `open` desde el disparador `popover-trigger`.
  * @evitar
  * - Para el texto completo de algo truncado: usar `siafTooltip`.
  * - Para una lista de opciones o comandos: usar `siaf-menu` o `siaf-icon-dropdown-menu`.
@@ -61,9 +65,9 @@ let siguienteId = 0;
       <ng-content select="[popover-trigger]" />
       @if (open) {
         <div
-          class="absolute top-full z-20 mt-2 flex w-[268px] max-w-[calc(100vw-32px)] flex-col gap-siaf-sm rounded-siaf-sm bg-[var(--sys-color-bg-surfaces-surface-highest)] pb-siaf-xs pt-siaf-sm text-left shadow-siaf-elevation-6"
-          [class.right-0]="align === 'end'"
-          [class.left-0]="align === 'start'"
+          #panel
+          class="fixed left-0 top-0 z-[60] flex max-w-[calc(100vw-16px)] flex-col overflow-y-auto gap-siaf-sm rounded-siaf-sm bg-[var(--sys-color-bg-surfaces-surface-highest)] pb-siaf-xs pt-siaf-sm text-left shadow-siaf-elevation-6"
+          [style.width.px]="width"
           role="dialog"
           [attr.aria-labelledby]="title ? idTitulo : null"
           [attr.aria-label]="title ? null : ariaLabel || null"
@@ -100,7 +104,7 @@ let siguienteId = 0;
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class PopoverComponent {
+export class PopoverComponent implements AfterViewChecked {
   private readonly host = inject(ElementRef<HTMLElement>);
 
   @Input() open = false;
@@ -109,6 +113,8 @@ export class PopoverComponent {
   @Input() actions: PopoverAction[] = [];
   /** Borde del disparador con el que se alinea el panel: `end` (derecha, por defecto) o `start`. */
   @Input() align: 'start' | 'end' = 'end';
+  /** Ancho del panel en px: 268 (kit) por defecto; 440 para una ayuda con listas, como las del traslado. */
+  @Input() width = 268;
   /** Nombre accesible del panel cuando no tiene `title`. */
   @Input() ariaLabel = '';
 
@@ -116,6 +122,54 @@ export class PopoverComponent {
   @Output() action = new EventEmitter<string>();
 
   readonly idTitulo = `siaf-popover-titulo-${siguienteId++}`;
+
+  @ViewChild('panel') private panel?: ElementRef<HTMLElement>;
+
+  ngAfterViewChecked(): void {
+    this.posicionar();
+  }
+
+  constructor() {
+    // Sigue al disparador al desplazar cualquier contenedor (fase de captura) o cambiar el tamaño de la ventana.
+    const seguir = () => this.posicionar();
+    window.addEventListener('scroll', seguir, true);
+    window.addEventListener('resize', seguir);
+    inject(DestroyRef).onDestroy(() => {
+      window.removeEventListener('scroll', seguir, true);
+      window.removeEventListener('resize', seguir);
+    });
+  }
+
+  posicionar(): void {
+    const panel = this.panel?.nativeElement;
+    const disparador = this.host.nativeElement.firstElementChild as HTMLElement | null;
+    if (!this.open || !panel || !disparador) return;
+    const MARGEN = 8;
+    const r = disparador.getBoundingClientRect();
+    const anchoVentana = document.documentElement.clientWidth || window.innerWidth;
+    const altoVentana = window.innerHeight;
+
+    panel.style.maxHeight = '';
+    const alto = panel.scrollHeight;
+    const libreAbajo = altoVentana - r.bottom - MARGEN * 2;
+    const libreArriba = r.top - MARGEN * 2;
+    let top: number;
+    if (alto <= libreAbajo || libreAbajo >= libreArriba) {
+      top = r.bottom + MARGEN;
+      if (alto > libreAbajo) panel.style.maxHeight = `${Math.max(libreAbajo, 0)}px`;
+    } else {
+      const visible = Math.min(alto, libreArriba);
+      if (alto > libreArriba) panel.style.maxHeight = `${libreArriba}px`;
+      top = r.top - MARGEN - visible;
+    }
+
+    const ancho = panel.offsetWidth;
+    let left = this.align === 'start' ? r.left : r.right - ancho;
+    left = Math.max(MARGEN, Math.min(left, anchoVentana - ancho - MARGEN));
+
+    panel.style.top = `${top}px`;
+    panel.style.left = `${left}px`;
+  }
 
   @HostListener('document:keydown.escape')
   onEscape(): void {

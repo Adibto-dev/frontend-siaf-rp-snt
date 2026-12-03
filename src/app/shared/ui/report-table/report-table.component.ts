@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import { SortHeaderComponent } from '../sort-header/sort-header.component';
+import type { OrdenTabla } from '../../utils/orden-tabla.util';
 
 export interface ReportTableColumn {
   key: string;
@@ -26,6 +28,8 @@ interface CeldaCabecera {
   align: 'left' | 'right' | 'center';
   width: number | null;
   fixed: boolean;
+  /** Clave de la columna, si la celda es una columna (no un grupo). */
+  key?: string;
 }
 
 /**
@@ -67,6 +71,7 @@ interface CeldaCabecera {
 @Component({
   selector: 'siaf-report-table',
   standalone: true,
+  imports: [SortHeaderComponent],
   host: { class: 'block min-w-0' },
   template: `
     <div
@@ -90,6 +95,10 @@ interface CeldaCabecera {
                 [class.siaf-table-th--grupo]="hayGrupos && celda.rowspan === 1"
                 [style.width.px]="celda.width"
                 [style.min-width.px]="celda.width"
+                [siafOrdenable]="celda.key ?? ''"
+                [sinOrden]="!celda.key"
+                [orden]="orden"
+                (ordenChange)="ordenChange.emit($event)"
                 data-cabecera-superior
               >
                 <span class="block truncate">{{ celda.label }}</span>
@@ -108,6 +117,9 @@ interface CeldaCabecera {
                   [class.siaf-table-th--grupo-fin]="esFinDeGrupo(columna)"
                   [style.width.px]="columna.width ?? null"
                   [style.min-width.px]="columna.width ?? null"
+                  [siafOrdenable]="columna.key"
+                  [orden]="orden"
+                  (ordenChange)="ordenChange.emit($event)"
                   data-cabecera-columna
                 >
                   <span class="block truncate">{{ columna.label }}</span>
@@ -165,6 +177,9 @@ export class ReportTableComponent {
   @Input() ariaLabel = 'Resultado del reporte';
   @Input() emptyMessage = 'No se encontraron resultados con los filtros aplicados.';
 
+  /** Columna ordenada (cabeceras `th[siafOrdenable]`); el padre ordena las filas antes de paginar. */
+  @Input() orden: OrdenTabla | null = null;
+  @Output() ordenChange = new EventEmitter<OrdenTabla | null>();
   @Output() linkClicked = new EventEmitter<{ row: ReportTableRow; column: ReportTableColumn }>();
 
   /**
@@ -187,13 +202,13 @@ export class ReportTableComponent {
   /** Grupos contiguos en una celda; con grupos, las columnas sueltas ocupan las dos filas. */
   get filaSuperior(): CeldaCabecera[] {
     if (!this.hayGrupos) {
-      return this.columns.map((c) => ({ label: c.label, colspan: 1, rowspan: 1, align: c.align ?? 'left', width: c.width ?? null, fixed: !!c.fixed }));
+      return this.columns.map((c) => ({ key: c.key, label: c.label, colspan: 1, rowspan: 1, align: c.align ?? 'left', width: c.width ?? null, fixed: !!c.fixed }));
     }
     const celdas: CeldaCabecera[] = [];
     for (let i = 0; i < this.columns.length; i++) {
       const columna = this.columns[i];
       if (!columna.group) {
-        celdas.push({ label: columna.label, colspan: 1, rowspan: 2, align: columna.align ?? 'left', width: columna.width ?? null, fixed: !!columna.fixed });
+        celdas.push({ key: columna.key, label: columna.label, colspan: 1, rowspan: 2, align: columna.align ?? 'left', width: columna.width ?? null, fixed: !!columna.fixed });
         continue;
       }
       let fin = i;

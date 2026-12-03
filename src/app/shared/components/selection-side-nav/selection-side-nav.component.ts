@@ -4,7 +4,10 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Out
 import { ButtonComponent } from '../../ui/button/button.component';
 import { IconComponent } from '../../ui/icon/icon.component';
 import { SidePanelAnimacion } from '../../ui/side-panel-animacion';
+import { ConsultasFiltrosChipsComponent, FiltroChip } from '../consultas-filtros-chips/consultas-filtros-chips.component';
 import { FormTableSearchComponent } from '../form-table-search/form-table-search.component';
+import { SortHeaderComponent } from '../../ui/sort-header/sort-header.component';
+import { OrdenTabla, ordenarFilas } from '../../utils/orden-tabla.util';
 import { PaginationComponent, FILAS_POR_PAGINA_OPCIONES } from '../pagination/pagination.component';
 import { TableControlsComponent } from '../table-controls/table-controls.component';
 import { FocoDirective } from '../../ui/foco/foco.directive';
@@ -38,6 +41,14 @@ export interface SelectionColumn<T = Record<string, unknown>> {
 }
 
 /** Tramo de la primera fila de una cabecera agrupada: un grupo o una columna suelta. */
+/** Ordena las filas de un panel de selección como se ven sus celdas (`render` o el valor de la fila). */
+export function ordenarSegunColumnas<T>(filas: readonly T[], columnas: readonly SelectionColumn<T>[], orden: OrdenTabla | null): T[] {
+  return ordenarFilas(filas, orden, (fila, clave) => {
+    const columna = columnas.find((c) => c.key === clave);
+    return columna?.render ? columna.render(fila) : (fila as Record<string, unknown>)[clave];
+  });
+}
+
 interface TramoCabecera<T> {
   group?: string;
   columns: SelectionColumn<T>[];
@@ -98,11 +109,12 @@ export type SelectionMode = 'single' | 'multiple';
  *   responsable de la autorización excepcional.
  * - Con `showFilters` cuando el catálogo se filtra por más campos que el buscador: el botón `filter_list` abre a la
  *   derecha el panel «Filtros» con los campos proyectados (`<div filtros>…</div>`) y Limpiar / Aplicar
- *   (`filtersCleared` vacía los campos sin cerrar el panel / `filtersApplied`); mientras está abierto, Cancelar y Aceptar del panel quedan deshabilitados. Cuentas de registros de la asignación financiera (grupo, subgrupo y
+ *   (`filtersCleared` vacía los campos sin cerrar el panel / `filtersApplied`); con `filterChips` los aplicados se ven bajo
+ *   el buscador como etiquetas con su × (`filterRemoved`) y «Limpiar todos» (`filtersClearedAll`); mientras está abierto, Cancelar y Aceptar del panel quedan deshabilitados. Cuentas de registros de la asignación financiera (grupo, subgrupo y
  *   ubicación geográfica).
- * - Con un aviso arriba de la tabla (`<div aviso>…</div>`, p. ej. un `siaf-alert` informativo) cuando la lista viene
- *   acotada por una regla que el usuario debe entender: destinos de la asignación financiera vinculados a la cuenta de
- *   origen.
+ * - Con un aviso encima del buscador (`<div aviso>…</div>`, una nota `message-box`) cuando la lista viene acotada
+ *   por una regla que el usuario debe entender antes de buscar: destinos de la asignación financiera vinculados a la
+ *   cuenta de origen.
  * @evitar
  * - Para elegir entre pocas opciones fijas: usar `siaf-input` tipo select, `siaf-select-options` o `siaf-radio-group`.
  * - Para adjuntar archivos: usar `siaf-upload-side-nav`; para mostrar u ocultar columnas, `siaf-column-visibility-panel`.
@@ -141,7 +153,7 @@ export type SelectionMode = 'single' | 'multiple';
   // Quita el atributo nativo title del elemento: si no, el navegador lo muestra como tooltip en todo el componente.
   host: { '[attr.title]': 'null' },
   standalone: true,
-  imports: [FocoDirective, ButtonComponent, FormTableSearchComponent, IconComponent, NgClass, PaginationComponent, TableControlsComponent, TooltipDirective],
+  imports: [FocoDirective, ButtonComponent, ConsultasFiltrosChipsComponent, FormTableSearchComponent, SortHeaderComponent, IconComponent, NgClass, PaginationComponent, TableControlsComponent, TooltipDirective],
   template: `
     @if (anim.visible()) {
       <section
@@ -175,8 +187,11 @@ export type SelectionMode = 'single' | 'multiple';
             }
           </header>
 
-          <div class="min-h-0 flex-1 overflow-y-auto px-siaf-md py-siaf-md">
+          <!-- Buscador y etiquetas fijos arriba, paginador fijo abajo: solo la tabla se desplaza (cabecera fija). -->
+          <div class="flex min-h-0 flex-1 flex-col px-siaf-md py-siaf-md">
+            <div class="shrink-0"><ng-content select="[aviso]" /></div>
             <siaf-form-table-search
+              class="shrink-0"
               [value]="searchValue"
               [ariaLabel]="searchPlaceholder"
               [showFilter]="showFilters"
@@ -187,8 +202,19 @@ export type SelectionMode = 'single' | 'multiple';
               (filter)="filtrosAbiertos.set(!filtrosAbiertos())"
             />
 
+            @if (filterChips.length > 0 && !filtrosVisibles()) {
+              <siaf-consultas-filtros-chips
+                class="mt-siaf-sm block shrink-0"
+                [chips]="filterChips"
+                [compact]="true"
+                [removable]="true"
+                (removed)="filterRemoved.emit($event)"
+                (cleared)="filtersClearedAll.emit()"
+              />
+            }
+
             @if (mode === 'multiple' && (showSelectAll || !customTable)) {
-              <div class="mt-siaf-md">
+              <div class="mt-siaf-md shrink-0">
                 <siaf-table-controls
                   [selectAllLabel]="selectAllLabel"
                   [checked]="showSelectAll ? selectAllChecked : todasMarcadas()"
@@ -202,14 +228,12 @@ export type SelectionMode = 'single' | 'multiple';
               </div>
             }
 
-            <ng-content select="[aviso]" />
-
             @if (customTable) {
-              <div class="mt-siaf-md">
+              <div class="mt-siaf-md min-h-0 flex-1 overflow-auto">
                 <ng-content />
               </div>
             } @else {
-            <div class="mt-siaf-md siaf-sidepanel-table-scroll">
+            <div class="mt-siaf-md siaf-sidepanel-table-scroll min-h-0 flex-1">
               <table class="siaf-text-body-2 w-full border-collapse text-left" [ngClass]="tableMinWidthClass">
                 <thead>
                   @if (tieneGrupos()) {
@@ -219,7 +243,7 @@ export type SelectionMode = 'single' | 'multiple';
                         @if (tramo.group) {
                           <th class="siaf-table-th--grupo px-siaf-md py-siaf-sm" [class.rounded-r-siaf-sm]="last" [attr.colspan]="tramo.columns.length" [class.siaf-table-sticky-cell]="tramo.columns[0].stickyRight" [class.siaf-table-sticky-cell--borde]="tramo.columns[0].stickyRight" [style.right.px]="tramo.columns[0].stickyRight ? 0 : null">{{ tramo.group }}</th>
                         } @else {
-                          <th class="px-siaf-md py-siaf-sm" rowspan="2" [class.rounded-r-siaf-sm]="last" [ngClass]="tramo.columns[0].widthClass || ''" [class.siaf-table-sticky-cell]="tramo.columns[0].stickyRight" [class.siaf-table-sticky-cell--borde]="tramo.columns[0].stickyRight" [style.right.px]="tramo.columns[0].stickyRight ? 0 : null">
+                          <th class="px-siaf-md py-siaf-sm" rowspan="2" [siafOrdenable]="tramo.columns[0].key" [orden]="orden()" (ordenChange)="cambiarOrden($event)" [class.rounded-r-siaf-sm]="last" [ngClass]="tramo.columns[0].widthClass || ''" [class.siaf-table-sticky-cell]="tramo.columns[0].stickyRight" [class.siaf-table-sticky-cell--borde]="tramo.columns[0].stickyRight" [style.right.px]="tramo.columns[0].stickyRight ? 0 : null">
                             @if (tramo.columns[0].headerTooltip) {
                               <span [siafTooltip]="tramo.columns[0].headerTooltip">{{ tramo.columns[0].label }}</span>
                             } @else {
@@ -235,6 +259,7 @@ export type SelectionMode = 'single' | 'multiple';
                           @for (col of tramo.columns; track col.key; let primera = $first, ultima = $last) {
                             <th
                               class="px-siaf-md py-siaf-sm"
+                              [siafOrdenable]="col.key" [orden]="orden()" (ordenChange)="cambiarOrden($event)"
                               [class.siaf-table-th--grupo-inicio]="primera"
                               [class.siaf-table-th--grupo-fin]="ultima"
                               [class.siaf-table-sticky-cell]="col.stickyRight"
@@ -258,6 +283,7 @@ export type SelectionMode = 'single' | 'multiple';
                       @for (col of columns; track col.key; let last = $last) {
                         <th
                           class="px-siaf-md py-siaf-sm"
+                          [siafOrdenable]="col.key" [orden]="orden()" (ordenChange)="cambiarOrden($event)"
                           [class.rounded-r-siaf-sm]="last"
                           [ngClass]="col.widthClass || ''"
                           [class.siaf-table-sticky-cell]="col.stickyRight"
@@ -275,7 +301,7 @@ export type SelectionMode = 'single' | 'multiple';
                   }
                 </thead>
                 <tbody>
-                  @for (row of rows; track rowId(row)) {
+                  @for (row of filasVisibles(); track rowId(row)) {
                     <tr
                       class="h-12 border-b border-[var(--sys-color-divider-default)] text-[var(--sys-color-text-neutral-medium)]"
                       [class.cursor-pointer]="!isDisabled(rowId(row))"
@@ -331,7 +357,7 @@ export type SelectionMode = 'single' | 'multiple';
             }
 
             @if (paginated) {
-              <div class="mt-siaf-md">
+              <div class="mt-siaf-md shrink-0">
                 <siaf-pagination
                   navigation="Activate"
                   position="Bottom"
@@ -398,6 +424,7 @@ export class SelectionSideNavComponent<T = Record<string, unknown>> implements O
     if ('open' in changes) {
       this.anim.actualizar(this.open);
       if (!this.open) this.filtrosAbiertos.set(false);
+      if (this.open) this.orden.set(null);
     }
   }
 
@@ -414,6 +441,12 @@ export class SelectionSideNavComponent<T = Record<string, unknown>> implements O
   @Output() filtersApplied = new EventEmitter<void>();
   /** Limpiar del panel de filtros: el padre vacía todos los campos; el panel sigue abierto para aplicar. */
   @Output() filtersCleared = new EventEmitter<void>();
+  /** Filtros aplicados: bajo el buscador, como etiquetas con su × y «Limpiar todos» (`siaf-consultas-filtros-chips`). */
+  @Input() filterChips: FiltroChip[] = [];
+  /** × de una etiqueta: el `key` del filtro que se quita. */
+  @Output() filterRemoved = new EventEmitter<string>();
+  /** «Limpiar todos» de las etiquetas: quita los filtros aplicados (no el texto del buscador). */
+  @Output() filtersClearedAll = new EventEmitter<void>();
 
   aplicarFiltros(): void {
     this.filtersApplied.emit();
@@ -469,6 +502,20 @@ export class SelectionSideNavComponent<T = Record<string, unknown>> implements O
    * `siaf-pagination` y emite los eventos de navegación.
    */
   @Input() paginated = false;
+
+  /** Columna ordenada desde la cabecera. Sin `paginated` ordena aquí; paginado, el padre ordena antes de paginar. */
+  readonly orden = signal<OrdenTabla | null>(null);
+  /** Cambio de orden de la cabecera: con `paginated`, el padre ordena todas las filas con `ordenarSegunColumnas`. */
+  @Output() sortChange = new EventEmitter<OrdenTabla | null>();
+
+  cambiarOrden(orden: OrdenTabla | null): void {
+    this.orden.set(orden);
+    this.sortChange.emit(orden);
+  }
+
+  filasVisibles(): T[] {
+    return this.paginated ? this.rows : ordenarSegunColumnas(this.rows, this.columns, this.orden());
+  }
   /** Muestra el selector de filas por página en la barra inferior. */
   @Input() showRowsPerPage = true;
   /** Página actual (1-based). */

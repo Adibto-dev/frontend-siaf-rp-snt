@@ -1,5 +1,7 @@
 import { ABREVIATURAS } from '../../../../../shared/utils/abreviaturas.util';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { SortHeaderComponent } from '../../../../../shared/ui/sort-header/sort-header.component';
+import { OrdenTabla, ordenarFilas } from '../../../../../shared/utils/orden-tabla.util';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Observable, of } from 'rxjs';
 import { map, switchMap } from 'rxjs/operators';
@@ -143,6 +145,7 @@ const contiene = (texto: string, busqueda: string): boolean => texto.toLowerCase
   selector: 'siaf-saldos-iniciales-request',
   standalone: true,
   imports: [
+    SortHeaderComponent,
     AlAparecerDirective,
     SustentoVisorComponent,
     SaldosCargaMasivaComponent,
@@ -456,6 +459,8 @@ export class SaldosInicialesRequestComponent implements OnInit, ConSalidaProtegi
   readonly saldos = signal<SaldoInicial[]>([]);
   readonly busquedaSaldos = signal('');
   readonly paginaSaldos = signal(1);
+  /** Columna ordenada en la cabecera de la tabla de saldos (antes de paginar). */
+  readonly ordenSaldos = signal<OrdenTabla | null>(null);
   readonly tamanoSaldos = signal(25);
   readonly seleccionSaldos = signal<string[]>([]);
   /** Saldo cuyas cuentas de registro se ven desplegadas en la tabla. */
@@ -468,7 +473,7 @@ export class SaldosInicialesRequestComponent implements OnInit, ConSalidaProtegi
     const q = this.busquedaSaldos();
     return this.saldos().filter((s) => !q || [s.cuentaBancaria, s.moneda, formatoFecha(s.fechaOperacion)].some((v) => contiene(v, q)));
   });
-  readonly tablaSaldos = computed(() => paginar(this.saldosFiltrados(), this.paginaSaldos(), this.tamanoSaldos()));
+  readonly tablaSaldos = computed(() => paginar(ordenarFilas(this.saldosFiltrados(), this.ordenSaldos()), this.paginaSaldos(), this.tamanoSaldos()));
   readonly totalSaldos = computed(() => this.saldosFiltrados().length);
   readonly todosSeleccionados = computed(() => this.saldos().length > 0 && this.seleccionSaldos().length === this.saldos().length);
 
@@ -593,13 +598,15 @@ export class SaldosInicialesRequestComponent implements OnInit, ConSalidaProtegi
 
   readonly busquedaLibretas = signal('');
   readonly paginaLibretas = signal(1);
+  /** Columna ordenada en la cabecera de las cuentas de registro (las de importe editable no ordenan). */
+  readonly ordenLibretas = signal<OrdenTabla | null>(null);
   readonly tamanoLibretas = signal(25);
   private readonly libretasFiltradas = computed(() => {
     const q = this.busquedaLibretas();
     return cuentasRegistroDe(this.borrador().cuentaBancaria)
       .filter((l) => !q || [l.idCorrelativo, l.numero, l.descripcion].some((v) => contiene(v, q)));
   });
-  readonly tablaLibretas = computed(() => paginar(this.libretasFiltradas(), this.paginaLibretas(), this.tamanoLibretas()));
+  readonly tablaLibretas = computed(() => paginar(ordenarFilas(this.libretasFiltradas(), this.ordenLibretas()), this.paginaLibretas(), this.tamanoLibretas()));
   readonly totalLibretas = computed(() => this.libretasFiltradas().length);
 
   // ── Sustento del saldo ────────────────────────────────────────────

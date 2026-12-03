@@ -43,7 +43,7 @@ verificación es `654321`.
 2. **Procesos → Conciliación bancaria → Traspasos entre cuentas de registros → Documento de Traspasos entre cuentas de
    registros**. La pestaña Documentos es la bandeja; Registros, los traslados ya procesados.
 3. **Crear documento → Solicitud de Reporte de Traslado de Recursos entre Cuentas de Registro**: elegir la cuenta
-   bancaria (por ejemplo, la Cuenta Única del Tesoro), marcar los orígenes (débito) y destinos (crédito) con sus importes
+   bancaria (por ejemplo, MEF - DGTP - CUT, en soles), marcar los orígenes (débito) y destinos (crédito) con sus importes
    y ver cómo cuadran los totales; **Grabar**. El documento recibe su número (`TR-DTCR-00007-2026-MEF-OGA`) y queda
    Elaborado. **Verificar** con un débito mayor que el saldo abre el panel de errores; corregido, queda Verificado.
 4. **Cerrar sesión** y entrar como Mateo: tiene la notificación «Solicitud por aprobar». Abrir la solicitud y

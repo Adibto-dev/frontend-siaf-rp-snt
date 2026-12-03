@@ -6,6 +6,8 @@ import { TagComponent } from '../../ui/tag/tag.component';
 export interface FiltroChip {
   label: string;
   values: string[];
+  /** Identifica el filtro al quitarlo con su × (`removable`); si falta, se usa `label`. */
+  key?: string;
 }
 
 /**
@@ -22,15 +24,18 @@ export interface FiltroChip {
  *   asiento y libros contables) para mostrar con qué criterios se buscó.
  * - Con varios criterios o varios valores por criterio: cada chip lee «Etiqueta: valor, valor» en una sola línea.
  * - Para volver al inicio de la consulta con un solo botón: «Quitar filtros» emite `cleared`.
+ * - Con `compact` y `removable` en un panel lateral con filtros (`siaf-selection-side-nav`): sin tarjeta, los chips
+ *   pasan de línea, cada uno con su × (`removed` con su `key`) y «Limpiar todos» al pie (`cleared`).
  * @evitar
  * - Para elegir o cambiar un filtro: los chips no son interactivos; usar `siaf-filter-pill` (opciones cerradas) o
  *   `siaf-custom-filter` (condiciones).
- * - Para quitar un solo criterio: no hay × por chip; usar `siaf-filter-pill`, que limpia su propio valor.
+ * - Sin `removable` para quitar un solo criterio: con `removable` cada chip trae su × y emite `removed`.
  * - Rehacer la sección con `siaf-tag` sueltos en cada módulo: ya estuvo clonada en tres.
  * - Para el bloque «Parámetros aplicados» de la Guía de Estructura de Pantallas (tarjetas con ícono, nombre y valor):
  *   es otro componente, `siaf-parametros-aplicados`. Las consultas de hoy siguen con estos chips.
  * @teclado
- * - **Tab**: llega al botón «Quitar filtros»; los chips no reciben foco.
+ * - **Tab**: llega al botón «Quitar filtros» (o «Limpiar todos»); sin `removable` los chips no reciben foco, con
+ *   `removable` la × de cada chip sí.
  * - **Enter / Espacio**: quitan todos los filtros (emite `cleared`). El botón sigue `siaf-button`.
  * @accesibilidad
  * - **1.3.1 Información y relaciones (A)**: `<section>` con título `<h3>` «Filtros aplicados de búsqueda»; cada chip
@@ -61,6 +66,29 @@ export interface FiltroChip {
     }
   `,
   template: `
+    @if (compact) {
+      <section class="flex flex-col gap-siaf-xs" aria-labelledby="siaf-filtros-aplicados-titulo">
+        <h3 id="siaf-filtros-aplicados-titulo" class="siaf-text-caption-1-bold-caps m-0 tracking-wide text-[var(--sys-color-text-neutral-medium)]">
+          Filtros aplicados
+        </h3>
+        <div class="flex flex-wrap items-center gap-siaf-xs">
+          @for (chip of chips; track chip.key ?? chip.label) {
+            <siaf-tag
+              class="min-w-0 max-w-full"
+              variant="input"
+              size="small"
+              [selected]="true"
+              [removable]="removable"
+              [removeLabel]="'Quitar filtro ' + chip.label"
+              (removed)="removed.emit(chip.key ?? chip.label)"
+            >
+              <span class="font-medium">{{ chip.label }}:</span> {{ chip.values.join(', ') }}
+            </siaf-tag>
+          }
+          <siaf-button variant="text" size="sm" (click)="cleared.emit()">Limpiar todos</siaf-button>
+        </div>
+      </section>
+    } @else {
     <section class="flex flex-col gap-siaf-md rounded-siaf-md bg-surface px-siaf-lg py-siaf-md">
       <h3 class="siaf-text-caption-1-bold-caps m-0 tracking-wide text-[var(--sys-color-text-neutral-medium)]">
         Filtros aplicados de búsqueda
@@ -69,7 +97,7 @@ export interface FiltroChip {
         <div class="chips-scroll flex min-w-0 flex-1 items-center gap-siaf-sm overflow-x-auto">
           @for (chip of chips; track chip.label) {
             <!-- Los valores van como texto tras la etiqueta: entre dos span, Angular quita el espacio. -->
-            <siaf-tag class="shrink-0" variant="input" [selected]="true">
+            <siaf-tag class="shrink-0" variant="input" [selected]="true" [removable]="removable" [removeLabel]="'Quitar filtro ' + chip.label" (removed)="removed.emit(chip.key ?? chip.label)">
               <span class="font-medium">{{ chip.label }}:</span> {{ chip.values.join(', ') }}
             </siaf-tag>
           }
@@ -88,10 +116,16 @@ export interface FiltroChip {
         </div>
       </div>
     </section>
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ConsultasFiltrosChipsComponent {
   @Input() chips: FiltroChip[] = [];
+  /** Cada chip con su × para quitar ese filtro: emite `removed` con su `key` (o `label`). */
+  @Input() removable = false;
+  /** Forma para paneles laterales: sin tarjeta, chips que pasan de línea y «Limpiar todos» de texto. */
+  @Input() compact = false;
   @Output() cleared = new EventEmitter<void>();
+  @Output() removed = new EventEmitter<string>();
 }

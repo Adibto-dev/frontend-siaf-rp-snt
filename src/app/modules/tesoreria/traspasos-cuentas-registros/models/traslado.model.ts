@@ -70,7 +70,16 @@ export interface TrasladoRegistro extends TrasladoDatos {
   numeroDocumento: string;
   /** Fecha en que quedó aprobado (ISO). */
   fechaRegistro: string;
+  /** Estado de la solicitud enviada al Motor Automático (MFD v1.11, act. 05–08). */
+  procesamiento: EstadoProcesamientoTraslado;
+  /** Última vez que cambió el estado de procesamiento (ISO). */
+  procesamientoEn: string;
+  /** Solo las aprobaciones nuevas avanzan solas en el demo; las semillas quedan fijas. */
+  procesamientoAutomatico?: boolean;
 }
+
+/** Pendiente → Registrado → Procesado | Rechazado. */
+export type EstadoProcesamientoTraslado = 'Pendiente' | 'Registrado' | 'Procesado' | 'Rechazado';
 
 /** Un error de la verificación: el panel muestra el campo, el valor, el motivo y la regla. */
 export interface ErrorTraslado {

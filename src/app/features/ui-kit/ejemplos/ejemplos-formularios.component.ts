@@ -41,6 +41,10 @@ import { UploaderComponent } from '../../../shared/ui/uploader/uploader.componen
               <div class="sm:col-span-2">
                 <siaf-input label="Ámbitos con casillas (selectAllLabel)" type="select-multiple" selectAllLabel="Seleccionar todo" [options]="ambitos" [value]="['GN']" />
               </div>
+              <div class="flex flex-col gap-siaf-md sm:col-span-2">
+                <siaf-input label="Ámbito con buscador (searchable)" type="select" [searchable]="true" [options]="ambitos" />
+                <siaf-input label="Entidades con buscador (select-multiple + searchable)" type="select-multiple" [searchable]="true" [options]="ambitos" />
+              </div>
             </div>
           </section>
 

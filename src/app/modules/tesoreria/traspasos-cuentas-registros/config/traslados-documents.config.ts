@@ -33,18 +33,30 @@ const documentColumns: DocumentsRecordsColumn[] = [
   { key: 'approvalUser', label: 'Usuario de aprobación', visibility: 'hidden', group: 'more', widthClass: 'w-[220px]' },
 ];
 
+/**
+ * Registros (Figma 2.10.6.6, nodo 1040:32141): una fila por cuenta de origen (débito) del traslado aprobado, con la
+ * cantidad de destinos, la cuenta bancaria, el documento que lo creó y el importe trasladado (fijo a la derecha).
+ */
 const recordColumns: DocumentsRecordsColumn[] = [
-  { key: 'secuencia', label: ABREVIATURAS.secuencia.abreviatura, tooltip: ABREVIATURAS.secuencia.termino, visibility: 'visible', group: 'default', widthClass: 'w-[100px]' },
-  { key: 'cuentaBancaria', label: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[210px]' },
-  { key: 'denominacion', label: 'Denominación', visibility: 'visible', group: 'default', widthClass: 'w-[260px]' },
-  { key: 'modalidad', label: 'Modalidad', visibility: 'visible', group: 'default', widthClass: 'w-[120px]' },
-  { key: 'origenes', label: 'Origen', visibility: 'visible', group: 'default', widthClass: 'w-[180px]' },
-  { key: 'destinos', label: 'Destino', visibility: 'visible', group: 'default', widthClass: 'w-[180px]' },
-  { key: 'moneda', label: 'Moneda', visibility: 'visible', group: 'default', widthClass: 'w-[110px]' },
-  { key: 'total', label: 'Importe trasladado', visibility: 'visible', group: 'default', widthClass: 'w-[170px]', align: 'right' },
-  { key: 'number', label: 'N° documento', visibility: 'visible', group: 'default', widthClass: 'w-[280px]' },
-  { key: 'fechaRegistro', label: 'Fecha de registro', visibility: 'visible', group: 'default', widthClass: 'w-[160px]' },
-  { key: 'status', label: 'Estado', visibility: 'visible', group: 'default', widthClass: 'w-[120px]', kind: 'record-status' },
+  { key: 'fechaOperacion', label: ABREVIATURAS.fechaOperacion.abreviatura, tooltip: ABREVIATURAS.fechaOperacion.termino, visibility: 'visible', group: 'default', widthClass: 'w-[130px]' },
+  { key: 'origenId', label: ABREVIATURAS.idCorrelativo.abreviatura, tooltip: ABREVIATURAS.idCorrelativo.termino, headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[120px]' },
+  { key: 'origenDescripcion', label: 'Descripción', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[220px]' },
+  { key: 'origenNumero', label: 'Número', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[280px]' },
+  // Pueden ser cientos: la celda muestra la cantidad; el tooltip, los primeros 10 IDs; el Excel, la lista completa.
+  { key: 'destinos', label: 'Destinos', visibility: 'visible', group: 'default', widthClass: 'w-[100px]', align: 'right', cellTooltipKey: 'destinosTooltip', exportKey: 'destinosLista' },
+  { key: 'procesamiento', label: 'Estado de procesamiento', visibility: 'visible', group: 'default', widthClass: 'w-[160px]', kind: 'status-tag',
+    tones: { Pendiente: 'warning', Registrado: 'default', Procesado: 'success', Rechazado: 'danger' } },
+  { key: 'cuentaBancaria', label: 'Número', headerGroup: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[220px]' },
+  { key: 'moneda', label: 'Moneda', headerGroup: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[100px]' },
+  { key: 'status', label: 'Estado de registro', visibility: 'visible', group: 'default', widthClass: 'w-[120px]', kind: 'record-status' },
+  { key: 'number', label: 'Número', headerGroup: 'Documentos', visibility: 'visible', group: 'default', widthClass: 'w-[280px]' },
+  { key: 'descripcionDocumento', label: 'Descripción', headerGroup: 'Documentos', visibility: 'visible', group: 'default', widthClass: 'w-[260px]' },
+  { key: 'secuencia', label: ABREVIATURAS.secuencia.abreviatura, tooltip: ABREVIATURAS.secuencia.termino, visibility: 'hidden', group: 'more', widthClass: 'w-[100px]' },
+  { key: 'modalidad', label: 'Modalidad', visibility: 'hidden', group: 'more', widthClass: 'w-[120px]' },
+  { key: 'denominacion', label: 'Denominación', visibility: 'hidden', group: 'more', widthClass: 'w-[260px]' },
+  // Fijas a la derecha, junto a las acciones, al desplazar la tabla (van al final por eso).
+  { key: 'importeCuenta', label: ABREVIATURAS.importeCuenta.abreviatura, tooltip: ABREVIATURAS.importeCuenta.termino, headerGroup: ABREVIATURAS.importeDebitar.abreviatura, headerGroupTooltip: ABREVIATURAS.importeDebitar.termino, visibility: 'visible', group: 'default', widthClass: 'w-[160px]', align: 'right', stickyRight: true },
+  { key: 'importeNacional', label: ABREVIATURAS.importeNacional.abreviatura, tooltip: ABREVIATURAS.importeNacional.termino, headerGroup: ABREVIATURAS.importeDebitar.abreviatura, headerGroupTooltip: ABREVIATURAS.importeDebitar.termino, visibility: 'hidden', group: 'more', widthClass: 'w-[160px]', align: 'right', stickyRight: true },
 ];
 
 const fieldsMenuOptions: DocumentsRecordsMenuOption[] = [
@@ -71,6 +83,9 @@ const filterValorOptions: DocumentsRecordsFilterOption[] = [
   { label: 'Creación', value: 'Creación' },
 ];
 
+/** Acción de fila de Registros: ver las cuentas de origen y destino del traslado. */
+export const ACCION_VER_CUENTAS = 'ver-cuentas';
+
 export const TRASLADOS_DOCUMENTS_CONFIG: DocumentsRecordsConfig = {
   // Título = nombre del MFD en el menú de procesos.
   title: nombreDeProceso(PROCESS_ID, 'Traslado de recursos entre cuentas de registros'),
@@ -84,18 +99,21 @@ export const TRASLADOS_DOCUMENTS_CONFIG: DocumentsRecordsConfig = {
   recordColumns,
   documentTableMinWidthClass: 'min-w-[1800px]',
   recordTableMinWidthClass: 'min-w-[1900px]',
-  recordTrackKey: 'recordId',
+  recordTrackKey: 'filaId',
+  // Ícono del Figma antes del historial: las cuentas de origen y destino del traslado.
+  recordRowActions: [{ id: ACCION_VER_CUENTAS, icon: 'account_tree', label: 'Ver detalle del traslado' }],
   recordHistoryDocumentLabel: NOMBRE_DOCUMENTO,
   // El historial de un registro es el del documento que lo creó.
   recordHistoryKind: 'propio',
-  statusFilterOptions: [ESTADO.ELABORADO, ESTADO.VERIFICADO, ESTADO.OBSERVADO, ESTADO.APROBADO, ESTADO.RECHAZADO],
+  // MFD V2 v1.9: el traslado no queda en Observado (observar devuelve a Elaborado).
+  statusFilterOptions: [ESTADO.ELABORADO, ESTADO.VERIFICADO, ESTADO.APROBADO, ESTADO.RECHAZADO],
   actionTypeFilterOptions: ['Creación'],
   filterCampoOptions,
   filterValorOptions,
   fieldsMenuOptions,
-  recordFilter1Label: 'Modalidad',
-  recordFilter1Key: 'modalidad',
-  recordFilter1Options: ['1 a 1', '1 a N', 'N a 1', 'N a N'],
+  recordFilter1Label: 'Estado de procesamiento',
+  recordFilter1Key: 'procesamiento',
+  recordFilter1Options: ['Pendiente', 'Registrado', 'Procesado', 'Rechazado'],
   recordFilter2Label: 'Moneda',
   recordFilter2Key: 'moneda',
   recordFilter2Options: ['PEN', 'USD'],

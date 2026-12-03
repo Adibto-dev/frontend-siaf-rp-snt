@@ -1,4 +1,8 @@
+import { FILAS_POR_PAGINA, PaginationComponent } from '../../../../shared/components/pagination/pagination.component';
+import { TextFieldComponent } from '../../../../shared/ui/text-field/text-field.component';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, computed, inject, signal } from '@angular/core';
+import { SortHeaderComponent } from '../../../../shared/ui/sort-header/sort-header.component';
+import { OrdenTabla, ordenarFilas } from '../../../../shared/utils/orden-tabla.util';
 
 import { SolicitudResponse, SolicitudesApiService } from '../../../../core/api/solicitudes-api.service';
 import { SolicitudeFormCardComponent } from '../../../../shared/components/solicitude-form-card/solicitude-form-card.component';
@@ -25,6 +29,11 @@ export interface RegistroHistorial {
   movimientos: MovimientoTraslado[];
 }
 
+/** Minúsculas y sin tildes, para buscar. */
+function normalizarTexto(texto: string): string {
+  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
 /** dd/mm/aa hh:mm:ss para la tarjeta de la línea de tiempo. */
 function fechaCorta(iso: string | null | undefined): string {
   if (!iso) return '-';
@@ -47,7 +56,8 @@ function fechaHora(iso: string | null | undefined): string {
  *
  * A la izquierda, la línea de tiempo con el documento que creó el registro (los registros no se modifican: una sola
  * tarjeta). A la derecha, el documento, los datos del registro, sus movimientos (débito y crédito por cuenta de
- * registro) y quién lo elaboró, verificó y aprobó.
+ * registro: un resumen y dos tablas, con búsqueda y paginación en los destinos, que pueden ser cientos) y quién lo
+ * elaboró, verificó y aprobó.
  *
  * @teclado
  * - **Escape** o la X: cierran el panel (emite `closed`).
@@ -56,7 +66,7 @@ function fechaHora(iso: string | null | undefined): string {
 @Component({
   selector: 'siaf-registro-historial-panel',
   standalone: true,
-  imports: [FocoDirective, IconComponent, ReadonlyFieldComponent, SolicitudeFormCardComponent, StepsComponent, TooltipDirective],
+  imports: [SortHeaderComponent, FocoDirective, IconComponent, PaginationComponent, ReadonlyFieldComponent, SolicitudeFormCardComponent, StepsComponent, TextFieldComponent, TooltipDirective],
   template: `
     @if (anim.visible()) {
       <section
@@ -113,31 +123,109 @@ function fechaHora(iso: string | null | undefined): string {
                     </div>
                   </siaf-solicitude-form-card>
 
-                  <div class="siaf-table-shell">
-                    <table class="siaf-table min-w-[820px]">
-                      <caption class="sr-only">Movimientos del registro</caption>
-                      <thead>
-                        <tr class="siaf-table-head-row">
-                          <th class="siaf-table-th w-[100px]" [siafTooltip]="abrev.idCorrelativo.termino">{{ abrev.idCorrelativo.abreviatura }}</th>
-                          <th class="siaf-table-th w-[300px]">Número</th>
-                          <th class="siaf-table-th">Descripción</th>
-                          <th class="siaf-table-th w-[120px]">Naturaleza</th>
-                          <th class="siaf-table-th w-[170px] text-right">Importe</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (m of filas(); track m.idCorrelativo + m.naturaleza) {
-                          <tr class="siaf-table-row">
-                            <td class="siaf-table-td">{{ m.idCorrelativo }}</td>
-                            <td class="siaf-table-td">{{ m.numero }}</td>
-                            <td class="siaf-table-td">{{ m.descripcion }}</td>
-                            <td class="siaf-table-td">{{ m.naturaleza }}</td>
-                            <td class="siaf-table-td text-right">{{ m.importe }}</td>
+                  <!-- Resumen: los destinos pueden ser cientos; se ven por separado, con búsqueda y paginación. -->
+                  <dl class="m-0 grid gap-siaf-lg rounded-siaf-md bg-[var(--sys-color-bg-surfaces-surface-low)] p-siaf-lg text-[var(--sys-color-text-neutral-medium)] md:grid-cols-3" data-resumen-movimientos>
+                    <div class="flex flex-col gap-siaf-xs">
+                      <dt class="siaf-text-body-2-medium">Cuentas de origen</dt>
+                      <dd class="siaf-text-heading-5-bold m-0">{{ origenes().length }}</dd>
+                    </div>
+                    <div class="flex flex-col gap-siaf-xs">
+                      <dt class="siaf-text-body-2-medium">Cuentas de destino</dt>
+                      <dd class="siaf-text-heading-5-bold m-0">{{ destinos().length }}</dd>
+                    </div>
+                    <div class="flex flex-col gap-siaf-xs">
+                      <dt class="siaf-text-body-2-medium">Importe total</dt>
+                      <dd class="siaf-text-heading-5-bold m-0">{{ totalOrigenes() }}</dd>
+                    </div>
+                  </dl>
+
+                  <section class="flex flex-col gap-siaf-sm" aria-labelledby="historial-origenes">
+                    <h3 id="historial-origenes" class="m-0 text-sm font-bold uppercase text-text">Cuentas de origen - Débito</h3>
+                    <div class="siaf-table-shell">
+                      <table class="siaf-table min-w-[720px]">
+                        <caption class="sr-only">Cuentas de origen - Débito</caption>
+                        <thead>
+                          <tr class="siaf-table-head-row">
+                            <th siafOrdenable="idCorrelativo" [orden]="ordenOrigen()" (ordenChange)="ordenOrigen.set($event)" class="siaf-table-th w-[100px]" [siafTooltip]="abrev.idCorrelativo.termino">{{ abrev.idCorrelativo.abreviatura }}</th>
+                            <th siafOrdenable="numero" [orden]="ordenOrigen()" (ordenChange)="ordenOrigen.set($event)" class="siaf-table-th w-[300px]">Número</th>
+                            <th siafOrdenable="descripcion" [orden]="ordenOrigen()" (ordenChange)="ordenOrigen.set($event)" class="siaf-table-th">Descripción</th>
+                            <th siafOrdenable="valor" [orden]="ordenOrigen()" (ordenChange)="ordenOrigen.set($event)" class="siaf-table-th w-[170px] text-right">Importe</th>
                           </tr>
-                        }
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody>
+                          @for (m of origenesOrdenados(); track m.idCorrelativo) {
+                            <tr class="siaf-table-row">
+                              <td class="siaf-table-td">{{ m.idCorrelativo }}</td>
+                              <td class="siaf-table-td">{{ m.numero }}</td>
+                              <td class="siaf-table-td">{{ m.descripcion }}</td>
+                              <td class="siaf-table-td text-right">{{ m.importe }}</td>
+                            </tr>
+                          } @empty {
+                            <tr class="siaf-table-row"><td class="siaf-table-td text-center" colspan="4">Sin cuentas de origen.</td></tr>
+                          }
+                        </tbody>
+                        <tfoot>
+                          <tr class="siaf-table-row">
+                            <td class="siaf-table-td font-bold" colspan="3">Total</td>
+                            <td class="siaf-table-td text-right font-bold">{{ totalOrigenes() }}</td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  </section>
+
+                  <section class="flex flex-col gap-siaf-sm" aria-labelledby="historial-destinos">
+                    <div class="flex flex-wrap items-center justify-between gap-siaf-md">
+                      <h3 id="historial-destinos" class="m-0 text-sm font-bold uppercase text-text">Cuentas de destino - Crédito</h3>
+                      <div class="w-full sm:w-[320px]">
+                        <siaf-input ariaLabel="Buscar cuenta de destino" placeholder="Buscar por ID, número o descripción" leadingIcon="search" [clearable]="true" [value]="busquedaDestino()" (valueChange)="buscarDestino($event)" />
+                      </div>
+                    </div>
+                    <div class="siaf-table-shell">
+                      <table class="siaf-table min-w-[720px]">
+                        <caption class="sr-only">Cuentas de destino - Crédito</caption>
+                        <thead>
+                          <tr class="siaf-table-head-row">
+                            <th siafOrdenable="idCorrelativo" [orden]="ordenDestino()" (ordenChange)="ordenDestino.set($event); paginaDestino.set(1)" class="siaf-table-th w-[100px]" [siafTooltip]="abrev.idCorrelativo.termino">{{ abrev.idCorrelativo.abreviatura }}</th>
+                            <th siafOrdenable="numero" [orden]="ordenDestino()" (ordenChange)="ordenDestino.set($event); paginaDestino.set(1)" class="siaf-table-th w-[300px]">Número</th>
+                            <th siafOrdenable="descripcion" [orden]="ordenDestino()" (ordenChange)="ordenDestino.set($event); paginaDestino.set(1)" class="siaf-table-th">Descripción</th>
+                            <th siafOrdenable="valor" [orden]="ordenDestino()" (ordenChange)="ordenDestino.set($event); paginaDestino.set(1)" class="siaf-table-th w-[170px] text-right">Importe</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (m of destinosPagina(); track m.idCorrelativo) {
+                            <tr class="siaf-table-row">
+                              <td class="siaf-table-td">{{ m.idCorrelativo }}</td>
+                              <td class="siaf-table-td">{{ m.numero }}</td>
+                              <td class="siaf-table-td">{{ m.descripcion }}</td>
+                              <td class="siaf-table-td text-right">{{ m.importe }}</td>
+                            </tr>
+                          } @empty {
+                            <tr class="siaf-table-row"><td class="siaf-table-td text-center" colspan="4">No se encontraron cuentas de destino.</td></tr>
+                          }
+                        </tbody>
+                        <tfoot>
+                          <tr class="siaf-table-row">
+                            <td class="siaf-table-td font-bold" colspan="3">Total</td>
+                            <td class="siaf-table-td text-right font-bold">{{ totalDestinos() }}</td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                    <siaf-pagination
+                      navigation="Activate"
+                      position="Bottom"
+                      [rowPage]="true"
+                      [page]="paginaDestino()"
+                      [pageSize]="filasDestino()"
+                      [totalItems]="destinosFiltrados().length"
+                      [totalPages]="totalPaginasDestino()"
+                      [rowsPerPage]="filasDestino()"
+                      (previous)="paginaDestino.set(paginaDestino() - 1)"
+                      (next)="paginaDestino.set(paginaDestino() + 1)"
+                      (rowsPerPageChange)="filasDestino.set($event); paginaDestino.set(1)"
+                    />
+                  </section>
 
                   <siaf-solicitude-form-card [bordered]="true">
                     <dl class="m-0 grid gap-siaf-md sm:grid-cols-3">
@@ -177,6 +265,8 @@ export class RegistroHistorialPanelComponent {
   /** Registro pulsado; con `null` el panel se cierra. */
   @Input() set registro(valor: RegistroHistorial | null) {
     this.actual.set(valor);
+    this.busquedaDestino.set('');
+    this.paginaDestino.set(1);
     this.anim.actualizar(!!valor);
     if (valor && !this.solicitudes()[valor.documentoId]) {
       this.solicitudesApi.obtenerDetalle(valor.documentoId).subscribe((s) => this.solicitudes.update((m) => ({ ...m, [valor.documentoId]: s })));
@@ -208,20 +298,50 @@ export class RegistroHistorialPanelComponent {
   });
 
   /** Movimientos con el número y la descripción de cada cuenta de registro: primero los débitos. */
-  readonly filas = computed(() => {
+  /** Movimientos con su número y descripción, ordenados por ID. */
+  private readonly movimientos = computed(() => {
     const r = this.actual();
     if (!r) return [];
     const cuentas = new Map(cuentasRegistroDe(r.cuentaBancaria).map((c) => [c.idCorrelativo, c]));
     return [...r.movimientos]
-      .sort((a, b) => (a.naturaleza === b.naturaleza ? a.idCorrelativo.localeCompare(b.idCorrelativo) : a.naturaleza === 'Débito' ? -1 : 1))
+      .sort((a, b) => a.idCorrelativo.localeCompare(b.idCorrelativo))
       .map((m) => ({
         idCorrelativo: m.idCorrelativo,
         numero: cuentas.get(m.idCorrelativo)?.numero ?? '—',
         descripcion: cuentas.get(m.idCorrelativo)?.descripcion ?? '—',
         naturaleza: m.naturaleza,
+        valor: m.importe,
         importe: formatoImporte(m.importe),
       }));
   });
+  readonly origenes = computed(() => this.movimientos().filter((m) => m.naturaleza === 'Débito'));
+  readonly destinos = computed(() => this.movimientos().filter((m) => m.naturaleza === 'Crédito'));
+  readonly totalOrigenes = computed(() => formatoImporte(this.origenes().reduce((t, m) => t + m.valor, 0)));
+  readonly totalDestinos = computed(() => formatoImporte(this.destinos().reduce((t, m) => t + m.valor, 0)));
+
+  /** Destinos (pueden ser cientos): búsqueda por ID, número o descripción y paginación. */
+  readonly busquedaDestino = signal('');
+  readonly paginaDestino = signal(1);
+  /** Columnas ordenadas en las cabeceras de orígenes y destinos (el importe ordena por su valor). */
+  readonly ordenOrigen = signal<OrdenTabla | null>(null);
+  readonly ordenDestino = signal<OrdenTabla | null>(null);
+  readonly origenesOrdenados = computed(() => ordenarFilas(this.origenes(), this.ordenOrigen()));
+  readonly filasDestino = signal(FILAS_POR_PAGINA);
+  readonly destinosFiltrados = computed(() => {
+    const q = normalizarTexto(this.busquedaDestino());
+    if (!q) return this.destinos();
+    return this.destinos().filter((m) => normalizarTexto(`${m.idCorrelativo} ${m.numero} ${m.descripcion}`).includes(q));
+  });
+  readonly totalPaginasDestino = computed(() => Math.max(1, Math.ceil(this.destinosFiltrados().length / this.filasDestino())));
+  readonly destinosPagina = computed(() => {
+    const desde = (Math.min(this.paginaDestino(), this.totalPaginasDestino()) - 1) * this.filasDestino();
+    return ordenarFilas(this.destinosFiltrados(), this.ordenDestino()).slice(desde, desde + this.filasDestino());
+  });
+
+  buscarDestino(valor: string | number | string[]): void {
+    this.busquedaDestino.set(String(Array.isArray(valor) ? valor[0] ?? '' : valor ?? ''));
+    this.paginaDestino.set(1);
+  }
 
   /** Elaborado, verificado y aprobado por. */
   readonly firmas = computed(() => {

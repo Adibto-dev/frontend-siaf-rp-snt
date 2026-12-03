@@ -22,8 +22,8 @@ describe('mockBackendInterceptor', () => {
   let http: HttpClient;
   let red: HttpTestingController;
 
-  /** Cuenta Única del Tesoro: 6 cuentas de registro con saldo inicial aprobado. */
-  const CUT = '00000281794000000005';
+  /** Cuenta en soles («MEF - DGTP - CUT»): la única con saldo inicial aprobado. */
+  const CUT = '11040103570200000000';
 
   /** Resuelve la petición simulada (tiene una latencia de 250 ms) y devuelve la respuesta o el error. */
   function esperar<T>(peticion: Observable<T>): { valor?: T; error?: HttpErrorResponse } {
@@ -82,7 +82,7 @@ describe('mockBackendInterceptor', () => {
     const { valor } = esperar(http.get<{ data: SolicitudResponse[]; total: number }>(`${API}/solicitudes/bandeja-creador?tipos=RTCR&page=1&limit=5`, { headers }));
 
     expect(valor?.data.length).toBe(5);
-    expect(valor?.total).toBe(6);
+    expect(valor?.total).toBe(8);
   }));
 
   describe('traslado entre cuentas de registros (RTCR)', () => {
@@ -95,6 +95,34 @@ describe('mockBackendInterceptor', () => {
       return id;
     }
 
+    it('estado de procesamiento: las semillas traen Procesado, Registrado, Pendiente y Rechazado (Inactivo, documento Rechazado)', fakeAsync(() => {
+      const ana = entrar('45872163');
+      const registros = esperar(http.get<TrasladoRegistro[]>(`${API}/traslados`, { headers: ana })).valor!;
+      expect(new Set(registros.map((r) => r.procesamiento))).toEqual(new Set(['Procesado', 'Registrado', 'Pendiente', 'Rechazado']));
+      const rechazado = registros.find((r) => r.procesamiento === 'Rechazado')!;
+      expect(rechazado.estado).toBe('Inactivo');
+      const doc = esperar(http.get<SolicitudResponse>(`${API}/solicitudes/${rechazado.documentoId}`, { headers: ana })).valor!;
+      expect(doc.estado).toBe('RECHAZADO');
+      expect(doc.historialEstados?.at(-1)?.comentario).toBe('Procesamiento no culminado');
+    }));
+
+    it('saldos antes del traslado: el primero parte de los saldos iniciales y el siguiente arrastra lo que movió el anterior', fakeAsync(() => {
+      const ana = entrar('45872163');
+      const registros = esperar(http.get<TrasladoRegistro[]>(`${API}/traslados`, { headers: ana })).valor!;
+      const [primero, segundo] = [...registros].sort((a, b) => a.secuencia.localeCompare(b.secuencia));
+      const saldosPrimero = esperar(http.get<{ idCorrelativo: string; saldoAntes: number }[]>(`${API}/traslados/${primero.id}/saldos`, { headers: ana })).valor!;
+      expect(saldosPrimero.map((s) => s.idCorrelativo).sort()).toEqual(primero.movimientos.map((m) => m.idCorrelativo).sort());
+      const comun = segundo.movimientos.find((m) => primero.movimientos.some((p) => p.idCorrelativo === m.idCorrelativo));
+      if (comun) {
+        const mov = primero.movimientos.find((m) => m.idCorrelativo === comun.idCorrelativo)!;
+        const antesPrimero = saldosPrimero.find((s) => s.idCorrelativo === comun.idCorrelativo)!.saldoAntes;
+        const antesSegundo = esperar(http.get<{ idCorrelativo: string; saldoAntes: number }[]>(`${API}/traslados/${segundo.id}/saldos`, { headers: ana })).valor!
+          .find((s) => s.idCorrelativo === comun.idCorrelativo)!.saldoAntes;
+        expect(antesSegundo).toBeCloseTo(antesPrimero + (mov.naturaleza === 'Débito' ? -mov.importe : mov.importe), 2);
+      }
+      expect(esperar(http.get(`${API}/traslados/no-existe/saldos`, { headers: ana })).error?.status).toBe(404);
+    }));
+
     it('recorre el flujo: número TR-DTCR correlativo, verificar, y aprobar deja el documento Aprobado con las libretas movidas', fakeAsync(() => {
       const ana = entrar('45872163');
       const antes = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!;
@@ -103,7 +131,7 @@ describe('mockBackendInterceptor', () => {
 
       // Hay 6 traslados de ejemplo: el nuevo es el 7.
       const elaborada = esperar(http.patch<{ numero: string }>(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
-      expect(elaborada.valor?.numero).toMatch(/^TR-DTCR-00007-\d{4}-MEF-OGA$/);
+      expect(elaborada.valor?.numero).toMatch(/^TR-DTCR-00009-\d{4}-MEF-OGA$/);
       esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
 
       const luis = entrar('70318246');
@@ -119,10 +147,30 @@ describe('mockBackendInterceptor', () => {
 
       const registro = esperar(http.get<TrasladoRegistro[]>(`${API}/traslados`, { headers: ana })).valor!.find((r) => r.documentoId === id);
       expect(registro?.modalidad).toBe('1 a 1');
-      expect(registro?.secuencia).toBe('000003');
+      expect(registro?.secuencia).toBe('000005');
 
       const avisos = esperar(http.get<{ titulo: string; documento: { id: string } }[]>(`${API}/notificaciones`, { headers: ana })).valor!;
       expect(avisos.some((n) => n.documento.id === id && n.titulo === 'Solicitud aprobada')).toBeTrue();
+    }));
+
+    it('observar devuelve el traslado a Elaborado con el motivo en el historial (MFD V2 v1.9)', fakeAsync(() => {
+      const ana = entrar('45872163');
+      const [origen, destino] = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!;
+      const id = crearTraslado(ana, { cuentaBancaria: CUT, movimientos: [{ idCorrelativo: origen.idCorrelativo, naturaleza: 'Débito', importe: 100 }, { idCorrelativo: destino.idCorrelativo, naturaleza: 'Crédito', importe: 100 }] });
+      esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
+      esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
+
+      const luis = entrar('70318246');
+      esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'OBSERVADO', comentario: 'Precise el destino.' }, { headers: luis }));
+
+      const detalle = esperar(http.get<SolicitudResponse>(`${API}/solicitudes/${id}`, { headers: ana })).valor!;
+      expect(detalle.estado).toBe('ELABORADO');
+      expect(detalle.historialEstados?.map((h) => h.estadoNuevo)).toEqual(['NUEVO', 'ELABORADO', 'VERIFICADO', 'OBSERVADO', 'ELABORADO']);
+      expect(detalle.historialEstados?.find((h) => h.estadoNuevo === 'OBSERVADO')?.comentario).toBe('Precise el destino.');
+
+      // Desde Elaborado el Creador vuelve a verificar o elimina.
+      esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
+      expect(esperar(http.get<SolicitudResponse>(`${API}/solicitudes/${id}`, { headers: ana })).valor?.estado).toBe('VERIFICADO');
     }));
 
     it('verificar revisa todas las reglas: débito mayor al saldo y totales que no cuadran', fakeAsync(() => {
@@ -235,8 +283,8 @@ describe('mockBackendInterceptor', () => {
 
       expect(tipos.some((t) => t.codigo === 'RASA')).toBeFalse();
       // CP18: también los Registrado; RN-2012: el Rechazado queda en consulta.
-      expect(deAna.map((s) => s.estado).sort()).toEqual(['PROCESADO', 'PROCESADO', 'RECHAZADO', 'REGISTRADO']);
-      expect(deLuis.map((s) => s.estado).sort()).toEqual(['PROCESADO', 'PROCESADO', 'RECHAZADO', 'REGISTRADO']);
+      expect(deAna.map((s) => s.estado).sort()).toEqual(['PROCESADO', 'RECHAZADO', 'REGISTRADO']);
+      expect(deLuis.map((s) => s.estado).sort()).toEqual(['PROCESADO', 'RECHAZADO', 'REGISTRADO']);
       for (const s of deAna) {
         expect(s.numero).toMatch(/^SI-DRSI-\d{5}-\d{4}-MEF-OGA$/);
         const suyos = registros.filter((r) => r.documentoId === s.id);
@@ -398,14 +446,14 @@ describe('mockBackendInterceptor', () => {
       saldos: [{
         id: 'nuevo-1',
         fechaOperacion: '2026-07-13',
-        // Cuenta sin saldo inicial aprobado en 2026 (RN-1022).
-        cuentaBancaria: '12073303572000000011',
+        // Cuenta en dólares: sin saldo inicial aprobado (RN-1022).
+        cuentaBancaria: '12073303572000000003',
         moneda: 'USD',
         tipoCambio: 1,
         // Totales inventados: el backend los recalcula desde las libretas.
         importeCuenta: 1,
         importeNacional: 1,
-        libretas: [{ idCorrelativo: '0000000022', importe: 50000 }, { idCorrelativo: '0000000023', importe: 50000 }],
+        libretas: [{ idCorrelativo: '0000000212', importe: 50000 }, { idCorrelativo: '0000000213', importe: 50000 }],
       }],
     };
 
@@ -433,7 +481,7 @@ describe('mockBackendInterceptor', () => {
     it('RN-1022: no admite un segundo saldo inicial para una cuenta con saldo aprobado en el periodo', fakeAsync(() => {
       const ana = entrar('45872163');
       const id = crearRsin(ana);
-      const conSaldo = { ...SALDOS, saldos: [{ ...SALDOS.saldos[0], cuentaBancaria: '12073303572000000003', libretas: [{ idCorrelativo: '0000000002', importe: 10 }] }] };
+      const conSaldo = { ...SALDOS, saldos: [{ ...SALDOS.saldos[0], cuentaBancaria: '11040103570200000000', moneda: 'PEN', libretas: [{ idCorrelativo: '0000000202', importe: 10 }] }] };
       const r = esperar(http.post(`${API}/solicitudes/${id}/saldos-iniciales`, conSaldo, { headers: ana }));
       expect(r.error?.error.message).toContain('ya tiene un saldo inicial aprobado');
     }));
@@ -452,20 +500,26 @@ describe('mockBackendInterceptor', () => {
       expect(cambiar(ana, 'ELIMINADO').error).toBeUndefined();
     }));
 
-    it('rechaza una cuenta bancaria de otra entidad financiera o repetida', fakeAsync(() => {
+    it('rechaza una entidad financiera que no existe o una cuenta bancaria repetida', fakeAsync(() => {
       const ana = entrar('45872163');
       const id = crearRsin(ana);
       const otraEntidad = esperar(http.post(`${API}/solicitudes/${id}/saldos-iniciales`, { ...SALDOS, entidadFinanciera: '0018' }, { headers: ana }));
       const repetida = esperar(http.post(`${API}/solicitudes/${id}/saldos-iniciales`, { ...SALDOS, saldos: [SALDOS.saldos[0], { ...SALDOS.saldos[0], id: 'nuevo-2' }] }, { headers: ana }));
 
-      expect(otraEntidad.error?.error.message).toContain('no pertenece');
+      // La demo tiene una sola entidad financiera (BCRP): otra no existe.
+      expect(otraEntidad.error?.error.message).toContain('entidad financiera');
       expect(repetida.error?.error.message).toContain('no puede repetirse');
     }));
 
     it('al aprobar, cada saldo recibe su secuencia y pasa a los registros', fakeAsync(() => {
+      const ana = entrar('45872163');
       const luis = entrar('70318246');
-      const bandeja = esperar(http.get<SolicitudResponse[]>(`${API}/solicitudes/bandeja-aprobador?tipos=RSIN`, { headers: luis }));
-      const verificada = bandeja.valor!.find((s) => s.estado === 'VERIFICADO')!;
+      // Sin semilla verificada (la cuenta en soles ya tiene su saldo): se verifica uno de la cuenta en dólares.
+      const id = crearRsin(ana);
+      esperar(http.post(`${API}/solicitudes/${id}/saldos-iniciales`, SALDOS, { headers: ana }));
+      esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
+      esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
+      const verificada = { id };
       const antes = esperar(http.get<SaldoInicialRegistro[]>(`${API}/saldos-iniciales`, { headers: luis })).valor!.length;
 
       esperar(http.patch(`${API}/solicitudes/${verificada.id}/estado`, { estadoNuevo: 'APROBADO' }, { headers: luis }));

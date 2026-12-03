@@ -1,5 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, computed, inject, signal } from '@angular/core';
+import { SortHeaderComponent } from '../../../shared/ui/sort-header/sort-header.component';
+import { OrdenTabla, ordenarFilas } from '../../../shared/utils/orden-tabla.util';
 
 import { SidePanelAnimacion } from '../../ui/side-panel-animacion';
 
@@ -82,7 +84,7 @@ type MovimientoRow = {
 @Component({
   selector: 'siaf-asiento-history-panel',
   standalone: true,
-  imports: [FocoDirective, TextFieldComponent, ActionTrackerComponent, IconComponent, NgTemplateOutlet, PaginationComponent, RecordStatusTagComponent, StepsComponent, TooltipDirective],
+  imports: [SortHeaderComponent, FocoDirective, TextFieldComponent, ActionTrackerComponent, IconComponent, NgTemplateOutlet, PaginationComponent, RecordStatusTagComponent, StepsComponent, TooltipDirective],
   template: `
     @if (anim.visible()) {
       <section class="siaf-sidepanel-overlay fixed inset-y-0 left-0 right-0 z-50 bg-black/55 pl-0 lg:pl-[65px]" [class.cerrando]="anim.cerrando()" aria-modal="true" role="dialog" aria-labelledby="asiento-history-title" (click)="closed.emit()">
@@ -182,10 +184,10 @@ type MovimientoRow = {
                             <table class="siaf-text-body-2 w-full min-w-[640px] border-collapse text-left">
                               <thead>
                                 <tr class="siaf-text-caption-1-bold-caps h-10 bg-[var(--sys-color-bg-surfaces-surface-high)] text-text">
-                                  <th class="w-[170px] rounded-l-siaf-sm px-siaf-md py-siaf-sm">Cod. cuentas contables</th>
-                                  <th class="px-siaf-md py-siaf-sm">Nombre de la cuenta contable</th>
-                                  <th class="w-[150px] px-siaf-md py-siaf-sm">Tipo de movimiento</th>
-                                  <th class="w-[130px] rounded-r-siaf-sm px-siaf-md py-siaf-sm text-right">Importe</th>
+                                  <th siafOrdenable="codigo" [orden]="orden()" (ordenChange)="orden.set($event); pagina.set(1)" class="w-[170px] rounded-l-siaf-sm px-siaf-md py-siaf-sm">Cod. cuentas contables</th>
+                                  <th siafOrdenable="nombre" [orden]="orden()" (ordenChange)="orden.set($event); pagina.set(1)" class="px-siaf-md py-siaf-sm">Nombre de la cuenta contable</th>
+                                  <th siafOrdenable="tipoMovimiento" [orden]="orden()" (ordenChange)="orden.set($event); pagina.set(1)" class="w-[150px] px-siaf-md py-siaf-sm">Tipo de movimiento</th>
+                                  <th siafOrdenable="importe" [orden]="orden()" (ordenChange)="orden.set($event); pagina.set(1)" class="w-[130px] rounded-r-siaf-sm px-siaf-md py-siaf-sm text-right">Importe</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -308,6 +310,8 @@ export class AsientoHistoryPanelComponent implements OnChanges {
   readonly cuentasExpanded = signal(true);
   readonly filtro = signal('');
   readonly pagina = signal(1);
+  /** Columna ordenada desde la cabecera de los movimientos (antes de paginar). */
+  readonly orden = signal<OrdenTabla | null>(null);
   readonly filasPorPagina = signal(10);
 
   /** Render animado del panel (entrada/salida por la derecha, 300ms). */
@@ -472,7 +476,7 @@ export class AsientoHistoryPanelComponent implements OnChanges {
 
   get movimientosPagina(): MovimientoRow[] {
     const inicio = (this.pagina() - 1) * this.filasPorPagina();
-    return this.movimientosFiltrados.slice(inicio, inicio + this.filasPorPagina());
+    return ordenarFilas(this.movimientosFiltrados, this.orden()).slice(inicio, inicio + this.filasPorPagina());
   }
 
   get totalPaginas(): number {

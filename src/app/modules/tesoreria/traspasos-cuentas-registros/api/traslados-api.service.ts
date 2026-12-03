@@ -28,4 +28,9 @@ export class TrasladosApiService {
   listarRegistros(): Observable<TrasladoRegistro[]> {
     return this.http.get<TrasladoRegistro[]>(`${this.base}/traslados`);
   }
+
+  /** Saldo de cada cuenta de registro del traslado justo antes de él (el «después» se calcula con el importe). */
+  saldosAntes(registroId: string): Observable<{ idCorrelativo: string; saldoAntes: number }[]> {
+    return this.http.get<{ idCorrelativo: string; saldoAntes: number }[]>(`${this.base}/traslados/${registroId}/saldos`);
+  }
 }

@@ -182,3 +182,27 @@ describe('DocumentsRecordsTableComponent — acciones por fila', () => {
     expect(fila.querySelectorAll('td:last-child button').length).toBe(1);
   });
 });
+
+describe('DocumentsRecordsTableComponent — columnas fijas (stickyRight)', () => {
+  it('fija las últimas columnas a la derecha de las acciones y su cabecera de grupo', () => {
+    TestBed.configureTestingModule({ imports: [DocumentsRecordsTableComponent], providers: [provideRouter([]), provideHttpClient()] });
+    const fixture = TestBed.createComponent(DocumentsRecordsTableComponent);
+    fixture.componentRef.setInput('activeTab', 'records');
+    fixture.componentRef.setInput('rowActions', [{ id: 'cuentas', icon: 'account_tree', label: 'Ver cuentas' }]);
+    fixture.componentRef.setInput('columns', [
+      { key: 'a', label: 'A', visibility: 'visible', group: 'default', widthClass: 'w-[200px]' },
+      { key: 'b', label: 'B', visibility: 'visible', group: 'default', widthClass: 'w-[150px]', headerGroup: 'Importe', stickyRight: true },
+      { key: 'c', label: 'C', visibility: 'visible', group: 'default', widthClass: 'w-[160px]', headerGroup: 'Importe', stickyRight: true },
+    ]);
+    fixture.componentRef.setInput('rows', [{ a: '1', b: '2', c: '3' }]);
+    fixture.detectChanges();
+    const celdas = fixture.nativeElement.querySelectorAll('tbody td') as NodeListOf<HTMLElement>;
+    // Acciones: 24 + 2 íconos × 32 + 8 = 96 px.
+    expect(celdas[3].style.right).toBe('96px');
+    expect(celdas[2].style.right).toBe('256px');
+    expect(celdas[2].classList).toContain('siaf-table-sticky-cell--borde');
+    expect(celdas[1].style.right).toBe('');
+    const grupo = fixture.nativeElement.querySelector('th[scope="colgroup"]') as HTMLElement;
+    expect(grupo.style.right).toBe('96px');
+  });
+});

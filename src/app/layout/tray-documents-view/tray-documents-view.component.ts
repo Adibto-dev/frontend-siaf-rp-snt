@@ -12,6 +12,8 @@ import { SolicitudesStateService, SolicitudDemo } from '../../core/state/solicit
 import { SolicitudesFacadeService } from '../../core/state/solicitudes-facade.service';
 import { PermissionService } from '../../core/auth/permission.service';
 import { TooltipDirective } from '../../shared/ui/tooltip/tooltip.directive';
+import { SortHeaderComponent } from '../../shared/ui/sort-header/sort-header.component';
+import { OrdenTabla, ordenarFilas } from '../../shared/utils/orden-tabla.util';
 import { ESTADO, ESTADOS_RESPUESTA_APROBADOR } from '../../core/models/documento.model';
 
 type TrayDocumentRow = {
@@ -88,7 +90,7 @@ type AppliedCustomFilter = {
   // Quita el atributo nativo title del elemento: si no, el navegador lo muestra como tooltip en todo el componente.
   host: { '[attr.title]': 'null' },
   standalone: true,
-  imports: [CustomFilterComponent, FilterPillComponent, FlowStatusTagComponent, IconComponent, IconDropdownMenuComponent, PaginationComponent, RecordsSearchToolbarComponent, TableControlsComponent, TooltipDirective],
+  imports: [CustomFilterComponent, FilterPillComponent, FlowStatusTagComponent, IconComponent, IconDropdownMenuComponent, PaginationComponent, RecordsSearchToolbarComponent, SortHeaderComponent, TableControlsComponent, TooltipDirective],
   template: `
     <section class="min-h-[calc(100vh-56px)] bg-[var(--sys-color-bg-surfaces-surface-lowest)]">
       <section class="bg-surface">
@@ -156,14 +158,14 @@ type AppliedCustomFilter = {
                 <thead>
                   <tr class="siaf-text-caption-1-bold-caps h-10 bg-[var(--sys-color-bg-surfaces-surface-high)] text-text">
                     <th class="w-12 rounded-l-siaf-sm px-siaf-sm py-siaf-sm"></th>
-                    <th class="w-[260px] px-siaf-md py-siaf-sm">Documento</th>
-                    <th class="w-[90px] px-siaf-md py-siaf-sm">N&uacute;mero</th>
-                    <th class="w-[140px] px-siaf-md py-siaf-sm">Tipo de acci&oacute;n</th>
-                    <th class="w-[120px] px-siaf-md py-siaf-sm">Estado</th>
-                    <th class="w-[200px] px-siaf-md py-siaf-sm">Sistema</th>
-                    <th class="w-[120px] px-siaf-md py-siaf-sm">Fecha de re...</th>
-                    <th class="w-[131px] px-siaf-md py-siaf-sm">ID Entidad</th>
-                    <th class="w-[286px] px-siaf-md py-siaf-sm">Entidad</th>
+                    <th class="w-[260px] px-siaf-md py-siaf-sm" siafOrdenable="document" [orden]="orden" (ordenChange)="ordenar($event)">Documento</th>
+                    <th class="w-[90px] px-siaf-md py-siaf-sm" siafOrdenable="number" [orden]="orden" (ordenChange)="ordenar($event)">N&uacute;mero</th>
+                    <th class="w-[140px] px-siaf-md py-siaf-sm" siafOrdenable="actionType" [orden]="orden" (ordenChange)="ordenar($event)">Tipo de acci&oacute;n</th>
+                    <th class="w-[120px] px-siaf-md py-siaf-sm" siafOrdenable="status" [orden]="orden" (ordenChange)="ordenar($event)">Estado</th>
+                    <th class="w-[200px] px-siaf-md py-siaf-sm" siafOrdenable="system" [orden]="orden" (ordenChange)="ordenar($event)">Sistema</th>
+                    <th class="w-[120px] px-siaf-md py-siaf-sm" siafOrdenable="date" [orden]="orden" (ordenChange)="ordenar($event)">Fecha de re...</th>
+                    <th class="w-[131px] px-siaf-md py-siaf-sm" siafOrdenable="institutionalScope" [orden]="orden" (ordenChange)="ordenar($event)">ID Entidad</th>
+                    <th class="w-[286px] px-siaf-md py-siaf-sm" siafOrdenable="entity" [orden]="orden" (ordenChange)="ordenar($event)">Entidad</th>
                     <th class="sticky right-0 w-14 rounded-r-siaf-sm bg-[var(--sys-color-bg-surfaces-surface-high)] px-siaf-sm py-siaf-sm"></th>
                   </tr>
                 </thead>
@@ -354,9 +356,17 @@ export class TrayDocumentsViewComponent implements OnInit, OnChanges {
     return Math.max(1, Math.ceil(this.filteredRows.length / this.rowsPerPage));
   }
 
+  /** Columna ordenada desde la cabecera; se aplica antes de paginar. */
+  orden: OrdenTabla | null = null;
+
+  ordenar(orden: OrdenTabla | null): void {
+    this.orden = orden;
+    this.page = 1;
+  }
+
   get paginatedRows(): TrayDocumentRow[] {
     const start = (this.page - 1) * this.rowsPerPage;
-    return this.filteredRows.slice(start, start + this.rowsPerPage);
+    return ordenarFilas(this.filteredRows, this.orden).slice(start, start + this.rowsPerPage);
   }
 
   ngOnInit(): void {

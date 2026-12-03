@@ -1,6 +1,8 @@
 import { ReadonlyFieldComponent } from '../../../../../shared/ui/readonly-field/readonly-field.component';
 import { ABREVIATURAS } from '../../../../../shared/utils/abreviaturas.util';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { SortHeaderComponent } from '../../../../../shared/ui/sort-header/sort-header.component';
+import { OrdenTabla, ordenarFilas } from '../../../../../shared/utils/orden-tabla.util';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { SolicitudResponse, SolicitudesApiService } from '../../../../../core/api/solicitudes-api.service';
@@ -52,6 +54,7 @@ function fechaHora(iso: string | null | undefined): string {
   selector: 'siaf-saldos-apertura-documento',
   standalone: true,
   imports: [
+    SortHeaderComponent,
     ReadonlyFieldComponent,
     AlertComponent,
     DocumentSummaryCardComponent,
@@ -132,17 +135,17 @@ function fechaHora(iso: string | null | undefined): string {
                   <caption class="sr-only">Saldos iniciales libro bancos del documento {{ s.numero }}</caption>
                   <thead>
                     <tr class="siaf-table-head-row">
-                      <th class="siaf-table-th w-[100px]" rowspan="2" [siafTooltip]="abrev.secuencia.termino">{{ abrev.secuencia.abreviatura }}</th>
-                      <th class="siaf-table-th w-[130px]" rowspan="2" [siafTooltip]="abrev.fechaOperacion.termino">{{ abrev.fechaOperacion.abreviatura }}</th>
+                      <th class="siaf-table-th w-[100px]" rowspan="2" siafOrdenable="secuencia" [orden]="orden()" (ordenChange)="ordenar($event)" [siafTooltip]="abrev.secuencia.termino">{{ abrev.secuencia.abreviatura }}</th>
+                      <th class="siaf-table-th w-[130px]" rowspan="2" siafOrdenable="fechaOperacion" [orden]="orden()" (ordenChange)="ordenar($event)" [siafTooltip]="abrev.fechaOperacion.termino">{{ abrev.fechaOperacion.abreviatura }}</th>
                       <th class="siaf-table-th siaf-table-th--grupo" colspan="2">Cuenta bancaria</th>
                       <th class="siaf-table-th siaf-table-th--grupo" colspan="2">Libro bancos</th>
                       <th class="siaf-table-th w-[64px]" rowspan="2"><span class="sr-only">Acciones</span></th>
                     </tr>
                     <tr class="siaf-table-head-row">
-                      <th class="siaf-table-th siaf-table-th--grupo-inicio">Número</th>
-                      <th class="siaf-table-th siaf-table-th--grupo-fin w-[100px]">Moneda</th>
-                      <th class="siaf-table-th siaf-table-th--grupo-inicio w-[170px] text-right" [siafTooltip]="abrev.importeCuenta.termino">{{ abrev.importeCuenta.abreviatura }}</th>
-                      <th class="siaf-table-th siaf-table-th--grupo-fin w-[170px] text-right" [siafTooltip]="abrev.importeNacional.termino">{{ abrev.importeNacional.abreviatura }}</th>
+                      <th class="siaf-table-th siaf-table-th--grupo-inicio" siafOrdenable="cuentaBancaria" [orden]="orden()" (ordenChange)="ordenar($event)">Número</th>
+                      <th class="siaf-table-th siaf-table-th--grupo-fin w-[100px]" siafOrdenable="moneda" [orden]="orden()" (ordenChange)="ordenar($event)">Moneda</th>
+                      <th class="siaf-table-th siaf-table-th--grupo-inicio w-[170px] text-right" siafOrdenable="importeCuenta" [orden]="orden()" (ordenChange)="ordenar($event)" [siafTooltip]="abrev.importeCuenta.termino">{{ abrev.importeCuenta.abreviatura }}</th>
+                      <th class="siaf-table-th siaf-table-th--grupo-fin w-[170px] text-right" siafOrdenable="importeNacional" [orden]="orden()" (ordenChange)="ordenar($event)" [siafTooltip]="abrev.importeNacional.termino">{{ abrev.importeNacional.abreviatura }}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -288,6 +291,14 @@ export class SaldosAperturaDocumentoComponent {
   // ── Tabla de saldos ───────────────────────────────────────────────
   readonly busqueda = signal('');
   readonly pagina = signal(1);
+  /** Columna ordenada desde la cabecera; se aplica antes de paginar. */
+  readonly orden = signal<OrdenTabla | null>(null);
+
+  ordenar(orden: OrdenTabla | null): void {
+    this.orden.set(orden);
+    this.pagina.set(1);
+  }
+
   readonly tamano = signal(25);
   readonly filtrados = computed(() => {
     const q = this.busqueda();
@@ -296,7 +307,7 @@ export class SaldosAperturaDocumentoComponent {
     );
   });
   readonly tabla = computed(() => {
-    const filas = this.filtrados();
+    const filas = ordenarFilas(this.filtrados(), this.orden());
     const totalPaginas = Math.max(1, Math.ceil(filas.length / this.tamano()));
     const actual = Math.min(this.pagina(), totalPaginas);
     return { filas: filas.slice((actual - 1) * this.tamano(), actual * this.tamano()), totalPaginas };

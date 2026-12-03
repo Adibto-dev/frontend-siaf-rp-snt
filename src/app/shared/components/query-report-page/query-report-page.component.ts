@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, computed, signal } from '@angular/core';
+import { OrdenTabla, ordenarFilas } from '../../utils/orden-tabla.util';
 
 import type {
   QueryReportChartType,
@@ -344,6 +345,8 @@ let siguienteId = 0;
                 <siaf-report-table
                   [columns]="configuracion().columns"
                   [rows]="filasPagina()"
+                  [orden]="orden()"
+                  (ordenChange)="orden.set($event); pagina.set(1)"
                   [rowKey]="configuracion().rowKey"
                   [ariaLabel]="configuracion().tableLabel ?? configuracion().title"
                   (linkClicked)="linkClicked.emit($event)"
@@ -464,12 +467,17 @@ export class QueryReportPageComponent {
     const termino = normalizar(this.busqueda().trim());
     const filtros = Object.entries(this.filtros()).filter(([, valor]) => !!valor);
     const columnas = this.configuracion().columns;
-    return filas.filter(
+    const filtradas = filas.filter(
       (fila) =>
         filtros.every(([clave, valor]) => fila[clave] === valor) &&
         (!termino || columnas.some((c) => normalizar(fila[c.key] ?? '').includes(termino))),
     );
+    // El orden de la cabecera vale para la tabla, la paginación y el archivo exportado.
+    return ordenarFilas(filtradas, this.orden());
   });
+
+  /** Columna ordenada desde la cabecera de la tabla. */
+  readonly orden = signal<OrdenTabla | null>(null);
 
   readonly hayBusquedaOFiltros = computed(() => !!this.busqueda().trim() || Object.values(this.filtros()).some((valor) => !!valor));
 

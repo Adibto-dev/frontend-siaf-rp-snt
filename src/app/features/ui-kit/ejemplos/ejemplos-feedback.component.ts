@@ -74,7 +74,13 @@ const ESTADOS_TAG: EstadoTag[] = [
         </div>
       }
       @case ('message-box') {
-        <message-box text="Este documento no admite cambios en su estado actual." />
+        <div class="grid gap-siaf-sm">
+          <message-box text="Este documento no admite cambios en su estado actual." />
+          <message-box>
+            Solo se muestran cuentas de registro con el mismo recurso que la cuenta de origen <strong>0000000035 – Canon Minero</strong>:
+            Fuente <strong>5</strong> · Sub fuente <strong>18</strong> · Concepto <strong>1</strong> Canon Minero.
+          </message-box>
+        </div>
       }
       @case ('siaf-badge') {
         <div class="grid gap-6 sm:grid-cols-2">

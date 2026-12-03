@@ -17,6 +17,9 @@ let siguienteId = 0;
  * - Ítems de una lista que se revisan de a uno: un documento o un asiento con su resumen en la cabecera y todos sus
  *   datos al abrir.
  * - Cuando además el usuario puede quitar el ítem con la X y el padre decide qué pasa con `closed`.
+ * - `[error]="true"` cuando el ítem tiene algo que corregir y arriba hay un `siaf-alert` que lo resume: la tarjeta
+ *   dice dónde está el problema (borde y marca en rojo) y el campo, qué corregir; junto al dato con error, un ícono
+ *   enfocable con el detalle en tooltip, como el importe a trasladar del traslado.
  * - Cada cuenta principal del traslado entre cuentas de registros, con sus cuentas asignadas al abrir; empieza
  *   cerrada y `[(expanded)]` sirve para abrir la primera o recordar el estado.
  * @evitar
@@ -39,6 +42,7 @@ let siguienteId = 0;
  * - **1.1.1 Contenido no textual (A)**: la marca azul y los íconos de los botones son decorativos (`aria-hidden`).
  * - **1.4.1 Uso del color (A)**: abierta o cerrada se distingue por la flecha y por el detalle visible; la marca azul
  *   no indica estado.
+ * - **1.4.1 Uso del color (A)**: con `error`, el rojo acompaña al ícono que el padre pone en la cabecera, con el error como nombre accesible y tooltip.
  * - **2.4.3 Orden del foco (A)**: al quitar la tarjeta, el padre debe llevar el foco al ítem siguiente o a la acción
  *   de agregar: el componente no lo mueve.
  * - **2.4.7 Foco visible (AA)**: los dos botones muestran un contorno de 2 px `border-states-focus` separado 2 px.
@@ -51,9 +55,17 @@ let siguienteId = 0;
   standalone: true,
   imports: [IconComponent],
   template: `
-    <section class="flex flex-col overflow-hidden rounded-siaf-md border border-[var(--sys-color-border-states-enabled)] text-[var(--sys-color-text-neutral-medium)]">
+    <section
+      class="flex flex-col overflow-hidden rounded-siaf-md border text-[var(--sys-color-text-neutral-medium)]"
+      [class]="error ? 'border-[var(--sys-color-border-feedback-danger)]' : 'border-[var(--sys-color-border-states-enabled)]'"
+      [attr.data-error]="error ? '' : null"
+    >
       <div class="relative flex min-h-[60px] items-center gap-siaf-md bg-[var(--sys-color-bg-surfaces-surface-highest)] px-siaf-lg py-siaf-xs">
-        <span class="absolute left-0 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-siaf-sm bg-[var(--sys-color-icon-states-active)]" aria-hidden="true"></span>
+        <span
+          class="absolute left-0 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-siaf-sm"
+          [class]="error ? 'bg-[var(--sys-color-icon-feedback-light-danger)]' : 'bg-[var(--sys-color-icon-states-active)]'"
+          aria-hidden="true"
+        ></span>
         <button
           class="inline-flex size-8 shrink-0 items-center justify-center rounded-siaf-md transition hover:bg-surface-muted active:bg-[var(--sys-color-bg-states-dark-pressed)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sys-color-border-states-focus)]"
           type="button"
@@ -92,6 +104,11 @@ export class CollapsibleCardComponent {
   /** Muestra la X que emite `closed`. */
   @Input() closable = true;
   @Input() closeLabel = 'Quitar';
+  /**
+   * Marca el ítem con error: borde y marca lateral rojos; la cabecera y el detalle no cambian de fondo. El color no
+   * basta (1.4.1): el padre pone en la cabecera un ícono con el error en `siafTooltip` y nombre accesible.
+   */
+  @Input() error = false;
 
   @Input() set expanded(valor: boolean) {
     this.abierto.set(!!valor);

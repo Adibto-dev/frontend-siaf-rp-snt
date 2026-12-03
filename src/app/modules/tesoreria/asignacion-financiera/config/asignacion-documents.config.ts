@@ -38,7 +38,8 @@ const recordColumns: DocumentsRecordsColumn[] = [
   { key: 'denominacion', label: 'Denominación', visibility: 'visible', group: 'default', widthClass: 'w-[240px]' },
   { key: 'periodo', label: 'Periodicidad', visibility: 'visible', group: 'default', widthClass: 'w-[260px]' },
   { key: 'origenes', label: 'Origen', visibility: 'visible', group: 'default', widthClass: 'w-[120px]' },
-  { key: 'destinos', label: 'Destino', visibility: 'visible', group: 'default', widthClass: 'w-[180px]' },
+  // Pueden ser cientos (carga masiva): el ID si es uno o la cantidad; tooltip con los primeros 10; el Excel, todos.
+  { key: 'destinos', label: 'Cuentas de destino', visibility: 'visible', group: 'default', widthClass: 'w-[180px]', cellTooltipKey: 'destinosTooltip', exportKey: 'destinosLista' },
   { key: 'moneda', label: 'Moneda', visibility: 'visible', group: 'default', widthClass: 'w-[110px]' },
   { key: 'total', label: 'Importe asignado', visibility: 'visible', group: 'default', widthClass: 'w-[170px]', align: 'right' },
   { key: 'number', label: 'N° documento', visibility: 'visible', group: 'default', widthClass: 'w-[280px]' },

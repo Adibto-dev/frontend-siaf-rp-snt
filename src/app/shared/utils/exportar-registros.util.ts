@@ -20,7 +20,7 @@ export async function exportarBandejaExcel(
   await exportarConsultaExcel({
     titulo,
     consulta,
-    columnas: columnas.map((c) => ({ titulo: c.tooltip || c.label, clave: c.key, grupo: c.headerGroup })),
+    columnas: columnas.map((c) => ({ titulo: c.tooltip || c.label, clave: c.exportKey ?? c.key, grupo: c.headerGroup })),
     filas,
     archivo: `${nombreArchivo(titulo)}-${sufijo}-${new Date().toISOString().slice(0, 10)}`,
   });

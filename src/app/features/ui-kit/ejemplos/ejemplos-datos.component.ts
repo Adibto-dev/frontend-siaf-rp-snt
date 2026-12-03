@@ -15,6 +15,8 @@ import { IconDropdownMenuComponent, IconDropdownMenuItem } from '../../../shared
 import { ListComponent, ListItem } from '../../../shared/ui/list/list.component';
 import { ReportTableComponent } from '../../../shared/ui/report-table/report-table.component';
 import { TableComponent } from '../../../shared/ui/table/table.component';
+import { SortHeaderComponent } from '../../../shared/ui/sort-header/sort-header.component';
+import { OrdenTabla, ordenarFilas } from '../../../shared/utils/orden-tabla.util';
 import { TableSkeletonComponent } from '../../../shared/ui/table-skeleton/table-skeleton.component';
 import { TextFieldOption } from '../../../shared/ui/text-field/text-field.component';
 import { TreeViewComponent, TreeViewNode } from '../../../shared/ui/tree-view/tree-view.component';
@@ -26,6 +28,7 @@ import { COLUMNAS_REPORTE_DE_MUESTRA, FILAS_REPORTE_DE_MUESTRA } from './reporte
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SortHeaderComponent,
     ConsultasFiltrosChipsComponent, CustomFilterComponent, DataTableComponent,
     DocumentsRecordsTableComponent, FilterPillComponent, FormTableSearchComponent, IconDropdownMenuComponent, ListComponent, PaginationComponent,
     ParametrosAplicadosComponent, RecordsSearchToolbarComponent, ReportTableComponent, TableComponent, TableControlsComponent, TableSkeletonComponent, TreeViewComponent,
@@ -34,6 +37,27 @@ import { COLUMNAS_REPORTE_DE_MUESTRA, FILAS_REPORTE_DE_MUESTRA } from './reporte
     @switch (selector) {
       @case ('siaf-table') {
         <siaf-table [columns]="columnas" [rows]="filas" />
+      }
+      @case ('th[siafOrdenable]') {
+        <table class="siaf-table">
+          <thead>
+            <tr class="siaf-table-head-row">
+              <th class="siaf-table-th" siafOrdenable="documento" [orden]="ordenEjemplo()" (ordenChange)="ordenEjemplo.set($event)">Documento</th>
+              <th class="siaf-table-th" siafOrdenable="fecha" [orden]="ordenEjemplo()" (ordenChange)="ordenEjemplo.set($event)">Fecha</th>
+              <th class="siaf-table-th text-right" siafOrdenable="importe" [orden]="ordenEjemplo()" (ordenChange)="ordenEjemplo.set($event)">Importe</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (fila of filasOrdenEjemplo(); track fila['documento']) {
+              <tr class="siaf-table-row">
+                <td class="siaf-table-td">{{ fila['documento'] }}</td>
+                <td class="siaf-table-td">{{ fila['fecha'] }}</td>
+                <td class="siaf-table-td text-right">{{ fila['importe'] }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p class="mt-2 text-xs text-text-muted">Cada clic: ascendente → descendente → sin orden.</p>
       }
       @case ('siaf-data-table') {
         <siaf-data-table [columns]="columnas" [rows]="filas" />
@@ -55,6 +79,12 @@ import { COLUMNAS_REPORTE_DE_MUESTRA, FILAS_REPORTE_DE_MUESTRA } from './reporte
           <siaf-documents-records-table activeTab="documents" [columns]="columnasDocumentos" [rows]="documentos" [documentRoute]="rutaDocumento" />
           <!-- Registros con cabecera agrupada (headerGroup), como Saldos iniciales -->
           <siaf-documents-records-table activeTab="records" recordTrackKey="sec" [columns]="columnasRegistrosAgrupados" [rows]="registrosAgrupados" [rowActions]="accionesRegistro" />
+          <!-- Importes fijos a la derecha junto a las acciones (stickyRight), como Traslados: van al final -->
+          <div class="max-w-[720px]">
+            <siaf-documents-records-table activeTab="records" recordTrackKey="sec" minWidthClass="min-w-[1100px]" [columns]="columnasRegistrosFijas" [rows]="registrosAgrupados" [rowActions]="accionesRegistro" />
+          </div>
+          <p class="siaf-body-small">Estado de procesamiento con <code>kind: 'status-tag'</code> y un tono por valor; sin valor muestra «—».</p>
+          <siaf-documents-records-table activeTab="records" recordTrackKey="sec" [columns]="columnasProcesamiento" [rows]="registrosProcesamiento" />
         </div>
       }
       @case ('siaf-table-controls') {
@@ -159,7 +189,7 @@ export class EjemplosDatosComponent {
   static readonly selectores = [
     'siaf-table', 'siaf-data-table', 'siaf-report-table', 'siaf-documents-records-table', 'siaf-table-controls', 'siaf-pagination', 'siaf-table-skeleton',
     'siaf-custom-filter', 'siaf-form-table-search', 'siaf-records-search-toolbar', 'siaf-filter-pill', 'siaf-consultas-filtros-chips', 'siaf-parametros-aplicados',
-    'siaf-tree-view', 'siaf-list',
+    'siaf-tree-view', 'siaf-list', 'th[siafOrdenable]',
   ];
   @Input({ required: true }) selector!: string;
 
@@ -167,6 +197,15 @@ export class EjemplosDatosComponent {
   /** Los seis movimientos del 28/06, los de la tabla del Figma. */
   readonly filasReporte = FILAS_REPORTE_DE_MUESTRA.filter((fila) => fila['fecha'].startsWith('28/06/'));
   readonly documentoReporte = signal('');
+  readonly ordenEjemplo = signal<OrdenTabla | null>(null);
+  private readonly filasOrden = [
+    { documento: 'TR-DTCR-0003', fecha: '16/07/2026', importe: '1,250.00' },
+    { documento: 'TR-DTCR-0001', fecha: '02/01/2026', importe: '98,000.00' },
+    { documento: 'TR-DTCR-0002', fecha: '15/03/2026', importe: '320.50' },
+  ];
+  filasOrdenEjemplo(): Record<string, string>[] {
+    return ordenarFilas(this.filasOrden, this.ordenEjemplo());
+  }
 
   readonly columnas: DataTableColumn[] = [
     { key: 'numero', label: 'Número' },
@@ -186,6 +225,24 @@ export class EjemplosDatosComponent {
     { key: 'cuenta', label: 'Imp. M. cuenta', visibility: 'visible', group: 'default', widthClass: 'w-[150px]', align: 'right', headerGroup: 'Libro bancos' },
     { key: 'nacional', label: 'Imp. M. nacional', visibility: 'visible', group: 'default', widthClass: 'w-[150px]', align: 'right', headerGroup: 'Libro bancos' },
     { key: 'status', label: 'Estado de registro', visibility: 'visible', group: 'default', widthClass: 'w-[120px]', kind: 'record-status' },
+  ];
+  /** Las mismas columnas con «Libro bancos» al final y fija a la derecha al desplazar (`stickyRight`). */
+  readonly columnasRegistrosFijas: DocumentsRecordsColumn[] = [
+    ...this.columnasRegistrosAgrupados.filter((c) => c.headerGroup !== 'Libro bancos'),
+    ...this.columnasRegistrosAgrupados.filter((c) => c.headerGroup === 'Libro bancos').map((c) => ({ ...c, stickyRight: true })),
+  ];
+  /** Etiqueta sólida por valor (`kind: 'status-tag'` + `tones`). */
+  readonly columnasProcesamiento: DocumentsRecordsColumn[] = [
+    { key: 'sec', label: 'Sec.', visibility: 'visible', group: 'default', widthClass: 'w-[80px]' },
+    { key: 'procesamiento', label: 'Estado de procesamiento', visibility: 'visible', group: 'default', widthClass: 'w-[160px]', kind: 'status-tag',
+      tones: { Pendiente: 'warning', Registrado: 'default', Procesado: 'success', Rechazado: 'danger' } },
+    { key: 'status', label: 'Estado de registro', visibility: 'visible', group: 'default', widthClass: 'w-[120px]', kind: 'record-status' },
+  ];
+  readonly registrosProcesamiento: DocumentsRecordsRow[] = [
+    { sec: '000004', procesamiento: 'Pendiente', status: 'Activo' },
+    { sec: '000003', procesamiento: 'Procesado', status: 'Activo' },
+    { sec: '000002', procesamiento: 'Rechazado', status: 'Inactivo' },
+    { sec: '000001', procesamiento: '', status: 'Activo' },
   ];
   /** Íconos por fila de Registros: el de sustento se deshabilita en la fila sin archivo. */
   readonly accionesRegistro: DocumentsRecordsRowAction[] = [
