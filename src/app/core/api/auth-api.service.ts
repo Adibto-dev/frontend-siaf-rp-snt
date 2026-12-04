@@ -78,6 +78,15 @@ export interface LoginResponse {
   debeCambiarPassword: boolean;
   perfilActivo: PerfilItem;
   perfilesDisponibles: PerfilItem[];
+  /** Datos de la persona que entra: nombre visible en la barra superior y su correo. */
+  usuario?: UsuarioSesion;
+}
+
+export interface UsuarioSesion {
+  nombres: string;
+  apellidoPaterno: string;
+  apellidoMaterno: string;
+  email: string;
 }
 
 /** Respuesta de `cambiarPerfil` — el backend ya no devuelve refreshToken ni la lista de perfiles. */
@@ -97,7 +106,7 @@ export class AuthApiService {
 
   // withCredentials en las llamadas de auth: necesario para que el navegador
   // reciba y reenvíe la cookie httpOnly del refresh token (cross-site en prod).
-  login(dto: { dni: string; password: string }): Observable<LoginResponse> {
+  login(dto: { email: string; password: string }): Observable<LoginResponse> {
     return this.http.post<LoginResponse>(`${this.base}/auth/login`, dto, { withCredentials: true });
   }
 

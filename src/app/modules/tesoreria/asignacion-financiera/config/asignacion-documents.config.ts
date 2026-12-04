@@ -34,6 +34,7 @@ const documentColumns: DocumentsRecordsColumn[] = [
 
 const recordColumns: DocumentsRecordsColumn[] = [
   { key: 'secuencia', label: ABREVIATURAS.secuencia.abreviatura, tooltip: ABREVIATURAS.secuencia.termino, visibility: 'visible', group: 'default', widthClass: 'w-[100px]' },
+  { key: 'entity', label: 'Entidad', visibility: 'visible', group: 'default', widthClass: 'w-[160px]' },
   { key: 'cuentaBancaria', label: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[210px]' },
   { key: 'denominacion', label: 'Denominación', visibility: 'visible', group: 'default', widthClass: 'w-[240px]' },
   { key: 'periodo', label: 'Periodicidad', visibility: 'visible', group: 'default', widthClass: 'w-[260px]' },
@@ -67,6 +68,7 @@ const filterCampoOptions: DocumentsRecordsFilterOption[] = [
 const filterValorOptions: DocumentsRecordsFilterOption[] = [
   { label: ESTADO.ELABORADO, value: ESTADO.ELABORADO },
   { label: ESTADO.VERIFICADO, value: ESTADO.VERIFICADO },
+  { label: ESTADO.VALIDADO, value: ESTADO.VALIDADO },
   { label: ESTADO.APROBADO, value: ESTADO.APROBADO },
   { label: 'Creación', value: 'Creación' },
 ];
@@ -87,7 +89,7 @@ export const ASIGNACION_DOCUMENTS_CONFIG: DocumentsRecordsConfig = {
   recordTrackKey: 'recordId',
   recordHistoryDocumentLabel: 'Solicitud de Asignación Financiera',
   recordHistoryKind: 'propio',
-  statusFilterOptions: [ESTADO.ELABORADO, ESTADO.VERIFICADO, ESTADO.OBSERVADO, ESTADO.APROBADO, ESTADO.RECHAZADO],
+  statusFilterOptions: [ESTADO.ELABORADO, ESTADO.VERIFICADO, ESTADO.VALIDADO, ESTADO.OBSERVADO, ESTADO.APROBADO, ESTADO.RECHAZADO],
   actionTypeFilterOptions: ['Creación'],
   filterCampoOptions,
   filterValorOptions,

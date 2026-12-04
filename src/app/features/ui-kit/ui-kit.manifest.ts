@@ -10661,11 +10661,25 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "proyectaContenido": false,
     "entradas": [
       {
+        "nombre": "approveDescription",
+        "tipo": "string",
+        "porDefecto": "''",
+        "requerida": false,
+        "descripcion": null
+      },
+      {
         "nombre": "approveOpen",
         "tipo": "boolean",
         "porDefecto": "false",
         "requerida": false,
         "descripcion": null
+      },
+      {
+        "nombre": "approveTitle",
+        "tipo": "string",
+        "porDefecto": "''",
+        "requerida": false,
+        "descripcion": "Título y texto del modal de aprobar; vacíos, los del preset («¿Aprobar solicitud?»). Para validar, «¿Validar formato?»."
       },
       {
         "nombre": "deleteOpen",
@@ -12923,6 +12937,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "porDefecto": "''",
         "requerida": false,
         "descripcion": "Ver `actionsBlockedReason` de `siaf-solicitude-header`."
+      },
+      {
+        "nombre": "approveLabel",
+        "tipo": "string",
+        "porDefecto": "'Aprobar'",
+        "requerida": false,
+        "descripcion": "Texto del botón de aprobar del evaluador («Validar» para el validador de la entidad en Asignación financiera)."
       },
       {
         "nombre": "breadcrumbs",

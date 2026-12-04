@@ -70,6 +70,7 @@ import { SolicitudeHeaderComponent, SolicitudeHeaderRole, SolicitudeHeaderState 
           [saveDisabledReason]="saveDisabledReason"
           [verifyDisabledReason]="verifyDisabledReason"
           [verifyLabel]="verifyLabel"
+          [approveLabel]="approveLabel"
           [loading]="loading"
           (returned)="returned.emit()"
           (canceled)="canceled.emit()"
@@ -113,6 +114,8 @@ export class SolicitudePageLayoutComponent {
   @Input() verifyDisabledReason: string | null = null;
   /** Texto del botón principal del flujo («Autorizar» en la autorización excepcional). */
   @Input() verifyLabel = 'Verificar';
+  /** Texto del botón de aprobar del evaluador («Validar» para el validador de la entidad en Asignación financiera). */
+  @Input() approveLabel = 'Aprobar';
   @Input() trayMenuOpen = false;
   @Input() floatingPanelOpen = false;
   @Input() loading = false;

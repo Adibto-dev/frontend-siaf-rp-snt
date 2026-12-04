@@ -31,6 +31,7 @@ import {
   nombreProcedimiento,
   responsablePorUsuario,
 } from '../../models/autorizacion.model';
+import { etiquetaEntidad } from '../../../../../shared/utils/entidad-cabecera.util';
 
 /**
  * «Documentos de autorización». La pantalla la arma `siaf-documents-records-page`: esta página carga la bandeja
@@ -101,7 +102,8 @@ export class AutorizacionesDocumentsComponent implements OnInit {
         status: s.estado,
         system: 'Sistema Nacional de Tesorería',
         date: s.fecha,
-        entity: s.entidad || '—',
+        entity: etiquetaEntidad(s.entidadCodigo, s.entidad),
+        entidadCodigo: s.entidadCodigo,
         creator: s.creador,
         subject: s.justificacion,
         requesterArea: s.unidad,
@@ -117,6 +119,7 @@ export class AutorizacionesDocumentsComponent implements OnInit {
       const ultimo = r.documentos.at(-1);
       return {
         recordId: r.id,
+        entity: etiquetaEntidad(r.entidadSiglas),
         procedimiento: nombreProcedimiento(r.procedimiento),
         usuario: r.responsable,
         dni: documentoResponsable(responsable),

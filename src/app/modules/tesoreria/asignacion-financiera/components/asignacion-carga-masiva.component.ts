@@ -1,4 +1,3 @@
-import { MessageBoxComponent } from '../../../../shared/ui/message-box/message-box.component';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, computed, signal } from '@angular/core';
 
 import { AlertComponent } from '../../../../shared/ui/alert/alert.component';
@@ -9,7 +8,7 @@ import { TooltipDirective } from '../../../../shared/ui/tooltip/tooltip.directiv
 import { UploaderComponent } from '../../../../shared/ui/uploader/uploader.component';
 import type { LibretaSaldo } from '../../traspasos-cuentas-registros/models/traslado.model';
 import { DestinoCargado, descargarPlantillaAsignacion, leerPlantillaAsignacion } from '../utils/asignacion-carga-masiva.util';
-import { FILTROS_VACIOS, cumpleFiltros, mismaFuente, opcionesFiltro, partesRecurso } from '../utils/clasificacion-cuentas.util';
+import { FILTROS_VACIOS, cumpleFiltros, opcionesFiltro } from '../utils/clasificacion-cuentas.util';
 
 /**
  * «Carga masiva» de las cuentas de destino de la asignación financiera: descarga la plantilla precargada con las
@@ -21,7 +20,7 @@ import { FILTROS_VACIOS, cumpleFiltros, mismaFuente, opcionesFiltro, partesRecur
   selector: 'siaf-asignacion-carga-masiva',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AlertComponent, ButtonComponent, MessageBoxComponent, SideNavComponent, TextFieldComponent, TooltipDirective, UploaderComponent],
+  imports: [AlertComponent, ButtonComponent, SideNavComponent, TextFieldComponent, TooltipDirective, UploaderComponent],
   template: `
     <siaf-side-nav
       [open]="open"
@@ -35,14 +34,6 @@ import { FILTROS_VACIOS, cumpleFiltros, mismaFuente, opcionesFiltro, partesRecur
         <div class="grid gap-siaf-lg">
           <section class="grid gap-siaf-sm">
             <h3 class="m-0 text-sm font-medium uppercase text-text">Descargar plantilla</h3>
-            @if (origen) {
-              <message-box>
-                Solo puede asignar a cuentas con el mismo recurso que la cuenta de origen:
-                @for (p of recursoOrigen(); track p.rotulo) {
-                  @if (!$first) { · }{{ p.rotulo }} <strong>{{ p.codigo }}</strong>@if (p.rotulo === 'Concepto') { {{ p.nombre }}}
-                }.
-              </message-box>
-            }
             <div class="grid gap-siaf-sm sm:grid-cols-2">
               <siaf-input label="Grupo" type="select" placeholder="Todos" [options]="opcionesGrupo()" [value]="grupo()" (valueChange)="elegirGrupo($event)" />
               <siaf-input label="Sub grupo" type="select" placeholder="Todos" [options]="opcionesSubgrupo()" [value]="subgrupo()" [disabled]="!grupo()" (valueChange)="elegirSubgrupo($event)" />
@@ -102,12 +93,8 @@ export class AsignacionCargaMasivaComponent {
   private readonly todas = signal<LibretaSaldo[]>([]);
   private readonly idOrigen = signal('');
   /** Cuentas de registros que pueden ser destino: «000033 - Descripción». */
-  /** Fuente y Sub fuente de la cuenta de origen, para el aviso. */
-  readonly recursoOrigen = computed(() => partesRecurso(this.idOrigen()));
-  /** Solo las de la misma Fuente y Sub fuente que la cuenta de origen. */
-  private readonly destinosPosibles = computed(() =>
-    this.todas().filter((l) => l.idCorrelativo !== this.idOrigen() && mismaFuente(this.idOrigen(), l.idCorrelativo)),
-  );
+  /** Todas menos la de origen (PROPUESTA 03/12/2026: el destino ya no se limita a la fuente del origen). */
+  private readonly destinosPosibles = computed(() => this.todas().filter((l) => l.idCorrelativo !== this.idOrigen()));
   /** Grupo y Sub grupo del Clasificador Institucional (vacío = todos). */
   readonly grupo = signal('');
   readonly subgrupo = signal('');

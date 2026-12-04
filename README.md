@@ -22,19 +22,21 @@ Abrir <http://127.0.0.1:4200>. Otro puerto: `npm start -- --port 4300`.
 
 ## Usuarios de demostración
 
-La contraseña de todos es **`Demo-DGTP2026`**. En el login, al enfocar el DNI aparecen como «Cuentas guardadas» (simulan el
-autocompletar del navegador) y llenan el DNI y la contraseña con un clic. El login recuerda al último usuario que
-entró, y «Reiniciar datos de la demo» vuelve a los datos iniciales.
+La contraseña de todos es **`Demo-DGTP2026`** y se entra con el correo como usuario. En el login, al enfocar «Usuario»
+aparecen como «Cuentas guardadas» (simulan el autocompletar del navegador), agrupadas con los tags **DGTP** y **Entidad**
+(se recuerda el último elegido), y llenan el usuario y la contraseña con un clic. «Reiniciar datos de la demo» vuelve a
+los datos iniciales.
 
-| Usuario | DNI | Perfil | Qué puede hacer |
-| --- | --- | --- | --- |
-| Victoria Mendoza Paredes | `45872163` | Creador | Crear, grabar, editar, verificar y eliminar solicitudes |
-| Mateo Flores Gutiérrez | `70318246` | Aprobador | Aprobar, observar (con comentario) o rechazar lo verificado |
-| Ariana Ramírez Vega | `41269587` | Creador y Aprobador | Lo mismo que los dos anteriores: cambia de perfil desde su menú de usuario |
-| Valentina Espinoza Rojas | `48219635` | Visualizador de documentos | Solo consulta: ve documentos y registros de todos los procesos, sin ninguna acción ni notificaciones |
-| Santiago Castillo Vargas | `46153928` | Creador autorizador | Crea y autoriza (sin aprobador) los documentos de autorización excepcional (RAUT); los demás perfiles solo los consultan |
+| Usuario | Correo | Grupo | Perfil | Qué puede hacer |
+| --- | --- | --- | --- | --- |
+| Victoria Mendoza Paredes | `dgtp-creador@mef.gob.pe` | DGTP | Creador | Crear, grabar, editar, verificar y eliminar solicitudes |
+| Mateo Flores Gutiérrez | `dgtp-aprobador@mef.gob.pe` | DGTP | Aprobador | Aprobar, observar (con comentario) o rechazar lo verificado |
+| Valentina Espinoza Rojas | `dgtp-visualizador@mef.gob.pe` | DGTP | Visualizador de documentos | Solo consulta: ve documentos y registros de todos los procesos, sin ninguna acción ni notificaciones |
+| Santiago Castillo Vargas | `dgtp-autorizador@mef.gob.pe` | DGTP | Creador autorizador | Crea y autoriza (sin aprobador) los documentos de autorización excepcional (RAUT); los demás perfiles solo los consultan |
+| Lucía Huamán Quispe | `entidad-creador@mef.gob.pe` | Entidad (GR Cusco – UE 001) | Creador | Por ahora, lo mismo que el creador de la DGTP (su flujo de asignación financiera está pendiente) |
+| Diego Paredes Salazar | `entidad-validador@mef.gob.pe` | Entidad (GR Cusco – UE 001) | Validador | Valida, observa o rechaza los formatos de Asignación financiera Verificados de su entidad; los Validados pasan a la DGTP. Ve todos los demás en consulta |
 
-«Olvidé mi contraseña» también funciona: con el correo de un usuario (por ejemplo `consultor_ucp10@mef.gob.pe`) el código de
+«Olvidé mi contraseña» también funciona: con el correo de un usuario (por ejemplo `dgtp-creador@mef.gob.pe`) el código de
 verificación es `654321`.
 
 ## Recorrido sugerido para la clase
@@ -44,18 +46,16 @@ verificación es `654321`.
    registros**. La pestaña Documentos es la bandeja; Registros, los traslados ya procesados.
 3. **Crear documento → Solicitud de Reporte de Traslado de Recursos entre Cuentas de Registro**: elegir la cuenta
    bancaria (por ejemplo, MEF - DGTP - CUT, en soles), marcar los orígenes (débito) y destinos (crédito) con sus importes
-   y ver cómo cuadran los totales; **Grabar**. El documento recibe su número (`TR-DTCR-00007-2026-MEF-OGA`) y queda
+   y ver cómo cuadran los totales; **Grabar**. El documento recibe su número (`TR-DTCR-00007-2026-MEF-DGTP`) y queda
    Elaborado. **Verificar** con un débito mayor que el saldo abre el panel de errores; corregido, queda Verificado.
 4. **Cerrar sesión** y entrar como Mateo: tiene la notificación «Solicitud por aprobar». Abrir la solicitud y
    **Aprobar** (el sistema revalida el saldo y el documento queda Procesado: las libretas cambian y el traslado aparece
    en Registros), **Observar** o **Rechazar** (piden comentario).
 5. Volver a entrar como Victoria: le llega el aviso. Una solicitud observada se corrige y se vuelve a verificar, pero ya no
    se puede eliminar.
-6. Entrar como Ariana y cambiar de perfil desde el menú del usuario: el avatar pasa de «CR» a «AP» y cambian la bandeja,
-   los botones y las notificaciones.
-7. **Consultas y reportes**: elegir el rango de fechas de procesamiento y consultar. Probar los filtros, la **vista de
+6. **Consultas y reportes**: elegir el rango de fechas de procesamiento y consultar. Probar los filtros, la **vista de
    gráficas** (KPI, barras, dona y línea) y **Exportar** a Excel, CSV o PDF.
-8. **Catálogo de componentes** en `/ui-kit` (enlace «Ver componentes» del login): cada componente con su ficha, sus
+7. **Catálogo de componentes** en `/ui-kit` (enlace «Ver componentes» del login): cada componente con su ficha, sus
    entradas y su ejemplo.
 
 Para empezar de cero: **Reiniciar datos** en el login (o borrar el almacenamiento del sitio).

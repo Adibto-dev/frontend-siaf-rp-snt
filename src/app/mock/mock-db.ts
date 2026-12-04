@@ -58,12 +58,14 @@ import { NOMBRES_ANTERIORES, USUARIOS_DEMO, UsuarioDemo } from './usuarios-demo'
  */
 
 const CLAVE = 'taller-siaf-rp:datos';
-const VERSION = 47;
+const VERSION = 49;
 
 export interface NotificacionMock extends NotificacionResponse {
   /** Destinatario: un usuario puntual o, si no hay, todos los perfiles con este rol. */
   paraUsuarioId?: string;
   paraRolCodigo?: 'CREADOR' | 'APROBADOR';
+  /** Con rol: solo los perfiles de esta entidad (el validador de la entidad o la DGTP). */
+  paraEntidadId?: string;
 }
 
 export interface DatosTaller {
@@ -97,7 +99,7 @@ export const TIPO_AUTORIZACION = { id: 'td-raut', codigo: CODIGO_AUTORIZACION, n
 export const TIPO_ASIGNACION = { id: 'td-rafi', codigo: CODIGO_ASIGNACION, nombre: NOMBRE_ASIGNACION };
 export const TIPOS_DOCUMENTO = [TIPO_DOCUMENTO, TIPO_SALDOS, TIPO_AUTOMATICO, TIPO_AUTORIZACION, TIPO_ASIGNACION];
 export const ENTIDAD_CREADORA = { id: 'ent-mef', codMef: '0001', siglas: 'MEF', nombre: 'Ministerio de Economía y Finanzas' };
-export const UNIDAD_CREADORA = { id: 'uo-oga', sigla: 'OGA', nombre: 'Oficina General de Administración' };
+export const UNIDAD_CREADORA = { id: 'uo-dgtp', sigla: 'DGTP', nombre: 'Dirección General del Tesoro Público' };
 
 /** Cambios de nombre de un usuario: el anterior y el actual, completos y por partes. */
 const RENOMBRES = Object.entries(NOMBRES_ANTERIORES).flatMap(([id, antes]) => {
@@ -302,6 +304,7 @@ export const ROL_SISTEMA = { codigo: 'SISTEMA', nombre: 'Sistema' };
 
 const ROL_CREADOR = { codigo: 'CREADOR', nombre: 'Creador' };
 const ROL_APROBADOR = { codigo: 'APROBADOR', nombre: 'Aprobador' };
+const ROL_VALIDADOR = { codigo: 'APROBADOR', nombre: 'Validador' };
 
 function enFecha(dia: string, horas: number, dias = 0): string {
   const fecha = new Date(`${dia}T00:00:00`);
@@ -903,7 +906,9 @@ export function registrarAsignacion(datos: DatosTaller, s: SolicitudResponse, fe
 
 interface SemillaAsignacion {
   creada: string;
-  estado: 'ELABORADO' | 'VERIFICADO' | 'OBSERVADO' | 'RECHAZADO' | 'APROBADO';
+  estado: 'ELABORADO' | 'VERIFICADO' | 'VALIDADO' | 'OBSERVADO' | 'RECHAZADO' | 'APROBADO';
+  /** Formato de la entidad (GR Cusco): lo crea Lucía y lo valida Diego antes de la DGTP. */
+  entidad?: boolean;
   cuenta: string;
   periodicidad: Periodicidad;
   origen: string;
@@ -929,34 +934,58 @@ const SEMILLAS_ASIGNACION: SemillaAsignacion[] = [
     origen: '0000000233', destinos: [['0000000235', 10000], ['0000000273', 5000], ['0000000237', 5000]], justificacion: 'Asignar lo recaudado en octubre a tres cuentas de registro.' },
   { creada: '2026-11-12', estado: 'ELABORADO', cuenta: CUT, periodicidad: { tipo: 'semestral', anio: 2026, mesAsignacion: 12 },
     origen: '0000000234', destinos: [['0000000232', 12000]], justificacion: 'Asignación del segundo semestre de donaciones y transferencias.' },
+  // GR Cusco: uno verificado que espera la validación de Diego y uno validado que espera a la DGTP.
+  { creada: '2026-11-20', estado: 'VERIFICADO', entidad: true, cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
+    origen: '0000000233', destinos: [['0000000273', 3000]], justificacion: 'Asignar lo recaudado por la entidad en octubre a su cuenta de registro.' },
+  { creada: '2026-11-24', estado: 'VALIDADO', entidad: true, cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
+    origen: '0000000232', destinos: [['0000000235', 2500]], justificacion: 'Asignar lo recaudado por la entidad en noviembre a su cuenta de registro.' },
 ];
+
+/** Entidad, unidad, creador y validador de los formatos de entidad de ejemplo (perfiles de Lucía y Diego). */
+function contextoEntidad() {
+  const lucia = USUARIOS_DEMO.find((u) => u.id === 'usr-lucia')!;
+  const diego = USUARIOS_DEMO.find((u) => u.id === 'usr-diego')!;
+  const p = lucia.perfiles[0];
+  return {
+    lucia,
+    diego,
+    entidadCreadora: { id: p.entidadId ?? '', codMef: p.entidadCodigo ?? '', siglas: p.entidadSiglas ?? '', nombre: p.entidad ?? '' },
+    unidadCreadora: { id: p.unidadId ?? '', sigla: p.unidadSigla ?? '', nombre: p.unidad ?? '' },
+  };
+}
 
 function crearAsignaciones(datos: DatosTaller): void {
   const ana = USUARIOS_DEMO[0];
   const luis = USUARIOS_DEMO[1];
+  const ent = contextoEntidad();
   for (const semilla of SEMILLAS_ASIGNACION) {
     const id = nuevoId(datos, 'sol');
     const creada = enFecha(semilla.creada, 9);
+    const creador = semilla.entidad ? ent.lucia : ana;
     const historial: HistorialItem[] = [
-      filaHistorial(datos, null, 'NUEVO', creada, ana, ROL_CREADOR),
-      filaHistorial(datos, 'NUEVO', 'ELABORADO', creada, ana, ROL_CREADOR),
+      filaHistorial(datos, null, 'NUEVO', creada, creador, ROL_CREADOR),
+      filaHistorial(datos, 'NUEVO', 'ELABORADO', creada, creador, ROL_CREADOR),
     ];
-    if (semilla.estado !== 'ELABORADO') historial.push(filaHistorial(datos, 'ELABORADO', 'VERIFICADO', enFecha(semilla.creada, 10, 1), ana, ROL_CREADOR));
-    if (semilla.estado !== 'ELABORADO' && semilla.estado !== 'VERIFICADO') {
+    if (semilla.estado !== 'ELABORADO') historial.push(filaHistorial(datos, 'ELABORADO', 'VERIFICADO', enFecha(semilla.creada, 10, 1), creador, ROL_CREADOR));
+    if (semilla.estado === 'VALIDADO') {
+      historial.push(filaHistorial(datos, 'VERIFICADO', 'VALIDADO', enFecha(semilla.creada, 11, 2), ent.diego, ROL_VALIDADOR));
+    } else if (semilla.estado !== 'ELABORADO' && semilla.estado !== 'VERIFICADO') {
       historial.push(filaHistorial(datos, 'VERIFICADO', semilla.estado, enFecha(semilla.creada, 11, 2), luis, ROL_APROBADOR, semilla.comentario ?? null));
     }
     const ultima = historial[historial.length - 1].createdAt;
     const asignaciones = semilla.destinos.map(([destino, importe]) => ({ origen: semilla.origen, destino, importe }));
     const solicitud: SolicitudResponse = {
       id,
-      numero: numeroDocumento(datos, CODIGO_ASIGNACION, new Date(creada)),
+      numero: semilla.entidad
+        ? numeroDocumento(datos, CODIGO_ASIGNACION, new Date(creada), ent.entidadCreadora.siglas, ent.unidadCreadora.sigla)
+        : numeroDocumento(datos, CODIGO_ASIGNACION, new Date(creada)),
       catDocumento: TIPO_ASIGNACION,
       tipoAccion: 'creacion',
       estado: semilla.estado,
-      asuntoMotivo: `[OFICINA GENERAL DE ADMINISTRACIÓN] ${semilla.justificacion}`,
-      entidadCreadora: ENTIDAD_CREADORA,
-      unidadCreadora: UNIDAD_CREADORA,
-      creador: { id: ana.id, nombres: ana.nombres, apellidoPaterno: ana.apellidoPaterno, apellidoMaterno: ana.apellidoMaterno },
+      asuntoMotivo: `[${semilla.entidad ? 'OFICINA DE TESORERÍA' : 'OFICINA GENERAL DE ADMINISTRACIÓN'}] ${semilla.justificacion}`,
+      entidadCreadora: semilla.entidad ? ent.entidadCreadora : ENTIDAD_CREADORA,
+      unidadCreadora: semilla.entidad ? ent.unidadCreadora : UNIDAD_CREADORA,
+      creador: { id: creador.id, nombres: creador.nombres, apellidoPaterno: creador.apellidoPaterno, apellidoMaterno: creador.apellidoMaterno },
       fechaRegistro: creada,
       createdAt: creada,
       updatedAt: ultima,

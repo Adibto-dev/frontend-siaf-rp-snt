@@ -48,7 +48,7 @@ export interface Responsable {
 /** Responsables del Gestor de identidades (sintéticos, Figma 24415:156428). */
 export const RESPONSABLES: Responsable[] = [
   // La creadora de la demo (Victoria): viene elegida por defecto para seguir el recorrido de la clase.
-  { usuario: 'RU45872', tipoDocumento: 'DNI', dni: '45872163', nombres: 'VICTORIA MENDOZA PAREDES', correo: 'consultor_ucp10@mef.gob.pe' },
+  { usuario: 'RU45872', tipoDocumento: 'DNI', dni: '45872163', nombres: 'VICTORIA MENDOZA PAREDES', correo: 'dgtp-creador@mef.gob.pe' },
   { usuario: 'RU21568', tipoDocumento: 'DNI', dni: '71290045', nombres: 'RICARDO JOHN DOE BUSTAMANTE', correo: 'consultor_ucp15@mef.gob.pe' },
   { usuario: 'RU15846', tipoDocumento: 'DNI', dni: '45827163', nombres: 'MARIA ELENA QUISPE TORRES', correo: 'consultor_ucp16@mef.gob.pe' },
   { usuario: 'RU22471', tipoDocumento: 'RUC', dni: '10483926751', nombres: 'CARLOS ALBERTO MENDOZA RÍOS', correo: 'consultor_ucp17@mef.gob.pe' },

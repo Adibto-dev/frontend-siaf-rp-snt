@@ -7,6 +7,8 @@ export const ESTADOS_DOCUMENTO = [
   'NUEVO',
   'ELABORADO',
   'VERIFICADO',
+  // Validado por el validador de la entidad (Asignación financiera de una entidad) antes de la DGTP.
+  'VALIDADO',
   'OBSERVADO',
   'APROBADO',
   'RECHAZADO',
@@ -34,6 +36,7 @@ export type EstadoDocumento = (typeof ESTADOS_DOCUMENTO)[number];
 export const ESTADO = {
   ELABORADO: 'Elaborado',
   VERIFICADO: 'Verificado',
+  VALIDADO: 'Validado',
   APROBADO: 'Aprobado',
   RECHAZADO: 'Rechazado',
   OBSERVADO: 'Observado',

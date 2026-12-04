@@ -18,6 +18,7 @@ import { CODIGO_DOCUMENTO, NOMBRE_DOCUMENTO, TrasladoRegistro } from '../../mode
 
 
 import { RegistroHistorial, RegistroHistorialPanelComponent } from '../../components/registro-historial-panel.component';
+import { etiquetaEntidad } from '../../../../../shared/utils/entidad-cabecera.util';
 
 /** «000032, 000033» para las columnas Origen y Destino. */
 const idsDe = (r: TrasladoRegistro, naturaleza: 'Débito' | 'Crédito'): string[] =>
@@ -133,7 +134,8 @@ export class TrasladosDocumentsComponent implements OnInit {
         status: s.estado,
         system: 'Tesorería',
         date: s.fecha,
-        entity: s.entidad || '—',
+        entity: etiquetaEntidad(s.entidadCodigo, s.entidad),
+        entidadCodigo: s.entidadCodigo,
         creator: s.creador,
         subject: s.justificacion,
         requesterArea: s.unidad,
@@ -155,6 +157,7 @@ export class TrasladosDocumentsComponent implements OnInit {
         .map((m) => ({
           filaId: `${r.id}-${m.idCorrelativo}`,
           recordId: r.id,
+          entity: etiquetaEntidad(r.entidadSiglas),
           status: r.estado,
           procesamiento: r.procesamiento ?? '',
           fechaOperacion: fecha,

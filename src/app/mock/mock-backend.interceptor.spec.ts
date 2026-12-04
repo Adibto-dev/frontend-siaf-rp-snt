@@ -11,7 +11,7 @@ import { cuentasRegistroDe, type SaldoInicialRegistro, type SaldosInicialesDatos
 import { sumarDias, type AutorizacionRegistro, type AutorizacionVigente } from '../modules/tesoreria/autorizaciones/models/autorizacion.model';
 import { mockBackendInterceptor } from './mock-backend.interceptor';
 import { reiniciarDatosDemo } from './mock-db';
-import { CONTRASENA_DEMO } from './usuarios-demo';
+import { CONTRASENA_DEMO, USUARIOS_DEMO } from './usuarios-demo';
 
 /**
  * El backend simulado sigue las reglas del flujo de una solicitud. Si una clase cambia una regla, este spec dice
@@ -34,7 +34,8 @@ describe('mockBackendInterceptor', () => {
   }
 
   function entrar(dni: string): HttpHeaders {
-    const { valor } = esperar(http.post<LoginResponse>(`${API}/auth/login`, { dni, password: CONTRASENA_DEMO }));
+    const email = USUARIOS_DEMO.find((u) => u.dni === dni)!.email;
+    const { valor } = esperar(http.post<LoginResponse>(`${API}/auth/login`, { email, password: CONTRASENA_DEMO }));
     return new HttpHeaders({ Authorization: `Bearer ${valor!.accessToken}` });
   }
 
@@ -59,25 +60,21 @@ describe('mockBackendInterceptor', () => {
   afterAll(() => reiniciarDatosDemo());
 
   it('rechaza una contraseña incorrecta con el mensaje que muestra el login', fakeAsync(() => {
-    const { error } = esperar(http.post(`${API}/auth/login`, { dni: '45872163', password: 'otra' }));
+    const { error } = esperar(http.post(`${API}/auth/login`, { email: 'dgtp-creador@mef.gob.pe', password: 'otra' }));
 
     expect(error?.status).toBe(401);
-    expect(error?.error.message).toContain('DNI o contraseña incorrectos');
+    expect(error?.error.message).toContain('Usuario o contraseña incorrectos');
   }));
 
-  it('entrega los perfiles del usuario y cambia al que se elige', fakeAsync(() => {
-    const { valor } = esperar(http.post<LoginResponse>(`${API}/auth/login`, { dni: '41269587', password: CONTRASENA_DEMO }));
-    expect(valor?.perfilesDisponibles.map((p) => p.rolCodigo)).toEqual(['CREADOR', 'APROBADOR']);
-
-    const headers = new HttpHeaders({ Authorization: `Bearer ${valor!.accessToken}` });
-    const cambio = esperar(http.patch<{ perfilActivo: { rolCodigo: string } }>(`${API}/auth/cambiar-perfil`, { perfilId: 'perfil-carla-aprobador' }, { headers }));
-
-    expect(cambio.valor?.perfilActivo.rolCodigo).toBe('APROBADOR');
+  it('entrega el perfil y los datos de la persona que entra', fakeAsync(() => {
+    const { valor } = esperar(http.post<LoginResponse>(`${API}/auth/login`, { email: 'DGTP-Creador@mef.gob.pe', password: CONTRASENA_DEMO }));
+    expect(valor?.perfilActivo.unidadSigla).toBe('DGTP');
+    expect(valor?.usuario).toEqual({ nombres: 'Victoria', apellidoPaterno: 'Mendoza', apellidoMaterno: 'Paredes', email: 'dgtp-creador@mef.gob.pe' });
   }));
 
   it('la bandeja no muestra solicitudes en NUEVO y pagina si se pide', fakeAsync(() => {
     const headers = entrar('45872163');
-    esperar(http.post(`${API}/solicitudes`, { tipoAccion: 'creacion', organoLinea: 'OGA', justificacion: 'Borrador' }, { headers }));
+    esperar(http.post(`${API}/solicitudes`, { tipoAccion: 'creacion', organoLinea: 'DGTP', justificacion: 'Borrador' }, { headers }));
 
     const { valor } = esperar(http.get<{ data: SolicitudResponse[]; total: number }>(`${API}/solicitudes/bandeja-creador?tipos=RTCR&page=1&limit=5`, { headers }));
 
@@ -89,7 +86,7 @@ describe('mockBackendInterceptor', () => {
     function crearTraslado(headers: HttpHeaders, datos: TrasladoDatos): string {
       const tipos = esperar(http.get<{ id: string; codigo: string }[]>(`${API}/tipos-documento`, { headers })).valor!;
       const tipo = tipos.find((t) => t.codigo === 'RTCR')!;
-      const creada = esperar(http.post<SolicitudResponse>(`${API}/solicitudes`, { tipoDocumentoId: tipo.id, tipoAccion: 'creacion', organoLinea: 'OGA', justificacion: 'Traslado de prueba' }, { headers }));
+      const creada = esperar(http.post<SolicitudResponse>(`${API}/solicitudes`, { tipoDocumentoId: tipo.id, tipoAccion: 'creacion', organoLinea: 'DGTP', justificacion: 'Traslado de prueba' }, { headers }));
       const id = creada.valor!.id;
       esperar(http.post(`${API}/solicitudes/${id}/traslado`, datos, { headers }));
       return id;
@@ -131,7 +128,7 @@ describe('mockBackendInterceptor', () => {
 
       // Hay 6 traslados de ejemplo: el nuevo es el 7.
       const elaborada = esperar(http.patch<{ numero: string }>(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
-      expect(elaborada.valor?.numero).toMatch(/^TR-DTCR-00009-\d{4}-MEF-OGA$/);
+      expect(elaborada.valor?.numero).toMatch(/^TR-DTCR-00009-\d{4}-MEF-DGTP$/);
       esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
 
       const luis = entrar('70318246');
@@ -192,7 +189,7 @@ describe('mockBackendInterceptor', () => {
     function crearAsignacion(headers: HttpHeaders, datos: AsignacionDatos): string {
       const tipos = esperar(http.get<{ id: string; codigo: string }[]>(`${API}/tipos-documento`, { headers })).valor!;
       const tipo = tipos.find((t) => t.codigo === 'RAFI')!;
-      const creada = esperar(http.post<SolicitudResponse>(`${API}/solicitudes`, { tipoDocumentoId: tipo.id, tipoAccion: 'creacion', organoLinea: 'OGA', justificacion: 'Asignación de prueba' }, { headers }));
+      const creada = esperar(http.post<SolicitudResponse>(`${API}/solicitudes`, { tipoDocumentoId: tipo.id, tipoAccion: 'creacion', organoLinea: 'DGTP', justificacion: 'Asignación de prueba' }, { headers }));
       const id = creada.valor!.id;
       esperar(http.post(`${API}/solicitudes/${id}/asignacion`, datos, { headers }));
       return id;
@@ -209,10 +206,10 @@ describe('mockBackendInterceptor', () => {
       };
     }
 
-    it('trae seis documentos de ejemplo y dos registros aprobados', fakeAsync(() => {
+    it('trae ocho documentos de ejemplo (dos de GR Cusco) y dos registros aprobados', fakeAsync(() => {
       const ana = entrar('45872163');
       const bandeja = esperar(http.get<{ total: number }>(`${API}/solicitudes/bandeja-creador?tipos=RAFI&page=1&limit=25`, { headers: ana })).valor!;
-      expect(bandeja.total).toBe(6);
+      expect(bandeja.total).toBe(8);
       const registros = esperar(http.get<AsignacionRegistro[]>(`${API}/asignaciones`, { headers: ana })).valor!;
       expect(registros.length).toBe(2);
     }));
@@ -224,7 +221,7 @@ describe('mockBackendInterceptor', () => {
       const id = crearAsignacion(ana, datos(origen.idCorrelativo, [[d1.idCorrelativo, 600], [d2.idCorrelativo, 400]]));
 
       const elaborada = esperar(http.patch<{ numero: string }>(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
-      expect(elaborada.valor?.numero).toMatch(/^AF-DAF-00007-\d{4}-MEF-OGA$/);
+      expect(elaborada.valor?.numero).toMatch(/^AF-DAF-00009-\d{4}-MEF-DGTP$/);
       esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
 
       const luis = entrar('70318246');
@@ -254,6 +251,69 @@ describe('mockBackendInterceptor', () => {
       expect(verificar.error?.status).toBe(400);
       expect(campos).toContain('Periodicidad');
       expect((verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.regla)).toContain('El débito de cada origen no supera su saldo disponible.');
+    }));
+
+    it('todos ven todos los documentos, pero solo la entidad que lo creó lo trabaja y solo la DGTP aprueba', fakeAsync(() => {
+      const ana = entrar('45872163');
+      const lucia = entrar('43718520');
+      const [origen, destino] = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!;
+      const deLaDgtp = crearAsignacion(ana, datos(origen.idCorrelativo, [[destino.idCorrelativo, 10]]));
+      esperar(http.patch(`${API}/solicitudes/${deLaDgtp}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
+      const deLaEntidad = crearAsignacion(lucia, datos(origen.idCorrelativo, [[destino.idCorrelativo, 10]]));
+      esperar(http.patch(`${API}/solicitudes/${deLaEntidad}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: lucia }));
+
+      // Ver: los dos ven los dos documentos.
+      const ids = (h: HttpHeaders) => esperar(http.get<SolicitudResponse[]>(`${API}/solicitudes/bandeja-creador?tipos=RAFI`, { headers: h })).valor!.map((x) => x.id);
+      expect(ids(lucia)).toEqual(jasmine.arrayContaining([deLaDgtp, deLaEntidad]));
+      expect(ids(ana)).toEqual(jasmine.arrayContaining([deLaDgtp, deLaEntidad]));
+
+      // Editar: solo el propio.
+      const ajeno = esperar(http.patch(`${API}/solicitudes/${deLaDgtp}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: lucia }));
+      expect(ajeno.error?.status).toBe(403);
+      expect(esperar(http.post(`${API}/solicitudes/${deLaEntidad}/asignacion`, datos(origen.idCorrelativo, [[destino.idCorrelativo, 5]]), { headers: ana })).error?.status).toBe(403);
+
+      // El validador de la entidad no evalúa los formatos de la DGTP.
+      const diego = entrar('47205319');
+      expect(esperar(http.patch(`${API}/solicitudes/${deLaDgtp}/estado`, { estadoNuevo: 'RECHAZADO', comentario: 'x' }, { headers: diego })).error?.status).toBe(403);
+    }));
+
+    it('el formato de una entidad lo valida su validador antes de que la DGTP lo apruebe (MSG-101)', fakeAsync(() => {
+      const lucia = entrar('43718520');
+      const diego = entrar('47205319');
+      const luis = entrar('70318246');
+      const [origen, destino] = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: lucia })).valor!;
+      const id = crearAsignacion(lucia, datos(origen.idCorrelativo, [[destino.idCorrelativo, 10]]));
+      const cambiar = (h: HttpHeaders, estadoNuevo: string, comentario?: string) =>
+        esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo, comentario }, { headers: h }));
+      const estado = () => esperar(http.get<SolicitudResponse>(`${API}/solicitudes/${id}`, { headers: lucia })).valor!;
+      const enBandeja = (h: HttpHeaders) =>
+        esperar(http.get<SolicitudResponse[]>(`${API}/solicitudes/bandeja-aprobador?tipos=RAFI`, { headers: h })).valor!.some((x) => x.id === id);
+      cambiar(lucia, 'ELABORADO');
+      cambiar(lucia, 'VERIFICADO');
+
+      // Verificado: la DGTP no lo ve ni lo aprueba; el validador sí lo ve.
+      expect(enBandeja(luis)).toBeFalse();
+      expect(enBandeja(diego)).toBeTrue();
+      expect(cambiar(luis, 'APROBADO').error?.status).toBe(409);
+
+      // Observar del validador: vuelve a Elaborado para que la entidad lo corrija.
+      cambiar(diego, 'OBSERVADO', 'Revise el importe.');
+      expect(estado().estado).toBe('ELABORADO');
+      cambiar(lucia, 'VERIFICADO');
+
+      // Validar: queda Validado, deja su fila en el historial y avisa a la DGTP.
+      expect(cambiar(diego, 'VALIDADO').error).toBeUndefined();
+      expect(estado().estado).toBe('VALIDADO');
+      expect(estado().historialEstados?.some((h) => h.estadoNuevo === 'VALIDADO')).toBeTrue();
+      const avisos = esperar(http.get<{ mensaje: string }[]>(`${API}/notificaciones`, { headers: luis })).valor!;
+      expect(avisos.some((n) => n.mensaje.includes('ha sido validado y remitido correctamente a la DGTP'))).toBeTrue();
+      const avisosDiego = esperar(http.get<{ mensaje: string }[]>(`${API}/notificaciones`, { headers: diego })).valor!;
+      expect(avisosDiego.some((n) => n.mensaje.includes('ha sido validado y remitido'))).toBeFalse();
+
+      // La DGTP aprueba el validado; el validador ya no actúa.
+      expect(cambiar(diego, 'RECHAZADO', 'x').error?.status).toBe(409);
+      expect(cambiar(luis, 'APROBADO').error).toBeUndefined();
+      expect(estado().estado).toBe('APROBADO');
     }));
   });
 
@@ -286,7 +346,7 @@ describe('mockBackendInterceptor', () => {
       expect(deAna.map((s) => s.estado).sort()).toEqual(['PROCESADO', 'RECHAZADO', 'REGISTRADO']);
       expect(deLuis.map((s) => s.estado).sort()).toEqual(['PROCESADO', 'RECHAZADO', 'REGISTRADO']);
       for (const s of deAna) {
-        expect(s.numero).toMatch(/^SI-DRSI-\d{5}-\d{4}-MEF-OGA$/);
+        expect(s.numero).toMatch(/^SI-DRSI-\d{5}-\d{4}-MEF-DGTP$/);
         const suyos = registros.filter((r) => r.documentoId === s.id);
         // RN-2012: sin secuencia ni registro consolidado si no está Procesado.
         expect(suyos.length).toBe(s.estado === 'PROCESADO' ? s.detalleSaldosIniciales!.saldos.length : 0);
@@ -469,7 +529,7 @@ describe('mockBackendInterceptor', () => {
       esperar(http.post(`${API}/solicitudes/${id}/saldos-iniciales`, SALDOS, { headers: ana }));
       const elaborar = esperar(http.patch<{ numero: string }>(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
 
-      expect(elaborar.valor?.numero).toMatch(/^SI-DRSI-\d{5}-\d{4}-MEF-OGA$/);
+      expect(elaborar.valor?.numero).toMatch(/^SI-DRSI-\d{5}-\d{4}-MEF-DGTP$/);
       const saldo = esperar(http.get<SolicitudResponse>(`${API}/solicitudes/${id}`, { headers: ana })).valor!.detalleSaldosIniciales!.saldos[0];
       expect(saldo.importeCuenta).toBe(100000);
       expect(saldo.tipoCambio).toBeGreaterThanOrEqual(3.39);

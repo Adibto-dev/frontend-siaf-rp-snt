@@ -39,6 +39,7 @@ const documentColumns: DocumentsRecordsColumn[] = [
 
 // Orden, textos y grupos de cabecera del Figma (tabla «Saldos-iniciales-cuentas-bancarias»).
 const recordColumns: DocumentsRecordsColumn[] = [
+  { key: 'entity', label: 'Entidad', visibility: 'visible', group: 'default', widthClass: 'w-[160px]' },
   { key: 'secuencia', label: ABREVIATURAS.secuencia.abreviatura, tooltip: ABREVIATURAS.secuencia.termino, visibility: 'visible', group: 'default', widthClass: 'w-[100px]' },
   { key: 'fechaOperacion', label: ABREVIATURAS.fechaOperacion.abreviatura, tooltip: ABREVIATURAS.fechaOperacion.termino, visibility: 'visible', group: 'default', widthClass: 'w-[140px]' },
   { key: 'numeroCuenta', label: 'Número', headerGroup: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[220px]' },

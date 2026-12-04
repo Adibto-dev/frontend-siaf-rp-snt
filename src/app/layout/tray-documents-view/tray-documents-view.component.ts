@@ -27,7 +27,7 @@ type TrayDocumentRow = {
   entity: string;
 };
 
-type TrayDocumentStatus = 'Elaborado' | 'Verificado' | 'Eliminado' | 'Aprobado' | 'Observado' | 'Rechazado' | 'Registrado' | 'Procesado';
+type TrayDocumentStatus = 'Elaborado' | 'Verificado' | 'Validado' | 'Eliminado' | 'Aprobado' | 'Observado' | 'Rechazado' | 'Registrado' | 'Procesado';
 type TrayTitle = 'Recibidos' | 'Enviados' | 'Borradores' | 'Papelera' | string;
 
 type AppliedCustomFilter = {

@@ -102,6 +102,8 @@ import { SnackbarComponent, SnackbarVariant } from '../../ui/snackbar/snackbar.c
     <siaf-modal
       variant="approve"
       [open]="approveOpen"
+      [title]="approveTitle"
+      [description]="approveDescription"
       confirmVariant="primary"
       [showIllustration]="true"
       [confirmDisabled]="saving"
@@ -196,6 +198,9 @@ export class RequestApprovalModalsComponent {
    *  del preset para que el snackbar no diga siempre "creación". */
   @Input() requestType = '';
   @Input() requestNumber = '';
+  /** Título y texto del modal de aprobar; vacíos, los del preset («¿Aprobar solicitud?»). Para validar, «¿Validar formato?». */
+  @Input() approveTitle = '';
+  @Input() approveDescription = '';
 
   // ── Confirmaciones ──
   @Output() saveConfirmed = new EventEmitter<void>();

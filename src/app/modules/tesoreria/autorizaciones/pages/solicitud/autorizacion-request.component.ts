@@ -66,6 +66,7 @@ import {
 import { CUENTAS_BANCARIAS } from '../../../saldos-iniciales/models/saldo-inicial.model';
 
 import { fechaElaboracion } from '../../../../../shared/utils/fecha.util';
+import { entidadDeCabecera } from '../../../../../shared/utils/entidad-cabecera.util';
 interface Formulario {
   procedimiento: string;
   responsable: string;
@@ -235,11 +236,11 @@ export class AutorizacionRequestComponent implements OnInit, ConSalidaProtegida 
   });
 
   readonly camposEntidad = computed<SolicitudeInfoField[]>(() => {
-    const usuario = this.currentUser.user();
     return [
       { label: 'Fecha', value: fechaElaboracion(this.solicitud()?.historialEstados) },
       { label: 'Ente rector', value: 'DIRECCIÓN GENERAL DEL TESORO PÚBLICO' },
-      { label: 'Entidad', value: (this.solicitud()?.entidadCreadora?.nombre ?? usuario.entidad ?? usuario.entidadSiglas ?? usuario.office).toUpperCase() },
+      // Entidad: solo si la crea una entidad; en los documentos de la DGTP basta el ente rector.
+      ...entidadDeCabecera(this.solicitud()?.entidadCreadora, this.currentUser.user()),
     ];
   });
 

@@ -21,11 +21,5 @@ describe('mock-db', () => {
       const sistema = { nombres: 'SIAF RP', apellidoPaterno: '', apellidoMaterno: '' };
       expect(renombrarUsuarios(sistema)).toEqual(sistema);
     });
-
-    it('cambia también a la usuaria oculta de dos perfiles', () => {
-      expect(renombrarUsuarios({ nombres: 'Carla', apellidoPaterno: 'Mendoza', apellidoMaterno: 'Ríos' })).toEqual({
-        nombres: 'Ariana', apellidoPaterno: 'Ramírez', apellidoMaterno: 'Vega',
-      });
-    });
   });
 });

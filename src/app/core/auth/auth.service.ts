@@ -6,6 +6,7 @@ import {
   LoginResponse,
   PerfilItem,
   CambiarPerfilResponse,
+  UsuarioSesion,
 } from '../api/auth-api.service';
 import { TokenService } from './token.service';
 import { CurrentUserService } from './current-user.service';
@@ -13,16 +14,19 @@ import { PermissionService } from './permission.service';
 import { mapRolCodigo } from './role.model';
 import { NotificationsStateService } from '../realtime/notifications-state.service';
 
-/** Construye la oficina legible del usuario: "ENTIDAD - ÓRGANO DE LÍNEA".
- *  Para un usuario de U.E. su identidad operativa es la Unidad Ejecutora
- *  (p. ej. el hospital), no el Pliego; para DGCP/Pliego se usa la entidad. */
+/** Ámbito y rol que se ven bajo el nombre: «DGTP · Creador» (DGTP, sin el MEF) o «Gobierno Regional del Cusco · Creador»
+ *  (entidad: por ahora sin la unidad ejecutora). */
 function buildOfficeLabel(p: PerfilItem): string {
-  const principal =
+  const ambito =
     p.nivelAmbito === 'UE'
-      ? (p.ueSiglas ?? p.ue ?? p.entidadSiglas ?? p.entidad)
-      : (p.entidadSiglas ?? p.entidad);
-  const partes = [principal, p.unidadSigla ?? p.unidad].filter(Boolean) as string[];
-  return partes.join(' - ') || 'ENTIDAD ESTADO';
+      ? (p.entidad ?? p.entidadSiglas)
+      : (p.unidadSigla ?? p.unidad ?? p.entidadSiglas ?? p.entidad);
+  return [ambito || 'ENTIDAD ESTADO', p.rol].filter(Boolean).join(' · ');
+}
+
+/** Nombre visible: nombre y primer apellido de la persona; sin datos de la persona, el rol. */
+function nombreVisible(u: UsuarioSesion | null, p: PerfilItem): string {
+  return u ? `${u.nombres.split(/\s+/)[0]} ${u.apellidoPaterno}` : p.rol;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -37,17 +41,18 @@ export class AuthService {
   private readonly _authError = signal<string | null>(null);
   private readonly _debeCambiarPassword = signal(false);
   private readonly _perfilesDisponibles = signal<PerfilItem[]>([]);
+  private readonly _usuario = signal<UsuarioSesion | null>(null);
 
   readonly isLoading = this._isLoading.asReadonly();
   readonly authError = this._authError.asReadonly();
   readonly debeCambiarPassword = this._debeCambiarPassword.asReadonly();
   readonly perfilesDisponibles = this._perfilesDisponibles.asReadonly();
 
-  login(dni: string, password: string): Observable<void> {
+  login(email: string, password: string): Observable<void> {
     this._isLoading.set(true);
     this._authError.set(null);
 
-    return this.api.login({ dni, password }).pipe(
+    return this.api.login({ email, password }).pipe(
       tap(res => this.establecerSesion(res)),
       map(() => void 0),
       catchError(err => {
@@ -92,6 +97,7 @@ export class AuthService {
       perfilActivo: PerfilItem;
       perfilesDisponibles: PerfilItem[];
       debeCambiarPassword: boolean;
+      usuario?: UsuarioSesion;
     }>();
 
     if (!session) {
@@ -104,6 +110,7 @@ export class AuthService {
       return;
     }
 
+    this._usuario.set(session.usuario ?? null);
     this.hydrateCurrentUser(session.perfilActivo);
     this._perfilesDisponibles.set(session.perfilesDisponibles);
     this._debeCambiarPassword.set(session.debeCambiarPassword);
@@ -143,8 +150,10 @@ export class AuthService {
       perfilActivo: res.perfilActivo,
       perfilesDisponibles: res.perfilesDisponibles,
       debeCambiarPassword: res.debeCambiarPassword,
+      usuario: res.usuario,
     });
 
+    this._usuario.set(res.usuario ?? null);
     this.hydrateCurrentUser(res.perfilActivo);
 
     this._debeCambiarPassword.set(res.debeCambiarPassword);
@@ -167,6 +176,7 @@ export class AuthService {
       perfilActivo: res.perfilActivo,
       perfilesDisponibles: perfilesActuales,
       debeCambiarPassword: this._debeCambiarPassword(),
+      usuario: this._usuario() ?? undefined,
     });
 
     this.hydrateCurrentUser(res.perfilActivo);
@@ -176,7 +186,7 @@ export class AuthService {
   /** Vuelca todos los campos del perfil al CurrentUserService + Permissions. */
   private hydrateCurrentUser(p: PerfilItem): void {
     this.currentUser.setUser({
-      name: p.rol,
+      name: nombreVisible(this._usuario(), p),
       office: buildOfficeLabel(p),
       entidadId: p.entidadId ?? null,
       entidad: p.entidad ?? null,

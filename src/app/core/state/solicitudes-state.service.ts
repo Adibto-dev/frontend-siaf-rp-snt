@@ -72,6 +72,7 @@ export class SolicitudesStateService {
   readonly bandejaAprobador = computed(() =>
     this._solicitudes().filter(s =>
       s.estado === ESTADO.VERIFICADO ||
+      s.estado === ESTADO.VALIDADO ||
       s.estado === ESTADO.OBSERVADO ||
       s.estado === ESTADO.APROBADO ||
       s.estado === ESTADO.RECHAZADO

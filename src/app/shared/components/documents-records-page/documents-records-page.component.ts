@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, inject, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
+import { CurrentUserService } from '../../../core/auth/current-user.service';
 import { PermissionService } from '../../../core/auth/permission.service';
 import type { UserRole } from '../../../core/auth/role.model';
 import { SolicitudesApiService } from '../../../core/api/solicitudes-api.service';
@@ -28,6 +29,7 @@ import { ModalComponent } from '../../ui/modal/modal.component';
 import { SnackbarComponent } from '../../ui/snackbar/snackbar.component';
 import { TableSkeletonComponent } from '../../ui/table-skeleton/table-skeleton.component';
 import { ESTADO } from '../../../core/models/documento.model';
+import { ENTIDAD_DGTP_ID } from '../../utils/entidad-cabecera.util';
 import { exportarBandejaExcel } from '../../utils/exportar-registros.util';
 import type { DatoConsulta } from '../../utils/excel-siaf.util';
 import { FocoDirective } from '../../ui/foco/foco.directive';
@@ -44,9 +46,9 @@ type AppliedCustomFilter = {
 
 // Estados visibles para el APROBADOR (filtra Elaborado y Eliminado)
 // Procesado: documentos automáticos (los crea el sistema); los ven los dos roles. Los Registrados no se muestran.
-const ESTADOS_APROBADOR: string[] = [ESTADO.VERIFICADO, ESTADO.APROBADO, ESTADO.OBSERVADO, ESTADO.RECHAZADO, ESTADO.PROCESADO];
+const ESTADOS_APROBADOR: string[] = [ESTADO.VERIFICADO, ESTADO.VALIDADO, ESTADO.APROBADO, ESTADO.OBSERVADO, ESTADO.RECHAZADO, ESTADO.PROCESADO];
 // El CREADOR ve todos los estados de su ciclo — para auditoría y trazabilidad visual completa
-const ESTADOS_CREADOR: string[] = [ESTADO.ELABORADO, ESTADO.VERIFICADO, ESTADO.APROBADO, ESTADO.OBSERVADO, ESTADO.RECHAZADO, ESTADO.ELIMINADO, ESTADO.PROCESADO];
+const ESTADOS_CREADOR: string[] = [ESTADO.ELABORADO, ESTADO.VERIFICADO, ESTADO.VALIDADO, ESTADO.APROBADO, ESTADO.OBSERVADO, ESTADO.RECHAZADO, ESTADO.ELIMINADO, ESTADO.PROCESADO];
 
 type DocumentsRecordsRoleMode = 'creator' | 'approver' | 'readOnly';
 
@@ -416,6 +418,7 @@ type DocumentsRecordsRoleMode = 'creator' | 'approver' | 'readOnly';
 export class DocumentsRecordsPageComponent implements OnChanges {
   private readonly router = inject(Router);
   private readonly permissionService = inject(PermissionService);
+  private readonly currentUser = inject(CurrentUserService);
   private readonly solicitudesApi = inject(SolicitudesApiService);
   private readonly solicitudesFacade = inject(SolicitudesFacadeService);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -680,7 +683,13 @@ export class DocumentsRecordsPageComponent implements OnChanges {
     if (!selectableStatus) {
       return [];
     }
-    return this.paginatedRows.filter((row) => row['status'] === selectableStatus);
+    return this.paginatedRows.filter((row) => row['status'] === selectableStatus && !this.esDeOtraEntidad(row));
+  }
+
+  /** Documento de otra entidad: se ve, pero no se selecciona para verificar ni aprobar (solo lo trabaja su entidad). */
+  private esDeOtraEntidad(row: DocumentsRecordsRow): boolean {
+    const codigo = row['entidadCodigo'];
+    return typeof codigo === 'string' && codigo !== '' && codigo !== this.currentUser.user().entidadCodigo;
   }
 
   get allVisibleElaboradoDocumentsSelected(): boolean {
@@ -787,7 +796,8 @@ export class DocumentsRecordsPageComponent implements OnChanges {
     const role = this.permissionService.currentRole() as UserRole;
 
     if (role === 'approver') {
-      return 'approver';
+      // El aprobador de una entidad (validador) no aprueba en lote: valida cada formato desde su solicitud.
+      return this.currentUser.user()?.entidadId === ENTIDAD_DGTP_ID ? 'approver' : 'readOnly';
     }
 
     if (role === 'creator') {
@@ -919,7 +929,7 @@ export class DocumentsRecordsPageComponent implements OnChanges {
     const selectableStatus = this.selectableDocumentStatus;
 
     this.paginatedRows.forEach((row) => {
-      if (selectableStatus && row['status'] === selectableStatus) {
+      if (selectableStatus && row['status'] === selectableStatus && !this.esDeOtraEntidad(row)) {
         row.selected = selected;
         return;
       }
@@ -935,7 +945,7 @@ export class DocumentsRecordsPageComponent implements OnChanges {
 
     // APROBADOR solo puede seleccionar Verificados
     // CREADOR solo puede seleccionar Elaborados
-    return row['status'] !== selectableStatus;
+    return row['status'] !== selectableStatus || this.esDeOtraEntidad(row);
   };
 
   documentRoute = (row: DocumentsRecordsRow): string => {

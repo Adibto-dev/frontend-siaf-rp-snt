@@ -34,6 +34,7 @@ import {
   formatoImporte,
 } from '../../models/saldo-inicial.model';
 import { FILAS_POR_PAGINA } from '../../../../../shared/components/pagination/pagination.component';
+import { etiquetaEntidad } from '../../../../../shared/utils/entidad-cabecera.util';
 
 /** Documentos de la bandeja: los que registra el usuario (RSIN) y los automáticos del sistema (RASA). */
 const TIPOS = [CODIGO_DOCUMENTO, CODIGO_AUTOMATICO];
@@ -139,7 +140,8 @@ export class SaldosInicialesDocumentsComponent implements OnInit {
         status: s.estado,
         system: 'Sistema Nacional de Tesorería',
         date: s.fecha,
-        entity: s.entidad || '—',
+        entity: etiquetaEntidad(s.entidadCodigo, s.entidad),
+        entidadCodigo: s.entidadCodigo,
         creator: s.creador,
         subject: s.justificacion,
         requesterArea: s.unidad,
@@ -156,6 +158,7 @@ export class SaldosInicialesDocumentsComponent implements OnInit {
     const recordRows: DocumentsRecordsRow[] = ordenados.map((r) => {
       return {
       recordId: r.registroId,
+      entity: etiquetaEntidad(r.entidadSiglas),
       status: r.estado,
       secuencia: r.secuencia ?? '—',
       entidadFinanciera: entidadPorCodigo(r.entidadFinanciera)?.denominacion ?? r.entidadFinanciera,

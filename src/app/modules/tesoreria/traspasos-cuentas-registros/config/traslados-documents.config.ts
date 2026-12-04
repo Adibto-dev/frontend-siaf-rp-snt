@@ -38,6 +38,7 @@ const documentColumns: DocumentsRecordsColumn[] = [
  * cantidad de destinos, la cuenta bancaria, el documento que lo creó y el importe trasladado (fijo a la derecha).
  */
 const recordColumns: DocumentsRecordsColumn[] = [
+  { key: 'entity', label: 'Entidad', visibility: 'visible', group: 'default', widthClass: 'w-[160px]' },
   { key: 'fechaOperacion', label: ABREVIATURAS.fechaOperacion.abreviatura, tooltip: ABREVIATURAS.fechaOperacion.termino, visibility: 'visible', group: 'default', widthClass: 'w-[130px]' },
   { key: 'origenId', label: ABREVIATURAS.idCorrelativo.abreviatura, tooltip: ABREVIATURAS.idCorrelativo.termino, headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[120px]' },
   { key: 'origenDescripcion', label: 'Descripción', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[220px]' },

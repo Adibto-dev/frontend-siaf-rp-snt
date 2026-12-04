@@ -60,8 +60,9 @@ import {
   validarAsignacion,
 } from '../../models/asignacion.model';
 import type { DestinoCargado } from '../../utils/asignacion-carga-masiva.util';
-import { DEPENDIENTES, FILTROS_VACIOS, FiltrosCuenta, clasificacionDe, codigo, codigoFuente, mismaFuente, nombreConcepto, partesRecurso, SUBGRUPO_GOBIERNOS_LOCALES, textoFuenteSubfuente, cumpleFiltros, opcionesFiltro, etiquetasDeFiltros, quitarFiltro } from '../../utils/clasificacion-cuentas.util';
+import { DEPENDIENTES, FILTROS_VACIOS, FiltrosCuenta, clasificacionDe, codigo, codigoFuente, nombreConcepto, partesRecurso, textoFuenteSubfuente, cumpleFiltros, opcionesFiltro, etiquetasDeFiltros, quitarFiltro } from '../../utils/clasificacion-cuentas.util';
 import { FILAS_POR_PAGINA } from '../../../../../shared/components/pagination/pagination.component';
+import { ENTIDAD_DGTP_ID, entidadDeCabecera, soloConsulta } from '../../../../../shared/utils/entidad-cabecera.util';
 
 const SIMBOLO: Record<string, string> = { PEN: 'S/', USD: 'US$' };
 /** Año de trabajo del taller. */
@@ -166,7 +167,36 @@ export class AsignacionRequestComponent implements OnInit, ConSalidaProtegida {
   readonly saving = signal(false);
 
   readonly headerRole = computed<'creator' | 'approver'>(() => (this.permissions.currentRole() === 'approver' ? 'approver' : 'creator'));
-  readonly visualizador = computed(() => this.permissions.currentRole() === 'viewer');
+  /** Validador de entidad: aprobador que no es de la DGTP (valida los formatos de su entidad). */
+  readonly esValidador = computed(
+    () => this.permissions.currentRole() === 'approver' && this.currentUser.user()?.entidadId !== ENTIDAD_DGTP_ID,
+  );
+  /** Formato creado por una entidad: pasa por su validador antes de la DGTP. */
+  readonly requiereValidacion = computed(() => {
+    const creadora = this.solicitud()?.entidadCreadora?.id;
+    return !!creadora && creadora !== ENTIDAD_DGTP_ID;
+  });
+  /**
+   * El evaluador puede actuar sobre el documento: el validador, en los Verificados de su entidad; la DGTP, en los
+   * Validados de una entidad o en los Verificados propios.
+   */
+  readonly puedeEvaluar = computed(() => {
+    if (this.permissions.currentRole() !== 'approver') return false;
+    if (this.esValidador()) {
+      return this.estado() === 'VERIFICADO' && this.solicitud()?.entidadCreadora?.id === this.currentUser.user()?.entidadId;
+    }
+    return this.estado() === (this.requiereValidacion() ? 'VALIDADO' : 'VERIFICADO');
+  });
+  /** Solo consulta: visualizador, documento de otra entidad o aprobador que no puede evaluarlo. */
+  readonly visualizador = computed(() =>
+    // Quien evalúa (el validador o la DGTP con un formato Validado de una entidad) no es solo consulta, aunque el
+    // formato sea de otra entidad.
+    this.puedeEvaluar()
+      ? false
+      : this.esValidador()
+        ? true
+        : soloConsulta(this.permissions.currentRole(), this.currentUser.user(), this.solicitud()?.entidadCreadora?.id),
+  );
   readonly elaborado = computed(() => this.estado() !== 'NUEVO');
   readonly soloLectura = computed(() => this.elaborado() && !this.editando());
   readonly puedeVerificar = computed(() => ['ELABORADO', 'OBSERVADO'].includes(this.estado()));
@@ -174,7 +204,12 @@ export class AsignacionRequestComponent implements OnInit, ConSalidaProtegida {
 
   readonly headerState = computed<SolicitudeHeaderState>(() => {
     if (this.editando()) return 'edit';
+    // Evaluador: Aprobar (o Validar), Observar y Rechazar solo cuando le toca; si no, el documento es de consulta.
+    if (this.headerRole() === 'approver' && ['VERIFICADO', 'VALIDADO'].includes(this.estado())) {
+      return this.puedeEvaluar() ? 'verified' : 'elaborated';
+    }
     switch (this.estado()) {
+      case 'VALIDADO': return 'verified';
       case 'APROBADO': return 'approved';
       case 'OBSERVADO': return 'observed';
       case 'RECHAZADO': return 'rejected';
@@ -191,6 +226,7 @@ export class AsignacionRequestComponent implements OnInit, ConSalidaProtegida {
       OBSERVADO: ESTADO.OBSERVADO,
       RECHAZADO: ESTADO.RECHAZADO,
       VERIFICADO: ESTADO.VERIFICADO,
+      VALIDADO: ESTADO.VALIDADO,
       ELIMINADO: ESTADO.ELIMINADO,
     };
     return etiquetas[this.estado()] ?? ESTADO.ELABORADO;
@@ -199,6 +235,8 @@ export class AsignacionRequestComponent implements OnInit, ConSalidaProtegida {
   readonly camposEntidad = computed<SolicitudeInfoField[]>(() => [
     { label: 'Fecha', value: fechaElaboracion(this.solicitud()?.historialEstados) },
     { label: 'Ente rector', value: 'DIRECCIÓN GENERAL DEL TESORO PÚBLICO' },
+    // Entidad: solo si la crea una entidad; en los documentos de la DGTP basta el ente rector.
+    ...entidadDeCabecera(this.solicitud()?.entidadCreadora, this.currentUser.user()),
   ]);
 
   // ── Cuenta bancaria ───────────────────────────────────────────────
@@ -337,8 +375,8 @@ Esta acción no se puede deshacer.`;
     ...this.columnasCuentaRegistro.map((c) => (c.key === 'saldoDisponible' ? { ...c, stickyRight: true } : c)),
   ];
 
-  /** Origen: las mismas columnas que destinos (Imp. M. Cuenta fija a la derecha); se filtra por la FF/SUB FF. */
-  readonly columnasLibreta: SelectionColumn<LibretaSaldo>[] = this.columnasLibretaDestino;
+  /** Origen: las columnas de destinos sin FF/SUB FF ni Concepto (las cuentas de origen no tienen fuente); se filtra por Grupo y Sub grupo. */
+  readonly columnasLibreta: SelectionColumn<LibretaSaldo>[] = this.columnasLibretaDestino.filter((c) => c.key !== 'fuenteFinanciamiento' && c.key !== 'concepto');
   /** Clasificador Institucional de una cuenta, para la tabla de destinos. */
   readonly clasificacion = clasificacionDe;
   readonly codigo = codigo;
@@ -346,7 +384,6 @@ Esta acción no se puede deshacer.`;
   readonly textoFuenteSubfuente = textoFuenteSubfuente;
   readonly nombreConcepto = nombreConcepto;
   /** La ubicación geográfica solo se filtra en gobiernos locales. */
-  readonly subgrupoGobiernosLocales = SUBGRUPO_GOBIERNOS_LOCALES;
 
   readonly panelLibretas = signal<'origen' | 'destino' | null>(null);
   readonly busquedaLibreta = signal('');
@@ -356,23 +393,25 @@ Esta acción no se puede deshacer.`;
   readonly filtrosLibreta = signal<FiltrosCuenta>(FILTROS_VACIOS);
   readonly filtrosEnEdicion = signal<FiltrosCuenta>(FILTROS_VACIOS);
   /** Opciones de cada filtro según las cuentas del panel y lo ya elegido. */
-  /** Cuentas del panel: en destinos, solo las de la misma Fuente y Sub fuente que la cuenta de origen. */
+  /**
+   * Cuentas del panel: en destinos, todas menos la de origen. PROPUESTA (definición del usuario 03/12/2026): el destino
+   * ya no se limita a la Fuente y Sub fuente del origen; se filtra con Fuente, Sub fuente y Concepto como el origen.
+   */
   private readonly libretasPanel = computed(() =>
-    this.panelLibretas() === 'destino' ? this.libretas().filter((l) => mismaFuente(this.origen(), l.idCorrelativo)) : this.libretas(),
+    this.panelLibretas() === 'destino'
+      ? this.libretas().filter((l) => l.idCorrelativo !== this.origen())
+      : // Origen: solo las cuentas sin Fuente de financiamiento (las de las entidades). Definición del usuario 03/12/2026.
+        this.libretas().filter((l) => !clasificacionDe(l.idCorrelativo).fuente),
   );
   /**
    * Concepto en los destinos: solo si el origen no tiene concepto y hay destinos compatibles que sí lo tienen (deuda
    * técnica de la duda 66). Si no, todos los destinos comparten el recurso del origen, ya dicho en la nota del panel y en
    * la tarjeta del origen.
    */
-  readonly mostrarConceptoDestino = computed(() => {
-    const origen = this.origen();
-    if (!origen || clasificacionDe(origen).concepto) return false;
-    return this.libretas().some((l) => mismaFuente(origen, l.idCorrelativo) && !!clasificacionDe(l.idCorrelativo).concepto);
-  });
-  /** Columnas del panel de destinos: sin FF/SUB FF (igual al origen) y con Concepto solo en la deuda técnica. */
+  readonly mostrarConceptoDestino = computed(() => this.libretasPanel().some((l) => !!clasificacionDe(l.idCorrelativo).concepto));
+  /** Columnas del panel de destinos: con FF/SUB FF y con Concepto cuando alguna cuenta lo tiene. */
   readonly columnasPanelDestino = computed(() =>
-    this.columnasLibretaDestino.filter((c) => c.key !== 'fuenteFinanciamiento' && (c.key !== 'concepto' || this.mostrarConceptoDestino())),
+    this.columnasLibretaDestino.filter((c) => c.key !== 'concepto' || this.mostrarConceptoDestino()),
   );
   readonly opcionesFiltros = computed(() => {
     const ids = this.libretasPanel().map((l) => l.idCorrelativo);
@@ -510,7 +549,9 @@ Esta acción no se puede deshacer.`;
     const tercero = this.estado() === 'OBSERVADO'
       ? quien('OBSERVADO', 'Observado por')
       : this.estado() === 'RECHAZADO' ? quien('RECHAZADO', 'Rechazado por') : quien('APROBADO', 'Aprobado por');
-    return [quien('ELABORADO', 'Elaborado por'), quien('VERIFICADO', 'Verificado por'), tercero];
+    // Formato de una entidad: la firma del validador va entre la verificación y la evaluación de la DGTP.
+    const validado = this.requiereValidacion() ? [quien('VALIDADO', 'Validado por')] : [];
+    return [quien('ELABORADO', 'Elaborado por'), quien('VERIFICADO', 'Verificado por'), ...validado, tercero];
   });
 
   // ── Modales y avisos ──────────────────────────────────────────────
@@ -825,9 +866,26 @@ Esta acción no se puede deshacer.`;
     this.modalRechazar.set(false);
   }
 
-  /** Aprobar: el sistema revalida el saldo y mueve el importe; el documento queda Aprobado. */
+  /** Textos del botón y del modal de aprobar: el validador de la entidad «Valida». */
+  readonly etiquetaAprobar = computed(() => (this.esValidador() ? 'Validar' : 'Aprobar'));
+  readonly tituloAprobar = computed(() => (this.esValidador() ? '¿Validar formato?' : ''));
+  readonly descripcionAprobar = computed(() =>
+    this.esValidador() ? 'El formato será validado y remitido a la DGTP para su aprobación.' : '',
+  );
+
+  /**
+   * Aprobar: el sistema revalida el saldo y mueve el importe; el documento queda Aprobado. El validador de la entidad,
+   * en cambio, valida: el formato queda Validado y pasa a la DGTP (MSG-101).
+   */
   onConfirmarAprobar(): void {
     this.modalAprobar.set(false);
+    if (this.esValidador()) {
+      const numero = this.numeroDocumento();
+      this.accion((id) => this.solicitudesApi.cambiarEstado(id, { estadoNuevo: 'VALIDADO' }), 'custom', () =>
+        this.avisoMensaje.set(`El formato de Asignación Financiera N° ${numero} ha sido validado y remitido correctamente a la DGTP.`),
+      );
+      return;
+    }
     this.accion((id) => this.solicitudesFacade.aprobar(id), 'creation-approved');
   }
 
@@ -843,12 +901,12 @@ Esta acción no se puede deshacer.`;
     this.accion((id) => this.solicitudesFacade.rechazar(id, this.comentario(), this.motivoRechazo() || undefined), 'creation-rejected');
   }
 
-  private accion(llamada: (id: string) => Observable<unknown>, aviso: SnackbarVariant): void {
+  private accion(llamada: (id: string) => Observable<unknown>, aviso: SnackbarVariant, despues?: () => void): void {
     const id = this.solicitudId;
     if (!id) return;
     this.saving.set(true);
     llamada(id).subscribe({
-      next: () => { this.mostrarAviso(aviso); this.cargar(id); },
+      next: () => { this.mostrarAviso(aviso); despues?.(); this.cargar(id); },
       error: (e: HttpErrorResponse) => {
         const errores = (e?.error as { errores?: ErrorTraslado[] } | null)?.errores;
         if (errores?.length) this.mostrarErrores(errores);

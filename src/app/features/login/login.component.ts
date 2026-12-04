@@ -1,5 +1,5 @@
 import { MINUTOS_INACTIVIDAD } from '../../core/auth/inactividad.service';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { AlertComponent } from '../../shared/ui/alert/alert.component';
@@ -7,13 +7,25 @@ import { ButtonComponent } from '../../shared/ui/button/button.component';
 import { ListComponent, ListItem } from '../../shared/ui/list/list.component';
 import { ModalComponent } from '../../shared/ui/modal/modal.component';
 import { SideNavComponent } from '../../shared/ui/side-nav/side-nav.component';
+import { TagComponent } from '../../shared/ui/tag/tag.component';
 import { TabItem, TabsComponent } from '../../shared/ui/tabs/tabs.component';
 import { TextFieldComponent } from '../../shared/ui/text-field/text-field.component';
 import { AuthService } from '../../core/auth/auth.service';
 import { reiniciarDatosDemo } from '../../mock/mock-db';
-import { CONTRASENA_DEMO, USUARIOS_DEMO } from '../../mock/usuarios-demo';
+import { AmbitoUsuario, CONTRASENA_DEMO, USUARIOS_DEMO } from '../../mock/usuarios-demo';
 
 type LoginTab = 'entidades' | 'proveedores';
+
+/** Último grupo elegido en las cuentas guardadas (DGTP o Entidad): se recuerda entre visitas. */
+const CLAVE_AMBITO = 'taller-siaf-rp:login-ambito';
+
+function leerAmbito(): AmbitoUsuario {
+  try {
+    return localStorage.getItem(CLAVE_AMBITO) === 'ENTIDAD' ? 'ENTIDAD' : 'DGTP';
+  } catch {
+    return 'DGTP';
+  }
+}
 
 /**
  * Lee el aviso de inactividad que deja `InactividadService` al navegar al login y lo borra del historial: se muestra una
@@ -29,7 +41,7 @@ function leerAvisoInactividad(): boolean {
 @Component({
   selector: 'siaf-login',
   standalone: true,
-  imports: [AlertComponent, ButtonComponent, ListComponent, ModalComponent, SideNavComponent, TabsComponent, TextFieldComponent],
+  imports: [AlertComponent, ButtonComponent, ListComponent, ModalComponent, SideNavComponent, TabsComponent, TagComponent, TextFieldComponent],
   template: `
     <main class="flex min-h-screen bg-[var(--sys-color-bg-surfaces-surface)] text-text lg:h-screen lg:overflow-hidden">
       <section class="hidden h-screen flex-[0_0_50%] overflow-hidden lg:block" aria-hidden="true">
@@ -72,19 +84,18 @@ function leerAvisoInactividad(): boolean {
             @if (activeTab() === 'entidades') {
             <form class="flex w-full flex-col items-center gap-5" aria-label="Inicio de sesión" (submit)="$event.preventDefault(); onSubmit()">
 
-              <!-- Input DNI, con las cuentas guardadas (taller: simula el autocompletar del navegador) -->
+              <!-- Input Usuario (correo), con las cuentas guardadas (taller: simula el autocompletar del navegador) -->
               <div
                 class="relative w-full"
                 (focusin)="cuentasAbiertas.set(true)"
-                (focusout)="alSalirDelDni($event)"
+                (focusout)="alSalirDelUsuario($event)"
                 (keydown.escape)="cuentasAbiertas.set(false)"
               >
               <siaf-input
                 class="block w-full"
-                label="DNI"
-                type="text"
-                inputmode="numeric"
-                leadingIcon="badge"
+                label="Usuario"
+                type="email"
+                leadingIcon="person"
                 autocomplete="username"
                 [value]="usuario()"
                 (valueChange)="usuario.set(textFieldValue($event)); faltanDatos.set(false)"
@@ -96,9 +107,18 @@ function leerAvisoInactividad(): boolean {
                   aria-label="Cuentas guardadas en este navegador"
                 >
                   <p class="siaf-text-overline-medium m-0 px-siaf-md pt-siaf-xs text-[var(--sys-color-text-neutral-low)]">Cuentas guardadas</p>
+                  <div class="flex gap-siaf-xs px-siaf-md pb-siaf-xs pt-siaf-xs" role="group" aria-label="Grupo de cuentas">
+                    @for (grupo of gruposCuentas; track grupo.id) {
+                      <siaf-tag
+                        variant="choice"
+                        [selected]="ambitoCuentas() === grupo.id"
+                        (clicked)="elegirAmbito(grupo.id)"
+                      >{{ grupo.label }}</siaf-tag>
+                    }
+                  </div>
                   <siaf-list
                     ariaLabel="Cuentas guardadas"
-                    [items]="usuariosDemo"
+                    [items]="usuariosDemo()"
                     [selectable]="true"
                     [dividers]="true"
                     [selectedId]="usuarioElegido()"
@@ -125,7 +145,7 @@ function leerAvisoInactividad(): boolean {
               <!-- Error: datos incompletos o autenticación -->
               @if (faltanDatos()) {
                 <p class="siaf-text-body-2 w-full rounded-siaf-sm bg-[var(--sys-color-bg-feedback-light-danger)] px-siaf-md py-siaf-xs text-[var(--sys-color-text-feedback-danger)]" role="alert">
-                  Ingrese su DNI y contraseña.
+                  Ingrese su usuario y contraseña.
                 </p>
               } @else if (authService.authError()) {
                 <p class="siaf-text-body-2 w-full rounded-siaf-sm bg-[var(--sys-color-bg-feedback-light-danger)] px-siaf-md py-siaf-xs text-[var(--sys-color-text-feedback-danger)]">
@@ -302,19 +322,36 @@ export class LoginComponent {
 
   // ── Taller: cuentas «guardadas en el navegador» (src/app/mock/usuarios-demo.ts) ──
   // Una página no puede escribir en el gestor de contraseñas del navegador: se simula su autocompletar.
-  readonly usuariosDemo: ListItem[] = USUARIOS_DEMO.filter((u) => !u.oculto).map((u) => ({
-    id: u.dni,
-    title: `${u.nombres} ${u.apellidoPaterno} ${u.apellidoMaterno}`,
-    description: `${u.rol} · DNI ${u.dni}`,
-    leading: { type: 'avatar', initials: `${u.nombres[0]}${u.apellidoPaterno[0]}` },
-  }));
+  readonly gruposCuentas: { id: AmbitoUsuario; label: string }[] = [
+    { id: 'DGTP', label: 'DGTP' },
+    { id: 'ENTIDAD', label: 'Entidad' },
+  ];
+  /** Grupo de cuentas que se ve: DGTP la primera vez, luego el último elegido. */
+  readonly ambitoCuentas = signal<AmbitoUsuario>(leerAmbito());
+  readonly usuariosDemo = computed<ListItem[]>(() =>
+    USUARIOS_DEMO.filter((u) => !u.oculto && u.ambito === this.ambitoCuentas()).map((u) => ({
+      id: u.email,
+      title: `${u.nombres} ${u.apellidoPaterno} ${u.apellidoMaterno}`,
+      description: [u.rol, u.entidadCorta, u.email].filter(Boolean).join(' · '),
+      leading: { type: 'avatar', initials: `${u.nombres[0]}${u.apellidoPaterno[0]}` },
+    })),
+  );
+
+  elegirAmbito(ambito: AmbitoUsuario): void {
+    this.ambitoCuentas.set(ambito);
+    try {
+      localStorage.setItem(CLAVE_AMBITO, ambito);
+    } catch {
+      /* sin almacenamiento: solo dura la visita */
+    }
+  }
   readonly usuarioElegido = signal<string | null>(null);
   readonly datosReiniciados = signal(false);
   readonly cuentasAbiertas = signal(false);
-  /** Se pulsó «Iniciar sesión» sin DNI o sin contraseña. */
+  /** Se pulsó «Iniciar sesión» sin usuario o sin contraseña. */
   readonly faltanDatos = signal(false);
 
-  // Los campos empiezan vacíos: se completan al elegir una cuenta guardada (clic en DNI).
+  // Los campos empiezan vacíos: se completan al elegir una cuenta guardada (clic en Usuario).
   onSubmit(): void {
     if (!this.usuario().trim() || !this.contrasena()) {
       this.faltanDatos.set(true);
@@ -325,21 +362,21 @@ export class LoginComponent {
     });
   }
 
-  elegirUsuario(dni: string): void {
-    this.llenar(dni);
+  elegirUsuario(email: string): void {
+    this.llenar(email);
     this.cuentasAbiertas.set(false);
   }
 
-  /** Cierra las cuentas guardadas cuando el foco sale del DNI y de su lista. */
-  alSalirDelDni(evento: FocusEvent): void {
+  /** Cierra las cuentas guardadas cuando el foco sale del usuario y de su lista. */
+  alSalirDelUsuario(evento: FocusEvent): void {
     const destino = evento.relatedTarget as Node | null;
     if (!destino || !(evento.currentTarget as HTMLElement).contains(destino)) this.cuentasAbiertas.set(false);
   }
 
-  private llenar(dni: string): void {
+  private llenar(email: string): void {
     this.faltanDatos.set(false);
-    this.usuarioElegido.set(dni);
-    this.usuario.set(dni);
+    this.usuarioElegido.set(email);
+    this.usuario.set(email);
     this.contrasena.set(CONTRASENA_DEMO);
   }
 

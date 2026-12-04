@@ -97,17 +97,62 @@ function rolDe(perfil: PerfilItem): { codigo: string; nombre: string } {
   return { codigo: perfil.rolCodigo, nombre: perfil.rol };
 }
 
+/** Entidad y unidad que crean el documento: las del perfil (la DGTP o la entidad del usuario). */
+function creadoraDelPerfil(p: PerfilItem): Pick<SolicitudResponse, 'entidadCreadora' | 'unidadCreadora'> {
+  if (p.entidadId === ENTIDAD_CREADORA.id || !p.entidadId) return { entidadCreadora: ENTIDAD_CREADORA, unidadCreadora: UNIDAD_CREADORA };
+  return {
+    entidadCreadora: { id: p.entidadId, codMef: p.entidadCodigo ?? '', siglas: p.entidadSiglas ?? '', nombre: p.entidad ?? '' },
+    unidadCreadora: { id: p.unidadId ?? '', sigla: p.unidadSigla ?? '', nombre: p.unidad ?? '' },
+  };
+}
+
+/**
+ * Todos ven todos los documentos (DGTP y entidades), pero solo la entidad que lo creó lo edita, verifica o elimina, y
+ * solo la DGTP aprueba, observa o rechaza. Devuelve el error, o null si puede.
+ */
+function bloqueoEntidad(s: SolicitudResponse, sesion: Sesion | null, aprobar = false): Respuesta | null {
+  if (!sesion) return null;
+  if (aprobar) {
+    return sesion.perfil.entidadId === ENTIDAD_CREADORA.id ? null : error(403, 'Solo la DGTP aprueba, observa o rechaza el documento.');
+  }
+  return s.entidadCreadora?.id === sesion.perfil.entidadId ? null : error(403, 'El documento es de otra entidad: solo se puede consultar.');
+}
+
+/** Validador de entidad: perfil APROBADOR de una entidad que no es la DGTP (Diego, GR Cusco). */
+function esValidadorEntidad(sesion: Sesion | null): boolean {
+  return !!sesion && sesion.perfil.rolCodigo === 'APROBADOR' && sesion.perfil.entidadId !== ENTIDAD_CREADORA.id;
+}
+
+/** Formato de Asignación financiera creado por una entidad: lo valida su validador antes de pasar a la DGTP. */
+function requiereValidacion(s: SolicitudResponse): boolean {
+  return s.catDocumento?.codigo === CODIGO_ASIGNACION && !!s.entidadCreadora?.id && s.entidadCreadora.id !== ENTIDAD_CREADORA.id;
+}
+
+/** Transiciones del validador de entidad y de la DGTP sobre un formato de entidad que requiere validación. */
+const TRANSICIONES_VALIDACION: Record<'VALIDADOR' | 'APROBADOR', Partial<Record<EstadoDocumento, EstadoDocumento[]>>> = {
+  VALIDADOR: { VERIFICADO: ['VALIDADO', 'OBSERVADO', 'RECHAZADO'] },
+  APROBADOR: { VALIDADO: ['APROBADO', 'OBSERVADO', 'RECHAZADO'] },
+};
+
 // ─── Autenticación ─────────────────────────────────────────────────
 
 function respuestaLogin(usuario: UsuarioDemo): LoginResponse {
   const perfilActivo = usuario.perfiles[0];
-  return { accessToken: firmarToken(usuario, perfilActivo), debeCambiarPassword: false, perfilActivo, perfilesDisponibles: usuario.perfiles };
+  const { nombres, apellidoPaterno, apellidoMaterno, email } = usuario;
+  return {
+    accessToken: firmarToken(usuario, perfilActivo),
+    debeCambiarPassword: false,
+    perfilActivo,
+    perfilesDisponibles: usuario.perfiles,
+    usuario: { nombres, apellidoPaterno, apellidoMaterno, email },
+  };
 }
 
 const login: Manejador = ({ req }) => {
-  const { dni, password } = (req.body ?? {}) as { dni?: string; password?: string };
-  const usuario = USUARIOS_DEMO.find((u) => u.dni === dni?.trim());
-  if (!usuario || password !== CONTRASENA_DEMO) return error(401, 'DNI o contraseña incorrectos.');
+  const { email, password } = (req.body ?? {}) as { email?: string; password?: string };
+  const correo = email?.trim().toLowerCase();
+  const usuario = USUARIOS_DEMO.find((u) => u.email.toLowerCase() === correo);
+  if (!usuario || password !== CONTRASENA_DEMO) return error(401, 'Usuario o contraseña incorrectos.');
   return ok(respuestaLogin(usuario));
 };
 
@@ -177,6 +222,7 @@ const tiposDocumento: Manejador = () => ok([
 function visibles(datos: DatosTaller, sesion: Sesion): NotificacionMock[] {
   return datos.notificaciones
     .filter((n) => (n.paraUsuarioId ? n.paraUsuarioId === sesion.usuario.id : n.paraRolCodigo === sesion.perfil.rolCodigo))
+    .filter((n) => !n.paraEntidadId || n.paraEntidadId === sesion.perfil.entidadId)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
@@ -204,7 +250,11 @@ const marcarLeidaDocumento: Manejador = ({ datos, sesion, params }) => {
 
 function notificar(datos: DatosTaller, s: SolicitudResponse, estado: EstadoDocumento, comentario: string | null): void {
   const textos: Partial<Record<EstadoDocumento, { titulo: string; mensaje: string }>> = {
-    VERIFICADO: { titulo: 'Solicitud por aprobar', mensaje: `La solicitud ${s.numero} fue verificada y espera su aprobación.` },
+    VERIFICADO: requiereValidacion(s)
+      ? { titulo: 'Formato por validar', mensaje: `El formato de Asignación Financiera N° ${s.numero} fue verificado y espera su validación.` }
+      : { titulo: 'Solicitud por aprobar', mensaje: `La solicitud ${s.numero} fue verificada y espera su aprobación.` },
+    // MSG-101
+    VALIDADO: { titulo: 'Formato validado', mensaje: `El formato de Asignación Financiera N° ${s.numero} ha sido validado y remitido correctamente a la DGTP.` },
     APROBADO: { titulo: 'Solicitud aprobada', mensaje: `La solicitud ${s.numero} fue aprobada.` },
     OBSERVADO: { titulo: 'Solicitud observada', mensaje: `La solicitud ${s.numero} fue observada: ${comentario ?? 'revise el comentario'}.` },
     RECHAZADO: { titulo: 'Solicitud rechazada', mensaje: `La solicitud ${s.numero} fue rechazada.` },
@@ -212,9 +262,12 @@ function notificar(datos: DatosTaller, s: SolicitudResponse, estado: EstadoDocum
   const texto = textos[estado];
   if (!texto) return;
   // RAUT no tiene aprobador: lo verificado vuelve al mismo creador autorizador.
-  const destino = estado === 'VERIFICADO' && s.catDocumento?.codigo !== CODIGO_AUTORIZACION
-    ? { paraRolCodigo: 'APROBADOR' as const }
-    : { paraUsuarioId: s.creador?.id };
+  // Lo verificado va al validador de la entidad (si requiere validación) o a la DGTP; lo validado, a la DGTP.
+  const destino = estado === 'VALIDADO'
+    ? { paraRolCodigo: 'APROBADOR' as const, paraEntidadId: ENTIDAD_CREADORA.id }
+    : estado === 'VERIFICADO' && s.catDocumento?.codigo !== CODIGO_AUTORIZACION
+      ? { paraRolCodigo: 'APROBADOR' as const, paraEntidadId: requiereValidacion(s) ? s.entidadCreadora?.id : ENTIDAD_CREADORA.id }
+      : { paraUsuarioId: s.creador?.id };
   datos.notificaciones.push({
     id: nuevoId(datos, 'not'),
     tipo: `DOCUMENTO_${estado}`,
@@ -240,13 +293,10 @@ function bandeja(ctx: Contexto, estados?: EstadoDocumento[]): Respuesta {
   const busqueda = (query.get('search') ?? '').trim().toLowerCase();
 
   // Los documentos automáticos (RASA) en REGISTRADO también se listan (en consulta), como pide CP18.
-  let lista = datos.solicitudes.filter((s) => s.entidadCreadora?.id === sesion.perfil.entidadId && s.estado !== 'NUEVO');
+  // Todos ven los documentos de la DGTP y de las entidades; solo la entidad que lo creó lo trabaja (bloqueoEntidad).
+  let lista = datos.solicitudes.filter((s) => s.estado !== 'NUEVO');
   if (estados) lista = lista.filter((s) => estados.includes(s.estado));
   if (tipos.length) lista = lista.filter((s) => tipos.includes(s.catDocumento?.codigo ?? ''));
-  // RN-1044: el creador ve sus propios documentos de saldos iniciales (los automáticos, RASA, los ven todos).
-  if (!estados && sesion.perfil.rolCodigo === 'CREADOR') {
-    lista = lista.filter((s) => s.catDocumento?.codigo !== CODIGO_SALDOS || s.creador?.id === sesion.usuario.id);
-  }
   if (busqueda) {
     // RN-1045: también por cuenta bancaria de los saldos del documento.
     lista = lista.filter((s) =>
@@ -265,7 +315,18 @@ function bandeja(ctx: Contexto, estados?: EstadoDocumento[]): Respuesta {
 }
 
 const bandejaCreador: Manejador = (ctx) => bandeja(ctx);
-const bandejaAprobador: Manejador = (ctx) => bandeja(ctx, ['VERIFICADO', 'OBSERVADO', 'APROBADO', 'RECHAZADO', 'PROCESADO', 'REGISTRADO']);
+const bandejaAprobador: Manejador = (ctx) => {
+  // El validador de la entidad ve todos los formatos (solo trabaja los de su entidad).
+  if (esValidadorEntidad(ctx.sesion)) return bandeja(ctx);
+  const respuesta = bandeja(ctx, ['VERIFICADO', 'VALIDADO', 'OBSERVADO', 'APROBADO', 'RECHAZADO', 'PROCESADO', 'REGISTRADO']);
+  // La DGTP no ve los formatos de entidad que aún esperan la validación de su entidad.
+  if (respuesta.status !== 200) return respuesta;
+  const pendiente = (s: SolicitudResponse) => s.estado === 'VERIFICADO' && requiereValidacion(s);
+  const cuerpo = respuesta.body as SolicitudResponse[] | { data: SolicitudResponse[]; total: number };
+  if (Array.isArray(cuerpo)) return ok(cuerpo.filter((s) => !pendiente(s)));
+  const data = cuerpo.data.filter((s) => !pendiente(s));
+  return ok({ ...cuerpo, data, total: cuerpo.total - (cuerpo.data.length - data.length) });
+};
 
 const detalleSolicitud: Manejador = ({ datos, params }) => {
   const s = buscarSolicitud(datos, params[0]);
@@ -287,8 +348,7 @@ const crearSolicitud: Manejador = ({ req, datos, sesion }) => {
     tipoAccion: dto.tipoAccion ?? 'creacion',
     estado: 'NUEVO',
     asuntoMotivo: `[${dto.organoLinea ?? ''}] ${dto.justificacion ?? ''}`,
-    entidadCreadora: ENTIDAD_CREADORA,
-    unidadCreadora: UNIDAD_CREADORA,
+    ...creadoraDelPerfil(sesion.perfil),
     creador: { id: sesion.usuario.id, nombres: sesion.usuario.nombres, apellidoPaterno: sesion.usuario.apellidoPaterno, apellidoMaterno: sesion.usuario.apellidoMaterno },
     fechaRegistro: ahora,
     createdAt: ahora,
@@ -308,6 +368,8 @@ const actualizarSolicitud: Manejador = ({ req, datos, params, sesion }) => {
   const s = buscarSolicitud(datos, params[0]);
   if (!s) return error(404, 'La solicitud no existe.');
   if (sesion?.perfil.rolCodigo !== 'CREADOR') return error(403, 'Solo el creador puede editar la solicitud.');
+  const bloqueo = bloqueoEntidad(s, sesion);
+  if (bloqueo) return bloqueo;
   if (!['ELABORADO', 'OBSERVADO'].includes(s.estado)) return error(409, 'Solo se edita una solicitud elaborada u observada.');
   const dto = (req.body ?? {}) as { justificacion?: string; organoLinea?: string };
   s.asuntoMotivo = `[${dto.organoLinea ?? ''}] ${dto.justificacion ?? ''}`;
@@ -316,9 +378,11 @@ const actualizarSolicitud: Manejador = ({ req, datos, params, sesion }) => {
   return ok(s);
 };
 
-const guardarTraslado: Manejador = ({ req, datos, params }) => {
+const guardarTraslado: Manejador = ({ req, datos, params, sesion }) => {
   const s = buscarSolicitud(datos, params[0]);
   if (!s) return error(404, 'La solicitud no existe.');
+  const bloqueo = bloqueoEntidad(s, sesion);
+  if (bloqueo) return bloqueo;
   if (s.catDocumento?.codigo !== CODIGO_TRASLADO) return error(409, 'La solicitud no es un traslado entre cuentas de registros.');
   if (!['NUEVO', 'ELABORADO', 'OBSERVADO'].includes(s.estado)) return error(409, 'La solicitud ya no admite cambios.');
   const dto = req.body as TrasladoDatos;
@@ -330,9 +394,11 @@ const guardarTraslado: Manejador = ({ req, datos, params }) => {
   return ok({ message: 'Traslado guardado' });
 };
 
-const guardarAsignacion: Manejador = ({ req, datos, params }) => {
+const guardarAsignacion: Manejador = ({ req, datos, params, sesion }) => {
   const s = buscarSolicitud(datos, params[0]);
   if (!s) return error(404, 'La solicitud no existe.');
+  const bloqueo = bloqueoEntidad(s, sesion);
+  if (bloqueo) return bloqueo;
   if (s.catDocumento?.codigo !== CODIGO_ASIGNACION) return error(409, 'La solicitud no es una asignación financiera.');
   if (!['NUEVO', 'ELABORADO', 'OBSERVADO'].includes(s.estado)) return error(409, 'La solicitud ya no admite cambios.');
   const dto = req.body as AsignacionDatos;
@@ -384,9 +450,11 @@ function validarSaldos(datos: DatosTaller, s: SolicitudResponse): string[] {
   return errores;
 }
 
-const guardarSaldosIniciales: Manejador =({ req, datos, params }) => {
+const guardarSaldosIniciales: Manejador = ({ req, datos, params, sesion }) => {
   const s = buscarSolicitud(datos, params[0]);
   if (!s) return error(404, 'La solicitud no existe.');
+  const bloqueo = bloqueoEntidad(s, sesion);
+  if (bloqueo) return bloqueo;
   if (s.catDocumento?.codigo !== CODIGO_SALDOS) return error(409, 'La solicitud no es de saldos iniciales.');
   if (!['NUEVO', 'ELABORADO', 'OBSERVADO'].includes(s.estado)) return error(409, 'La solicitud ya no admite cambios.');
   const dto = req.body as SaldosInicialesDatos;
@@ -456,6 +524,8 @@ const puedeAutorizar = (sesion: { perfil: { permisos?: string[] } } | null): boo
 const guardarAutorizacion: Manejador = ({ req, datos, params, sesion }) => {
   const s = buscarSolicitud(datos, params[0]);
   if (!s) return error(404, 'La solicitud no existe.');
+  const bloqueo = bloqueoEntidad(s, sesion);
+  if (bloqueo) return bloqueo;
   if (s.catDocumento?.codigo !== CODIGO_AUTORIZACION) return error(409, 'La solicitud no es un documento de autorización.');
   if (!puedeAutorizar(sesion)) return error(403, 'Su perfil no puede registrar autorizaciones excepcionales.');
   if (!['NUEVO', 'ELABORADO'].includes(s.estado)) return error(409, 'La solicitud ya no admite cambios.');
@@ -506,9 +576,11 @@ const guardarAutorizacion: Manejador = ({ req, datos, params, sesion }) => {
   return ok({ message: 'Autorización guardada' });
 };
 
-const subirSustento: Manejador = ({ req, datos, params }) => {
+const subirSustento: Manejador = ({ req, datos, params, sesion }) => {
   const s = buscarSolicitud(datos, params[0]);
   if (!s) return error(404, 'La solicitud no existe.');
+  const bloqueo = bloqueoEntidad(s, sesion);
+  if (bloqueo) return bloqueo;
   const formulario = req.body instanceof FormData ? req.body : null;
   const archivo = formulario?.get('archivo');
   if (!(archivo instanceof File)) return error(400, 'Adjunte un archivo.');
@@ -533,8 +605,10 @@ const subirSustento: Manejador = ({ req, datos, params }) => {
 
 const listarSustentos: Manejador = ({ datos, params }) => ok(buscarSolicitud(datos, params[0])?.sustentos ?? []);
 
-const eliminarSustento: Manejador = ({ datos, params }) => {
+const eliminarSustento: Manejador = ({ datos, params, sesion }) => {
   const s = buscarSolicitud(datos, params[0]);
+  const bloqueo = s ? bloqueoEntidad(s, sesion) : null;
+  if (bloqueo) return bloqueo;
   if (s) {
     s.sustentos = (s.sustentos ?? []).filter((x) => x.id !== params[1]);
     guardarDatos(datos);
@@ -582,10 +656,25 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
   const dto = (req.body ?? {}) as { estadoNuevo?: EstadoDocumento; comentario?: string; motivo?: string };
   const nuevo = dto.estadoNuevo;
   const rol = sesion.perfil.rolCodigo as 'CREADOR' | 'APROBADOR';
+  const validador = esValidadorEntidad(sesion);
+  if (validador) {
+    // El validador de la entidad solo valida, observa o rechaza los formatos de Asignación financiera de su entidad.
+    if (!requiereValidacion(s) || s.entidadCreadora?.id !== sesion.perfil.entidadId) {
+      return error(403, 'Solo puede validar los formatos de Asignación financiera de su entidad.');
+    }
+  } else {
+    const bloqueo = bloqueoEntidad(s, sesion, rol === 'APROBADOR');
+    if (bloqueo) return bloqueo;
+  }
   const esAutorizacion = s.catDocumento?.codigo === CODIGO_AUTORIZACION;
   if (esAutorizacion && !puedeAutorizar(sesion)) return error(403, 'Su perfil no puede registrar autorizaciones excepcionales.');
   const esSaldos = s.catDocumento?.codigo === CODIGO_SALDOS;
-  const permitidos = (esAutorizacion ? TRANSICIONES_AUTORIZACION : esSaldos ? TRANSICIONES_SALDOS[rol] : TRANSICIONES[rol])?.[s.estado] ?? [];
+  const tabla = validador
+    ? TRANSICIONES_VALIDACION.VALIDADOR
+    : rol === 'APROBADOR' && requiereValidacion(s)
+      ? TRANSICIONES_VALIDACION.APROBADOR
+      : esAutorizacion ? TRANSICIONES_AUTORIZACION : esSaldos ? TRANSICIONES_SALDOS[rol] : TRANSICIONES[rol];
+  const permitidos = tabla?.[s.estado] ?? [];
   if (!nuevo || !permitidos.includes(nuevo)) {
     return error(409, `No se puede pasar de ${s.estado} a ${nuevo ?? '—'} con el perfil ${sesion.perfil.rol}.`);
   }
@@ -656,7 +745,8 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
   s.updatedAt = ahora;
   // Traslado (MFD V2 v1.9, 4.6 C): al observar, el documento vuelve a Elaborado. La observación y su motivo quedan en
   // el historial (VERIFICADO → OBSERVADO) y el sistema registra el retorno (OBSERVADO → ELABORADO).
-  if (nuevo === 'OBSERVADO' && s.catDocumento?.codigo === CODIGO_TRASLADO) {
+  // Asignación de una entidad observada por su validador: también vuelve a Elaborado para que la entidad la corrija.
+  if (nuevo === 'OBSERVADO' && (s.catDocumento?.codigo === CODIGO_TRASLADO || (validador && requiereValidacion(s)))) {
     s.historialEstados = [...(s.historialEstados ?? []), filaHistorial(datos, 'OBSERVADO', 'ELABORADO', ahora, USUARIO_SISTEMA, ROL_SISTEMA)];
     s.estado = 'ELABORADO';
   }
@@ -689,21 +779,22 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
 // ─── Proceso de ejemplo ────────────────────────────────────────────
 
 const registrosTraslado: Manejador = ({ datos, sesion }) =>
-  ok(datos.registrosTraslado.filter((r) => !sesion || r.entidadSiglas === sesion.perfil.entidadSiglas));
+  ok(sesion ? datos.registrosTraslado : []);
 
 const saldosDeTraslado: Manejador = ({ datos, sesion, params }) => {
-  const r = datos.registrosTraslado.find((x) => x.id === params[0] && (!sesion || x.entidadSiglas === sesion.perfil.entidadSiglas));
+  const r = datos.registrosTraslado.find((x) => x.id === params[0]);
   return r ? ok(saldosAntesDeTraslado(datos, r)) : error(404, 'No se encontró el registro de traslado.');
 };
 
 const registrosAsignacion: Manejador = ({ datos, sesion }) =>
-  ok(datos.registrosAsignacion.filter((r) => !sesion || r.entidadSiglas === sesion.perfil.entidadSiglas));
+  // Los registros de la DGTP y de las entidades los ven todos.
+  ok(sesion ? datos.registrosAsignacion : []);
 
 const registrosSaldos: Manejador = ({ datos, sesion }) =>
-  ok(datos.registrosSaldos.filter((r) => !sesion || r.entidadSiglas === sesion.perfil.entidadSiglas));
+  ok(sesion ? datos.registrosSaldos : []);
 
 const registrosAutorizacion: Manejador = ({ datos, sesion }) =>
-  ok(datos.registrosAutorizacion.filter((r) => !sesion || r.entidadSiglas === sesion.perfil.entidadSiglas));
+  ok(sesion ? datos.registrosAutorizacion : []);
 
 /**
  * Autorizaciones vigentes para ajustar el saldo inicial: solo para el creador que hace el ajuste (Victoria). Una por cuenta

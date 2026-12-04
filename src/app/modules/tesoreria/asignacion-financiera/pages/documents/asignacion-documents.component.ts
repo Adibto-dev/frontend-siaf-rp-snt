@@ -18,6 +18,8 @@ import { CODIGO_DOCUMENTO, NOMBRE_DOCUMENTO, AsignacionRegistro, NOMBRE_PERIODIC
 
 
 import { RegistroHistorial, RegistroHistorialPanelComponent } from '../../../traspasos-cuentas-registros/components/registro-historial-panel.component';
+import { ENTIDAD_DGTP_ID, etiquetaEntidad } from '../../../../../shared/utils/entidad-cabecera.util';
+import { CurrentUserService } from '../../../../../core/auth/current-user.service';
 
 /** «000032, 000033» para las columnas Origen y Destino. */
 const cuentas = (r: AsignacionRegistro, naturaleza: 'Débito' | 'Crédito'): string =>
@@ -55,6 +57,7 @@ export class AsignacionDocumentsComponent implements OnInit {
   private readonly solicitudesState = inject(SolicitudesStateService);
   private readonly solicitudesFacade = inject(SolicitudesFacadeService);
   private readonly permissions = inject(PermissionService);
+  private readonly currentUser = inject(CurrentUserService);
   private readonly asignacionesApi = inject(AsignacionesApiService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly nuevos = createNewDocumentIdsSignal();
@@ -103,7 +106,9 @@ export class AsignacionDocumentsComponent implements OnInit {
   }
 
   readonly pageConfig = computed((): DocumentsRecordsConfig => {
-    const solicitudes = this.permissions.currentRole() === 'approver'
+    // El validador de la entidad ve todos los formatos (la bandeja que le manda el backend ya trae todos los estados).
+    const esValidador = this.permissions.currentRole() === 'approver' && this.currentUser.user()?.entidadId !== ENTIDAD_DGTP_ID;
+    const solicitudes = this.permissions.currentRole() === 'approver' && !esValidador
       ? this.solicitudesState.bandejaAprobador()
       : this.solicitudesState.bandejaCreador();
     const nuevos = this.nuevos();
@@ -120,7 +125,8 @@ export class AsignacionDocumentsComponent implements OnInit {
         status: s.estado,
         system: 'Tesorería',
         date: s.fecha,
-        entity: s.entidad || '—',
+        entity: etiquetaEntidad(s.entidadCodigo, s.entidad),
+        entidadCodigo: s.entidadCodigo,
         creator: s.creador,
         subject: s.justificacion,
         requesterArea: s.unidad,
@@ -136,6 +142,7 @@ export class AsignacionDocumentsComponent implements OnInit {
       recordId: r.id,
       status: r.estado,
       secuencia: r.secuencia,
+      entity: etiquetaEntidad(r.entidadSiglas),
       cuentaBancaria: r.cuentaBancaria,
       denominacion: cuentaPorNumero(r.cuentaBancaria)?.denominacion ?? '—',
       tipoPeriodicidad: r.periodicidad ? NOMBRE_PERIODICIDAD[r.periodicidad.tipo] : '—',

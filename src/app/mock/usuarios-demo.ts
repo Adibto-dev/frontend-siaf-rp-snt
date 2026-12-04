@@ -1,17 +1,21 @@
 import type { PerfilItem } from '../core/api/auth-api.service';
 
 /**
- * Usuarios de demostración del taller. Entran con su DNI y la contraseña común.
+ * Usuarios de demostración del taller. Entran con su correo y la contraseña común.
  *
  * - Victoria (creador) registra y verifica solicitudes.
  * - Mateo (aprobador) aprueba, observa o rechaza lo verificado.
  * - Santiago (creador autorizador) es el único que crea y autoriza documentos de autorización excepcional (RAUT).
  * - Valentina (visualizador de documentos) solo consulta: ve los documentos y registros, sin ninguna acción.
- * - Ariana tiene los dos perfiles: sirve para mostrar el cambio de perfil desde el menú del usuario.
+ * - Lucía (creador de entidad) y Diego (validador) son de una entidad (Gobierno Regional del Cusco, UE 001): registran y
+ *   validan el formato de asignación financiera antes de remitirlo a la DGTP. Sus flujos se arman después; mientras
+ *   tanto Lucía tiene los permisos del creador y Diego solo consulta.
  *
  * Son datos de ejemplo: no hay contraseñas reales ni se validan contra un servidor.
  */
 export const CONTRASENA_DEMO = 'Demo-DGTP2026';
+
+export type AmbitoUsuario = 'DGTP' | 'ENTIDAD';
 
 export interface UsuarioDemo {
   id: string;
@@ -24,8 +28,12 @@ export interface UsuarioDemo {
   descripcion: string;
   /** Rol que se ve en las cuentas guardadas del login. */
   rol: string;
+  /** Grupo en las cuentas guardadas del login: DGTP (MEF) o una entidad del Estado. */
+  ambito: AmbitoUsuario;
+  /** Entidad y unidad ejecutora que se ven en las cuentas guardadas (solo usuarios de entidad). */
+  entidadCorta?: string;
   perfiles: PerfilItem[];
-  /** Oculto en el panel de usuarios del login (sigue pudiendo entrar con su DNI). Quitarlo para volver a mostrarlo. */
+  /** Oculto en el panel de usuarios del login (sigue pudiendo entrar con su correo). Quitarlo para volver a mostrarlo. */
   oculto?: boolean;
 }
 
@@ -37,9 +45,9 @@ const ENTIDAD = {
   ue: null,
   ueId: null,
   ueSiglas: null,
-  unidad: 'Oficina General de Administración',
-  unidadSigla: 'OGA',
-  unidadId: 'uo-oga',
+  unidad: 'Dirección General del Tesoro Público',
+  unidadSigla: 'DGTP',
+  unidadId: 'uo-dgtp',
   procedimiento: 'Registro de cuentas bancarias',
   procedimientoCodigo: 'RCB',
   nivelAmbito: 'PLIEGO' as const,
@@ -47,8 +55,33 @@ const ENTIDAD = {
   entidadAmbitoCodigo: 'GN',
 };
 
-function perfil(id: string, rolCodigo: 'CREADOR' | 'APROBADOR' | 'VISUALIZADOR', rol: string, perfilFuncional: string): PerfilItem {
-  return { id, ...ENTIDAD, rol, rolCodigo, perfilFuncional };
+/** Entidad de los usuarios de entidad: un gobierno regional con su unidad ejecutora. */
+const ENTIDAD_REGIONAL = {
+  entidad: 'Gobierno Regional del Cusco',
+  entidadId: 'ent-gr-cusco',
+  entidadCodigo: '0446',
+  entidadSiglas: 'GR-CUS',
+  ue: 'Sede Central',
+  ueId: 'ue-gr-cusco-001',
+  ueSiglas: 'UE 001',
+  unidad: 'Oficina de Tesorería',
+  unidadSigla: 'OT',
+  unidadId: 'uo-gr-cusco-ot',
+  procedimiento: 'Asignación financiera',
+  procedimientoCodigo: 'AF',
+  nivelAmbito: 'UE' as const,
+  entidadAmbitoId: 'amb-gr',
+  entidadAmbitoCodigo: 'GR',
+};
+
+function perfil(
+  id: string,
+  rolCodigo: 'CREADOR' | 'APROBADOR' | 'VISUALIZADOR',
+  rol: string,
+  perfilFuncional: string,
+  contexto: typeof ENTIDAD | typeof ENTIDAD_REGIONAL = ENTIDAD,
+): PerfilItem {
+  return { id, ...contexto, rol, rolCodigo, perfilFuncional };
 }
 
 /** Permisos del creador autorizador: los del creador más `authorization.create` (RAUT). */
@@ -66,55 +99,42 @@ export const NOMBRES_ANTERIORES: Record<string, { nombres: string; apellidoPater
   'usr-luis': { nombres: 'Luis', apellidoPaterno: 'Ramírez', apellidoMaterno: 'Soto' },
   'usr-jorge': { nombres: 'Jorge', apellidoPaterno: 'Salas', apellidoMaterno: 'Vega' },
   'usr-rosa': { nombres: 'Rosa', apellidoPaterno: 'Quispe', apellidoMaterno: 'Huamán' },
-  'usr-carla': { nombres: 'Carla', apellidoPaterno: 'Mendoza', apellidoMaterno: 'Ríos' },
 };
 
 export const USUARIOS_DEMO: UsuarioDemo[] = [
   {
     id: 'usr-ana',
     dni: '45872163',
-    email: 'consultor_ucp10@mef.gob.pe',
+    email: 'dgtp-creador@mef.gob.pe',
     nombres: 'Victoria',
     apellidoPaterno: 'Mendoza',
     apellidoMaterno: 'Paredes',
     rol: 'Creador',
+    ambito: 'DGTP',
     descripcion: 'Creador: registra y verifica solicitudes',
     perfiles: [perfil('perfil-ana-creador', 'CREADOR', 'Creador', 'Operador de cuentas bancarias')],
   },
   {
     id: 'usr-luis',
     dni: '70318246',
-    email: 'consultor_ucp11@mef.gob.pe',
+    email: 'dgtp-aprobador@mef.gob.pe',
     nombres: 'Mateo',
     apellidoPaterno: 'Flores',
     apellidoMaterno: 'Gutiérrez',
     rol: 'Aprobador',
+    ambito: 'DGTP',
     descripcion: 'Aprobador: aprueba, observa o rechaza',
     perfiles: [perfil('perfil-luis-aprobador', 'APROBADOR', 'Aprobador', 'Aprobador de cuentas bancarias')],
   },
   {
-    id: 'usr-carla',
-    dni: '41269587',
-    email: 'consultor_ucp12@mef.gob.pe',
-    nombres: 'Ariana',
-    apellidoPaterno: 'Ramírez',
-    apellidoMaterno: 'Vega',
-    rol: 'Creador y aprobador',
-    oculto: true,
-    descripcion: 'Dos perfiles: creador y aprobador (cambia de perfil)',
-    perfiles: [
-      perfil('perfil-carla-creador', 'CREADOR', 'Creador', 'Operador de cuentas bancarias'),
-      perfil('perfil-carla-aprobador', 'APROBADOR', 'Aprobador', 'Aprobador de cuentas bancarias'),
-    ],
-  },
-  {
     id: 'usr-jorge',
     dni: '48219635',
-    email: 'consultor_ucp13@mef.gob.pe',
+    email: 'dgtp-visualizador@mef.gob.pe',
     nombres: 'Valentina',
     apellidoPaterno: 'Espinoza',
     apellidoMaterno: 'Rojas',
     rol: 'Visualizador de documentos',
+    ambito: 'DGTP',
     descripcion: 'Visualizador de documentos: solo consulta, sin acciones',
     perfiles: [
       {
@@ -126,16 +146,49 @@ export const USUARIOS_DEMO: UsuarioDemo[] = [
   {
     id: 'usr-rosa',
     dni: '46153928',
-    email: 'consultor_ucp14@mef.gob.pe',
+    email: 'dgtp-autorizador@mef.gob.pe',
     nombres: 'Santiago',
     apellidoPaterno: 'Castillo',
     apellidoMaterno: 'Vargas',
     rol: 'Creador - Autorizador',
+    ambito: 'DGTP',
     descripcion: 'Creador autorizador: crea y autoriza autorizaciones excepcionales',
     perfiles: [
       {
         ...perfil('perfil-rosa-autorizador', 'CREADOR', 'Creador', 'Creador autorizador'),
         permisos: PERMISOS_CREADOR_AUTORIZADOR,
+      },
+    ],
+  },
+  {
+    id: 'usr-lucia',
+    dni: '43718520',
+    email: 'entidad-creador@mef.gob.pe',
+    nombres: 'Lucía',
+    apellidoPaterno: 'Huamán',
+    apellidoMaterno: 'Quispe',
+    rol: 'Creador',
+    ambito: 'ENTIDAD',
+    entidadCorta: 'GR Cusco – UE 001',
+    descripcion: 'Creador de entidad: registra el formato de asignación financiera',
+    perfiles: [perfil('perfil-lucia-creador', 'CREADOR', 'Creador', 'Creador de entidad', ENTIDAD_REGIONAL)],
+  },
+  {
+    id: 'usr-diego',
+    dni: '47205319',
+    email: 'entidad-validador@mef.gob.pe',
+    nombres: 'Diego',
+    apellidoPaterno: 'Paredes',
+    apellidoMaterno: 'Salazar',
+    rol: 'Validador',
+    ambito: 'ENTIDAD',
+    entidadCorta: 'GR Cusco – UE 001',
+    descripcion: 'Validador: revisa y remite el formato a la DGTP',
+    perfiles: [
+      {
+        ...perfil('perfil-diego-validador', 'APROBADOR', 'Validador', 'Validador de entidad', ENTIDAD_REGIONAL),
+        // Valida, observa o rechaza los formatos de Asignación financiera de su entidad (ve todos los demás).
+        permisos: ['document.validate', 'document.observe', 'document.reject', 'document.read', 'chart_account.read'],
       },
     ],
   },

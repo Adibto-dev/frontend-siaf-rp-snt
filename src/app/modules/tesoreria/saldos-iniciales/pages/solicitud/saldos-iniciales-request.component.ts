@@ -89,6 +89,7 @@ import {
 } from '../../models/saldo-inicial.model';
 
 import { fechaElaboracion } from '../../../../../shared/utils/fecha.util';
+import { entidadDeCabecera, soloConsulta } from '../../../../../shared/utils/entidad-cabecera.util';
 
 /** Lo que se está llenando en «Agregar saldo inicial libro bancos». */
 interface Borrador {
@@ -387,7 +388,10 @@ export class SaldosInicialesRequestComponent implements OnInit, ConSalidaProtegi
 
   readonly headerRole = computed<'creator' | 'approver'>(() => (this.permissions.currentRole() === 'approver' ? 'approver' : 'creator'));
   /** Visualizador de documentos: ve el documento sin ninguna acción. */
-  readonly visualizador = computed(() => this.permissions.currentRole() === 'viewer');
+  /** Solo consulta: visualizador, documento de otra entidad o aprobador que no es de la DGTP. */
+  readonly visualizador = computed(() =>
+    soloConsulta(this.permissions.currentRole(), this.currentUser.user(), this.solicitud()?.entidadCreadora?.id),
+  );
   readonly elaborado = computed(() => this.estado() !== 'NUEVO');
   readonly soloLectura = computed(() => this.elaborado() && !this.editando());
   /** RN-1002: se verifica desde Elaborado; un Observado primero se corrige y graba (vuelve a Elaborado). */
@@ -421,7 +425,8 @@ export class SaldosInicialesRequestComponent implements OnInit, ConSalidaProtegi
   readonly camposEntidad = computed<SolicitudeInfoField[]>(() => [
     { label: 'Fecha', value: fechaElaboracion(this.solicitud()?.historialEstados) },
     { label: 'Ente rector', value: ENTE_RECTOR.toUpperCase() },
-    { label: 'Entidad', value: (this.solicitud()?.entidadCreadora?.nombre ?? this.currentUser.user().entidad ?? this.currentUser.user().office).toUpperCase() },
+    // Entidad: solo si la crea una entidad; en los documentos de la DGTP basta el ente rector.
+    ...entidadDeCabecera(this.solicitud()?.entidadCreadora, this.currentUser.user()),
   ]);
 
   // ── Entidad financiera ────────────────────────────────────────────

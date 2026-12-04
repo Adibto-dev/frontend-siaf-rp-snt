@@ -24,6 +24,7 @@ const documentColumns: DocumentsRecordsColumn[] = [
 
 /** Registros (Figma 24416:106177): procedimiento, responsable, cuenta bancaria, estado y documento. */
 const recordColumns: DocumentsRecordsColumn[] = [
+  { key: 'entity', label: 'Entidad', visibility: 'visible', group: 'default', widthClass: 'w-[160px]' },
   { key: 'procedimiento', label: 'Procedimiento', visibility: 'visible', group: 'default', widthClass: 'w-[260px]' },
   { key: 'usuario', label: 'Usuario', headerGroup: 'Responsable', visibility: 'visible', group: 'default', widthClass: 'w-[110px]' },
   { key: 'dni', label: 'N° documento', headerGroup: 'Responsable', visibility: 'visible', group: 'default', widthClass: 'w-[160px]' },

@@ -81,6 +81,7 @@ import {
   sumar,
   validarTraslado,
 } from '../../models/traslado.model';
+import { entidadDeCabecera, soloConsulta } from '../../../../../shared/utils/entidad-cabecera.util';
 
 const SIMBOLO: Record<string, string> = { PEN: 'S/', USD: 'US$' };
 
@@ -225,7 +226,10 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
 
   readonly headerRole = computed<'creator' | 'approver'>(() => (this.permissions.currentRole() === 'approver' ? 'approver' : 'creator'));
   /** Visualizador de documentos: ve el documento sin ninguna acción. */
-  readonly visualizador = computed(() => this.permissions.currentRole() === 'viewer');
+  /** Solo consulta: visualizador, documento de otra entidad o aprobador que no es de la DGTP. */
+  readonly visualizador = computed(() =>
+    soloConsulta(this.permissions.currentRole(), this.currentUser.user(), this.solicitud()?.entidadCreadora?.id),
+  );
   readonly elaborado = computed(() => this.estado() !== 'NUEVO');
   readonly soloLectura = computed(() => this.elaborado() && !this.editando());
   readonly puedeVerificar = computed(() => ['ELABORADO', 'OBSERVADO'].includes(this.estado()));
@@ -261,6 +265,8 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
   readonly camposEntidad = computed<SolicitudeInfoField[]>(() => [
     { label: 'Fecha', value: fechaElaboracion(this.solicitud()?.historialEstados) },
     { label: 'Ente rector', value: 'DIRECCIÓN GENERAL DEL TESORO PÚBLICO' },
+    // Entidad: solo si la crea una entidad; en los documentos de la DGTP basta el ente rector.
+    ...entidadDeCabecera(this.solicitud()?.entidadCreadora, this.currentUser.user()),
   ]);
 
   // ── Cuenta bancaria ───────────────────────────────────────────────
