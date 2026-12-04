@@ -47,7 +47,7 @@ import { ADMIN_MENU_TREE } from '../../shared/utils/process-tree.util';
   ],
   template: `
     <main class="min-h-screen bg-[var(--sys-color-bg-surfaces-surface-lowest)] text-text">
-      <siaf-navbar class="sticky top-0 z-30 block" [initials]="iniciales()" [userName]="currentUser.name" [officeName]="currentUser.office" (menuClicked)="onNavbarMenuClicked()" />
+      <siaf-navbar class="sticky top-0 z-30 block" [initials]="iniciales()" [userName]="currentUser.name" [fullName]="currentUser.user().nombreCompleto ?? ''" [officeName]="currentUser.office" (menuClicked)="onNavbarMenuClicked()" />
 
       <aside class="fixed bottom-0 left-0 top-14 z-20 hidden lg:block">
         <siaf-sidebar

@@ -8235,6 +8235,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "proyectaContenido": true,
     "entradas": [
       {
+        "nombre": "fullName",
+        "tipo": "string",
+        "porDefecto": "''",
+        "requerida": false,
+        "descripcion": "Nombres y apellidos completos: arriba del menú de perfil (la barra muestra `userName`, más corto)."
+      },
+      {
         "nombre": "homeHref",
         "tipo": "string",
         "porDefecto": "'/panel'",
@@ -8294,12 +8301,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "usar": "- Una sola vez, arriba de todo el armazón autenticado: `siaf-app-shell` la fija con `sticky top-0` y le pasa\n  `userName` y `officeName` de la sesión.\n- Para dar acceso desde cualquier pantalla a las notificaciones (contador en vivo por socket), al cambio de perfil,\n  al tema claro u oscuro y al cierre de sesión.\n- En un armazón reducido, con `showMenu`, `showNotifications` o `showProfile` en false; lo proyectado se pinta antes\n  de la campana.",
     "evitar": "- Como cabecera de una pantalla o de una solicitud: usar `siaf-page-header` o `siaf-solicitude-header`; la barra ya\n  la pinta el armazón y no se repite dentro de una página.\n- En pantallas sin sesión, como el login: lee `AuthService` y el estado de notificaciones por socket.\n- Para un menú de opciones en otra parte: usar `siaf-icon-dropdown-menu` o `siaf-menu`; el menú de usuario está\n  hecho a mano y no se reutiliza.",
     "teclado": "- **Tab**: recorre el botón de menú, el logo, la campana y el perfil. Al abrir el menú de usuario o el panel de\n  notificaciones, el foco entra en su primera opción; salir con Tab los cierra.\n- **Escape**: cierra el desplegable abierto y el foco vuelve a su botón (perfil o campana).\n- **Enter / Espacio**: el botón de menú emite `menuClicked`; la campana y el perfil abren o cierran su desplegable\n  (abrir uno cierra el otro).\n- **Enter** en el logo: va a `homeHref`.\n- **Enter / Espacio** en una opción del menú de usuario: la ejecuta; «Perfil» muestra u oculta la lista de perfiles.",
-    "accesibilidad": "- **Pendiente · 1.3.1 Información y relaciones (A)**: la barra es un `<header>`, pero solo cuenta como región\n  `banner` fuera de `<main>`, y `siaf-app-shell` hoy la pinta dentro.\n- **Pendiente · 1.4.3 Contraste mínimo (AA)**: la barra (`text-brand-white` sobre `bg-brand-primary`, 8.79:1 / 6.67:1)\n  y el menú (`text-neutral-medium` sobre la superficie, 14.53:1 / 12.87:1) cumplen; en oscuro, el perfil activo usa\n  la clase `text-brand-primary` (el azul de fondo de marca) y no llega a 4.5:1.\n- **Pendiente · 1.4.11 Contraste no textual (AA)**: el contorno blanco de los botones de la barra cumple (8.79:1 /\n  6.67:1) y el de las opciones es el azul del kit (`border-states-focus`, 5.35:1 / 10.15:1), pero en oscuro el ícono\n  del perfil activo no llega a 3:1.\n- **2.4.3 Orden del foco (A)**: con `siafFoco`, el menú de usuario y el panel de notificaciones reciben el foco al\n  abrir, cierran con Escape o al salir con Tab, y al elegir tema o perfil el foco vuelve al botón de perfil.\n- **2.4.7 Foco visible (AA)**: contorno de 2 px con `focus-visible` en los botones de la barra y en las opciones del\n  menú; el logo y la lista de perfiles quedan con el anillo del navegador.\n- **Pendiente · 2.5.3 Etiqueta en el nombre (A)**: el botón de perfil muestra las iniciales y, desde `md`, el nombre y\n  la oficina, pero su `aria-label` fijo «Perfil de usuario» los reemplaza: el lector no dice quién inició sesión.\n- **Pendiente · 4.1.2 Nombre, función y valor (A)**: la campana y el perfil publican `aria-expanded`, pero «Abrir\n  menu» no. El menú de usuario es un `role=\"menu\"` hecho a mano: sin flechas, «Perfil» sin `aria-expanded` y\n  perfiles `menuitem` sin `aria-checked` (el activo solo se ve); `siaf-menu` ya trae flechas, Escape y `aria-checked`.\n- **Pendiente · 4.1.3 Mensajes de estado (AA)**: el número de no leídas va en el nombre de la campana\n  («Notificaciones, 3 sin leer») y el badge es `aria-hidden`, pero una notificación nueva no se anuncia: no hay\n  `role=\"status\"` ni `aria-live`.",
+    "accesibilidad": "- **Pendiente · 1.3.1 Información y relaciones (A)**: la barra es un `<header>`, pero solo cuenta como región\n  `banner` fuera de `<main>`, y `siaf-app-shell` hoy la pinta dentro.\n- **Pendiente · 1.4.3 Contraste mínimo (AA)**: la barra (`text-brand-white` sobre `bg-brand-primary`, 8.79:1 / 6.67:1)\n  y el menú (`text-neutral-medium` sobre la superficie, 14.53:1 / 12.87:1) cumplen; en oscuro, el perfil activo usa\n  la clase `text-brand-primary` (el azul de fondo de marca) y no llega a 4.5:1.\n- **Pendiente · 1.4.11 Contraste no textual (AA)**: el contorno blanco de los botones de la barra cumple (8.79:1 /\n  6.67:1) y el de las opciones es el azul del kit (`border-states-focus`, 5.35:1 / 10.15:1), pero en oscuro el ícono\n  del perfil activo no llega a 3:1.\n- **2.4.3 Orden del foco (A)**: con `siafFoco`, el menú de usuario y el panel de notificaciones reciben el foco al\n  abrir, cierran con Escape o al salir con Tab, y al elegir tema o perfil el foco vuelve al botón de perfil.\n- **2.4.7 Foco visible (AA)**: contorno de 2 px con `focus-visible` en los botones de la barra y en las opciones del\n  menú; el logo y la lista de perfiles quedan con el anillo del navegador.\n- **2.5.3 Etiqueta en el nombre (A)**: el botón de perfil muestra las iniciales y, desde `md`, el nombre y la oficina;\n  su `aria-label` «Perfil de usuario: nombre, oficina» incluye ese texto y dice quién inició sesión. Nombre y oficina\n  no llevan tooltip: cortados terminan en «…» y se leen completos arriba del menú; el botón entero usa el puntero de\n  mano.\n- **Pendiente · 4.1.2 Nombre, función y valor (A)**: la campana y el perfil publican `aria-expanded`, pero «Abrir\n  menu» no. El menú de usuario es un `role=\"menu\"` hecho a mano: sin flechas, «Perfil» sin `aria-expanded` y\n  perfiles `menuitem` sin `aria-checked` (el activo solo se ve); `siaf-menu` ya trae flechas, Escape y `aria-checked`.\n- **Pendiente · 4.1.3 Mensajes de estado (AA)**: el número de no leídas va en el nombre de la campana\n  («Notificaciones, 3 sin leer») y el badge es `aria-hidden`, pero una notificación nueva no se anuncia: no hay\n  `role=\"status\"` ni `aria-live`.",
     "figma": [],
     "aria": {
       "roles": [
         "menu",
-        "menuitem"
+        "menuitem",
+        "none"
       ],
       "atributos": [
         "aria-expanded",
@@ -8365,6 +8373,12 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         ]
       },
       {
+        "token": "--sys-color-text-neutral-high",
+        "via": [
+          "var()"
+        ]
+      },
+      {
         "token": "--sys-color-text-neutral-low",
         "via": [
           "var()"
@@ -8393,6 +8407,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "token": "--sys-gap-base-sm",
         "via": [
           "gap-siaf-sm",
+          "pb-siaf-sm",
           "pl-siaf-sm",
           "py-siaf-sm"
         ]
@@ -8401,12 +8416,14 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "token": "--sys-gap-base-xs",
         "via": [
           "pr-siaf-xs",
+          "pt-siaf-xs",
           "py-siaf-xs"
         ]
       },
       {
         "token": "--sys-gap-base-xxs",
         "via": [
+          "gap-siaf-xxs",
           "py-siaf-xxs"
         ]
       },

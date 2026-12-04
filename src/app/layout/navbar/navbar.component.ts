@@ -60,8 +60,10 @@ type ViewTransitionDocument = Document & {
  *   abrir, cierran con Escape o al salir con Tab, y al elegir tema o perfil el foco vuelve al botón de perfil.
  * - **2.4.7 Foco visible (AA)**: contorno de 2 px con `focus-visible` en los botones de la barra y en las opciones del
  *   menú; el logo y la lista de perfiles quedan con el anillo del navegador.
- * - **Pendiente · 2.5.3 Etiqueta en el nombre (A)**: el botón de perfil muestra las iniciales y, desde `md`, el nombre y
- *   la oficina, pero su `aria-label` fijo «Perfil de usuario» los reemplaza: el lector no dice quién inició sesión.
+ * - **2.5.3 Etiqueta en el nombre (A)**: el botón de perfil muestra las iniciales y, desde `md`, el nombre y la oficina;
+ *   su `aria-label` «Perfil de usuario: nombre, oficina» incluye ese texto y dice quién inició sesión. Nombre y oficina
+ *   no llevan tooltip: cortados terminan en «…» y se leen completos arriba del menú; el botón entero usa el puntero de
+ *   mano.
  * - **Pendiente · 4.1.2 Nombre, función y valor (A)**: la campana y el perfil publican `aria-expanded`, pero «Abrir
  *   menu» no. El menú de usuario es un `role="menu"` hecho a mano: sin flechas, «Perfil» sin `aria-expanded` y
  *   perfiles `menuitem` sin `aria-checked` (el activo solo se ve); `siaf-menu` ya trae flechas, Escape y `aria-checked`.
@@ -126,9 +128,9 @@ type ViewTransitionDocument = Document & {
         @if (showProfile) {
           <div class="relative">
             <button
-              class="flex min-w-0 items-center gap-siaf-sm rounded-siaf-md py-siaf-xxs pl-siaf-sm pr-siaf-xs text-left transition hover:bg-[var(--sys-color-bg-states-on-brand-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sys-color-text-brand-white)]"
+              class="flex min-w-0 cursor-pointer items-center gap-siaf-sm rounded-siaf-md py-siaf-xxs pl-siaf-sm pr-siaf-xs text-left transition hover:bg-[var(--sys-color-bg-states-on-brand-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sys-color-text-brand-white)]"
               type="button"
-              aria-label="Perfil de usuario"
+              [attr.aria-label]="'Perfil de usuario: ' + (fullName || userName) + (officeName ? ', ' + officeName : '')"
               [attr.aria-expanded]="userMenuOpen()"
               aria-haspopup="menu"
               (click)="toggleUserMenu(); $event.stopPropagation()"
@@ -137,8 +139,8 @@ type ViewTransitionDocument = Document & {
                 {{ initials }}
               </span>
               <span class="hidden min-w-0 flex-col gap-1 text-[var(--sys-color-text-brand-white)] md:flex">
-                <strong class="siaf-text-body-2-bold truncate leading-none" siafTooltip>{{ userName }}</strong>
-                <span class="siaf-text-caption-1-caps max-w-[200px] truncate leading-none" siafTooltip>{{ officeName }}</span>
+                <strong class="siaf-text-body-2-bold truncate leading-none">{{ userName }}</strong>
+                <span class="siaf-text-caption-1-caps max-w-[200px] truncate leading-none">{{ officeName }}</span>
               </span>
               <siaf-icon class="hidden shrink-0 md:block" name="keyboard_arrow_down" [size]="24" />
             </button>
@@ -154,6 +156,13 @@ type ViewTransitionDocument = Document & {
                 (siafFocoSalida)="userMenuOpen.set(false)"
                 (click)="$event.stopPropagation()"
               >
+                <!-- Quién inició sesión, completo: en la barra el nombre y la oficina pueden cortarse con «…». -->
+                <div class="flex flex-col gap-siaf-xxs border-b border-[var(--sys-color-divider-default)] px-siaf-md pb-siaf-sm pt-siaf-xs" role="none" data-usuario-completo>
+                  <strong class="siaf-text-body-2-bold break-words text-[var(--sys-color-text-neutral-high)]">{{ fullName || userName }}</strong>
+                  @if (officeName) {
+                    <span class="siaf-text-caption-1-caps break-words text-[var(--sys-color-text-neutral-low)]">{{ officeName }}</span>
+                  }
+                </div>
                 <!-- Perfil — abre/cierra selector de rol -->
                 <button
                   class="siaf-text-body-2 flex min-h-12 w-full items-center gap-siaf-md px-siaf-md py-siaf-sm text-left transition hover:bg-surface-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--sys-color-border-states-focus)] disabled:cursor-not-allowed disabled:opacity-40"
@@ -239,6 +248,8 @@ export class NavbarComponent {
   @Input() initials = 'JP';
   @Input() userName = 'Juan Doe Perez Perez';
   @Input() officeName = 'Office name';
+  /** Nombres y apellidos completos: arriba del menú de perfil (la barra muestra `userName`, más corto). */
+  @Input() fullName = '';
   @Input() showMenu = true;
   @Input() showNotifications = true;
   @Input() showProfile = true;

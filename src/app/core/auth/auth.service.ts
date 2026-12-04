@@ -25,6 +25,11 @@ function buildOfficeLabel(p: PerfilItem): string {
 }
 
 /** Nombre visible: nombre y primer apellido de la persona; sin datos de la persona, el rol. */
+/** Nombres y apellidos completos, para el menú de perfil. */
+function nombreCompleto(u: UsuarioSesion | null): string | null {
+  return u ? [u.nombres, u.apellidoPaterno, u.apellidoMaterno].filter(Boolean).join(' ') : null;
+}
+
 function nombreVisible(u: UsuarioSesion | null, p: PerfilItem): string {
   return u ? `${u.nombres.split(/\s+/)[0]} ${u.apellidoPaterno}` : p.rol;
 }
@@ -187,6 +192,7 @@ export class AuthService {
   private hydrateCurrentUser(p: PerfilItem): void {
     this.currentUser.setUser({
       name: nombreVisible(this._usuario(), p),
+      nombreCompleto: nombreCompleto(this._usuario()),
       office: buildOfficeLabel(p),
       entidadId: p.entidadId ?? null,
       entidad: p.entidad ?? null,

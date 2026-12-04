@@ -3,6 +3,8 @@ import { Injectable, signal } from '@angular/core';
 export type CurrentUser = {
   /** Nombre legible del rol o del usuario, según contexto de UI. */
   name: string;
+  /** Nombres y los dos apellidos del usuario (ej. «Victoria Isabel Mendoza Paredes»): el menú de perfil lo muestra entero. */
+  nombreCompleto?: string | null;
   /** Nombre legible de la entidad/UE/unidad principal. */
   office: string;
 
