@@ -7,9 +7,8 @@ import type { PerfilItem } from '../core/api/auth-api.service';
  * - Mateo (aprobador) aprueba, observa o rechaza lo verificado.
  * - Santiago (creador autorizador) es el único que crea y autoriza documentos de autorización excepcional (RAUT).
  * - Valentina (visualizador de documentos) solo consulta: ve los documentos y registros, sin ninguna acción.
- * - Lucía (creador de entidad) y Diego (validador) son de una entidad (Gobierno Regional del Cusco, UE 001): registran y
- *   validan el formato de asignación financiera antes de remitirlo a la DGTP. Sus flujos se arman después; mientras
- *   tanto Lucía tiene los permisos del creador y Diego solo consulta.
+ * - Lucía (creador de entidad) y Diego (validador) son de una entidad (Gobierno Regional del Cusco): registran y
+ *   validan el formato de asignación financiera antes de remitirlo a la DGTP (Diego lo deja Validado).
  *
  * Son datos de ejemplo: no hay contraseñas reales ni se validan contra un servidor.
  */
@@ -55,21 +54,21 @@ const ENTIDAD = {
   entidadAmbitoCodigo: 'GN',
 };
 
-/** Entidad de los usuarios de entidad: un gobierno regional con su unidad ejecutora. */
+/** Entidad de los usuarios de entidad: un gobierno regional. El ámbito es solo la entidad, sin unidad ejecutora. */
 const ENTIDAD_REGIONAL = {
   entidad: 'Gobierno Regional del Cusco',
   entidadId: 'ent-gr-cusco',
   entidadCodigo: '0446',
   entidadSiglas: 'GR-CUS',
-  ue: 'Sede Central',
-  ueId: 'ue-gr-cusco-001',
-  ueSiglas: 'UE 001',
+  ue: null,
+  ueId: null,
+  ueSiglas: null,
   unidad: 'Oficina de Tesorería',
   unidadSigla: 'OT',
   unidadId: 'uo-gr-cusco-ot',
   procedimiento: 'Asignación financiera',
   procedimientoCodigo: 'AF',
-  nivelAmbito: 'UE' as const,
+  nivelAmbito: 'PLIEGO' as const,
   entidadAmbitoId: 'amb-gr',
   entidadAmbitoCodigo: 'GR',
 };
@@ -169,7 +168,7 @@ export const USUARIOS_DEMO: UsuarioDemo[] = [
     apellidoMaterno: 'Quispe',
     rol: 'Creador',
     ambito: 'ENTIDAD',
-    entidadCorta: 'GR Cusco – UE 001',
+    entidadCorta: 'Gobierno Regional del Cusco',
     descripcion: 'Creador de entidad: registra el formato de asignación financiera',
     perfiles: [perfil('perfil-lucia-creador', 'CREADOR', 'Creador', 'Creador de entidad', ENTIDAD_REGIONAL)],
   },
@@ -182,7 +181,7 @@ export const USUARIOS_DEMO: UsuarioDemo[] = [
     apellidoMaterno: 'Salazar',
     rol: 'Validador',
     ambito: 'ENTIDAD',
-    entidadCorta: 'GR Cusco – UE 001',
+    entidadCorta: 'Gobierno Regional del Cusco',
     descripcion: 'Validador: revisa y remite el formato a la DGTP',
     perfiles: [
       {

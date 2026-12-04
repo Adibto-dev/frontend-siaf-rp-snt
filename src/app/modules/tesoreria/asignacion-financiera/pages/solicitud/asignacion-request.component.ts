@@ -465,7 +465,14 @@ Esta acción no se puede deshacer.`;
   });
 
   /** El total supera el saldo disponible del origen. */
-  readonly excedido = computed(() => !!this.origen() && this.totalAsignar() > (this.libretaOrigen()?.saldoDisponible ?? 0));
+  /**
+   * El total supera el saldo del origen. Sin el saldo cargado (al abrir el documento llega después) no se evalúa: un saldo
+   * que aún no llegó no es un saldo 0, y el aviso «Saldo insuficiente» aparecía y se iba.
+   */
+  readonly excedido = computed(() => {
+    const libreta = this.libretaOrigen();
+    return !!this.origen() && !this.cargandoLibretas() && !!libreta && this.totalAsignar() > libreta.saldoDisponible;
+  });
   /** Tooltip del ícono junto al importe a asignar: cuánto supera al saldo disponible del origen. */
   readonly mensajeErrorOrigen = computed(() => {
     const saldo = this.libretaOrigen()?.saldoDisponible ?? 0;

@@ -15,10 +15,10 @@ import { mapRolCodigo } from './role.model';
 import { NotificationsStateService } from '../realtime/notifications-state.service';
 
 /** Ámbito y rol que se ven bajo el nombre: «DGTP · Creador» (DGTP, sin el MEF) o «Gobierno Regional del Cusco · Creador»
- *  (entidad: por ahora sin la unidad ejecutora). */
+ *  (entidad: el ámbito es solo la entidad). */
 function buildOfficeLabel(p: PerfilItem): string {
   const ambito =
-    p.nivelAmbito === 'UE'
+    p.nivelAmbito === 'UE' || (p.entidadId && p.entidadId !== 'ent-mef')
       ? (p.entidad ?? p.entidadSiglas)
       : (p.unidadSigla ?? p.unidad ?? p.entidadSiglas ?? p.entidad);
   return [ambito || 'ENTIDAD ESTADO', p.rol].filter(Boolean).join(' · ');

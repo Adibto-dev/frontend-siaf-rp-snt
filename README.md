@@ -33,8 +33,8 @@ los datos iniciales.
 | Mateo Flores Gutiérrez | `dgtp-aprobador@mef.gob.pe` | DGTP | Aprobador | Aprobar, observar (con comentario) o rechazar lo verificado |
 | Valentina Espinoza Rojas | `dgtp-visualizador@mef.gob.pe` | DGTP | Visualizador de documentos | Solo consulta: ve documentos y registros de todos los procesos, sin ninguna acción ni notificaciones |
 | Santiago Castillo Vargas | `dgtp-autorizador@mef.gob.pe` | DGTP | Creador autorizador | Crea y autoriza (sin aprobador) los documentos de autorización excepcional (RAUT); los demás perfiles solo los consultan |
-| Lucía Huamán Quispe | `entidad-creador@mef.gob.pe` | Entidad (GR Cusco – UE 001) | Creador | Por ahora, lo mismo que el creador de la DGTP (su flujo de asignación financiera está pendiente) |
-| Diego Paredes Salazar | `entidad-validador@mef.gob.pe` | Entidad (GR Cusco – UE 001) | Validador | Valida, observa o rechaza los formatos de Asignación financiera Verificados de su entidad; los Validados pasan a la DGTP. Ve todos los demás en consulta |
+| Lucía Huamán Quispe | `entidad-creador@mef.gob.pe` | Entidad (Gobierno Regional del Cusco) | Creador | Registra y verifica el formato de Asignación financiera de su entidad; lo valida Diego antes de la DGTP |
+| Diego Paredes Salazar | `entidad-validador@mef.gob.pe` | Entidad (Gobierno Regional del Cusco) | Validador | Valida, observa o rechaza los formatos de Asignación financiera Verificados de su entidad; los Validados pasan a la DGTP. Ve todos los demás en consulta |
 
 «Olvidé mi contraseña» también funciona: con el correo de un usuario (por ejemplo `dgtp-creador@mef.gob.pe`) el código de
 verificación es `654321`.

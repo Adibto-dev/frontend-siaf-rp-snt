@@ -796,10 +796,15 @@ Esta acción no se puede deshacer.`;
     });
   }
 
-  /** «Supera el saldo»: lo que debita una cuenta de origen (sumando todos sus pares) pasa su saldo disponible. */
+  /**
+   * «Supera el saldo»: lo que debita una cuenta de origen (sumando todos sus pares) pasa su saldo disponible. Sin el saldo
+   * cargado (al abrir el documento llega después) no se evalúa: un saldo que aún no llegó no es un saldo 0.
+   */
   excedeSaldo(idOrigen: string): boolean {
+    const libreta = this.libretaPorId().get(idOrigen);
+    if (this.cargandoLibretas() || !libreta) return false;
     const debito = this.movimientos().find((m) => m.naturaleza === 'Débito' && m.idCorrelativo === idOrigen)?.importe ?? 0;
-    return debito > (this.libretaPorId().get(idOrigen)?.saldoDisponible ?? 0);
+    return debito > libreta.saldoDisponible;
   }
 
   /** Error del campo de importe: en «por origen» marca todas las filas de la tarjeta cuyo origen se excede; en
