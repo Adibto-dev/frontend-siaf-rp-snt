@@ -513,7 +513,7 @@ describe('mockBackendInterceptor', () => {
         // Totales inventados: el backend los recalcula desde las libretas.
         importeCuenta: 1,
         importeNacional: 1,
-        libretas: [{ idCorrelativo: '0000000212', importe: 50000 }, { idCorrelativo: '0000000213', importe: 50000 }],
+        libretas: [{ idCorrelativo: '0000090212', importe: 50000 }, { idCorrelativo: '0000090213', importe: 50000 }],
       }],
     };
 
@@ -541,7 +541,7 @@ describe('mockBackendInterceptor', () => {
     it('RN-1022: no admite un segundo saldo inicial para una cuenta con saldo aprobado en el periodo', fakeAsync(() => {
       const ana = entrar('45872163');
       const id = crearRsin(ana);
-      const conSaldo = { ...SALDOS, saldos: [{ ...SALDOS.saldos[0], cuentaBancaria: '11040103570200000000', moneda: 'PEN', libretas: [{ idCorrelativo: '0000000202', importe: 10 }] }] };
+      const conSaldo = { ...SALDOS, saldos: [{ ...SALDOS.saldos[0], cuentaBancaria: '11040103570200000000', moneda: 'PEN', libretas: [{ idCorrelativo: '0000004344', importe: 10 }] }] };
       const r = esperar(http.post(`${API}/solicitudes/${id}/saldos-iniciales`, conSaldo, { headers: ana }));
       expect(r.error?.error.message).toContain('ya tiene un saldo inicial aprobado');
     }));

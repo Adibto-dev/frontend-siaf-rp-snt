@@ -1,3 +1,5 @@
+import { ABREVIATURAS } from '../../../../../shared/utils/abreviaturas.util';
+import { asignacionesDe } from '../../../traspasos-cuentas-registros/models/traslado.model';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 
 import { PermissionService } from '../../../../../core/auth/permission.service';
@@ -72,20 +74,25 @@ export class AsignacionDocumentsComponent implements OnInit {
     const r = this.registros().find((x) => x.id === row['recordId']);
     if (!r) return;
     this.registroHistorial.set({
+      registroId: r.id,
       documentoId: r.documentoId,
       numeroDocumento: r.numeroDocumento,
       nombreDocumento: NOMBRE_DOCUMENTO,
       estado: r.estado,
       cuentaBancaria: r.cuentaBancaria,
+      moneda: r.moneda,
+      fechaOperacion: r.fechaRegistro,
+      movimientoInterno: { codigo: 'AF0001', denominacion: 'ASIGNACIÓN FINANCIERA', naturaleza: 'CRÉDITO / DÉBITO', sigla: 'AF' },
+      textos: {
+        seccion: 'Asignación financiera',
+        total: 'Total a asignar',
+        importeOrigen: ABREVIATURAS.importeAsignar,
+        motivo: 'Motivo de la asignación',
+      },
+      campos: [{ caption: 'Periodicidad', value: textoPeriodo(r.periodicidad) }],
       movimientos: r.movimientos,
-      campos: [
-        { caption: 'Cuenta bancaria', value: r.cuentaBancaria },
-        { caption: 'Denominación', value: cuentaPorNumero(r.cuentaBancaria)?.denominacion ?? '—' },
-        { caption: 'Moneda', value: r.moneda },
-        { caption: 'Periodicidad', value: textoPeriodo(r.periodicidad) },
-        { caption: 'Total', value: formatoImporte(r.total) },
-        { caption: 'Secuencia', value: r.secuencia },
-      ],
+      asignaciones: asignacionesDe(r),
+      saldosAntes: () => this.asignacionesApi.saldosAntes(r.id),
     });
   }
 

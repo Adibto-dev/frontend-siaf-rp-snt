@@ -15,22 +15,22 @@ describe('saldo-inicial.model', () => {
       ['11040103570200000000', 'PEN', '0001'],
       ['12073303572000000003', 'USD', '0001'],
     ]);
-    expect(cuentasRegistroDe('12073303572000000003').map((c) => c.idCorrelativo).sort()).toEqual(['0000000212', '0000000213', '0000000214', '0000000300', '0000000301']);
+    expect(cuentasRegistroDe('12073303572000000003').map((c) => c.idCorrelativo).sort()).toEqual(['0000090212', '0000090213', '0000090214', '0000090300', '0000090301']);
     expect(cuentasRegistroDe('11040103570200000000').length + 5).toBe(CUENTAS_REGISTRO.length);
   });
 
-  it('sin descripciones repetidas y el MEF en soles solo con las 43 cuentas del poblado', () => {
+  it('sin descripciones repetidas y el MEF en soles: 42 cuentas de la recaudación y 2 de fuente 2 (hoja DATA)', () => {
     const descripciones = CUENTAS_REGISTRO.map((c) => c.descripcion);
     expect(new Set(descripciones).size).toBe(descripciones.length);
     const delMef = cuentasRegistroDe('11040103570200000000').filter((c) => c.numero.split(' ')[1] === '0009');
-    expect(delMef.length).toBe(43);
-    expect(delMef.every((c) => esCuentaDeRecaudacion(c.idCorrelativo))).toBeTrue();
+    expect(delMef.length).toBe(44);
+    expect(delMef.filter((c) => !esCuentaDeRecaudacion(c.idCorrelativo)).map((c) => c.idCorrelativo).sort()).toEqual(['0000000083', '0000000086']);
   });
 
-  it('la cuenta en soles suma 28 cuentas de demostración con IDs propios (sin las 2 del MEF)', () => {
+  it('la cuenta en soles tiene 224 cuentas de demostración de la muestra del poblado (sin las de los documentos semilla)', () => {
     const demo = cuentasRegistroDe('11040103570200000000').filter((c) => esCuentaDeDemostracion(c.idCorrelativo));
-    expect(demo.length).toBe(28);
-    expect(demo.map((c) => c.idCorrelativo).sort()[0]).toBe('0000000100');
+    expect(demo.length).toBe(224);
+    expect(demo.map((c) => c.idCorrelativo).sort()[0]).toBe('0000000082');
     expect(new Set(CUENTAS_REGISTRO.map((c) => c.idCorrelativo)).size).toBe(CUENTAS_REGISTRO.length);
   });
 

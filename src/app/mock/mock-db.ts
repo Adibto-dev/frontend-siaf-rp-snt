@@ -58,7 +58,7 @@ import { NOMBRES_ANTERIORES, USUARIOS_DEMO, UsuarioDemo } from './usuarios-demo'
  */
 
 const CLAVE = 'taller-siaf-rp:datos';
-const VERSION = 50;
+const VERSION = 51;
 
 export interface NotificacionMock extends NotificacionResponse {
   /** Destinatario: un usuario puntual o, si no hay, todos los perfiles con este rol. */
@@ -392,7 +392,7 @@ const SEMILLAS_SALDOS: SemillaSaldos[] = [
  */
 /**
  * Saldo de una semilla: `total` se reparte entre las cuentas de registro de siempre. Las cuentas de demostración de la
- * Cuenta Única (IDs desde 100) suman además un importe propio (de 50 000 a 470 000), para tener orígenes con saldo en
+ * Cuenta Única (el resto de la muestra del poblado, `esCuentaDeDemostracion`) suman además un importe propio (de 50 000 a 470 000), para tener orígenes con saldo en
  * Traslados y Asignación; el saldo inicial queda con el total de todas. Solo en el saldo inicial, no en los ajustes.
  */
 function saldoSemilla(datos: DatosTaller, cuenta: string, fecha: string, total: number, conDemostracion = false): SaldoInicial {
@@ -689,7 +689,11 @@ export function libretasConSaldo(datos: DatosTaller, cuentaBancaria: string): Li
  * traslados y asignaciones activos registrados antes (por fecha y, a igual fecha, por secuencia). El traslado mismo no
  * cuenta, esté activo o no.
  */
-export function saldosAntesDeTraslado(datos: DatosTaller, registro: TrasladoRegistro): { idCorrelativo: string; saldoAntes: number }[] {
+/** Saldo de cada cuenta de un registro (traslado o asignación) justo antes de él. */
+export function saldosAntesDeTraslado(
+  datos: DatosTaller,
+  registro: Pick<TrasladoRegistro, 'id' | 'movimientos' | 'cuentaBancaria' | 'fechaRegistro' | 'secuencia'>,
+): { idCorrelativo: string; saldoAntes: number }[] {
   const ids = new Set(registro.movimientos.map((m) => m.idCorrelativo));
   const saldo = new Map<string, number>();
   const sumarA = (id: string, importe: number) => { if (ids.has(id)) saldo.set(id, (saldo.get(id) ?? 0) + importe); };
@@ -704,7 +708,7 @@ export function saldosAntesDeTraslado(datos: DatosTaller, registro: TrasladoRegi
     if (antes(t.fechaRegistro) || (t.fechaRegistro === registro.fechaRegistro && t.secuencia < registro.secuencia)) t.movimientos.forEach((m) => sumarA(m.idCorrelativo, firmado(m)));
   }
   for (const a of datos.registrosAsignacion ?? []) {
-    if (a.estado !== 'Activo' || a.cuentaBancaria !== registro.cuentaBancaria || !antes(a.fechaRegistro)) continue;
+    if (a.id === registro.id || a.estado !== 'Activo' || a.cuentaBancaria !== registro.cuentaBancaria || !antes(a.fechaRegistro)) continue;
     a.movimientos.forEach((m) => sumarA(m.idCorrelativo, firmado(m)));
   }
   return [...ids].map((id) => ({ idCorrelativo: id, saldoAntes: redondear(saldo.get(id) ?? 0) }));
@@ -801,22 +805,22 @@ const RO = CUENTA_SOLES;
 const SEMILLAS_TRASLADO: SemillaTraslado[] = [
   { creada: '2026-09-14', estado: 'APROBADO', cuenta: CUT, justificacion: 'Consolidar lo recaudado por IPM e Impuesto al Rodaje en FONCOMUN.',
     procesamiento: 'Procesado',
-    movimientos: [['0000000232', 'Débito', 100000], ['0000000233', 'Débito', 50000], ['0000000234', 'Crédito', 150000]] },
+    movimientos: [['0000017715', 'Débito', 100000], ['0000090233', 'Débito', 50000], ['0000017729', 'Crédito', 150000]] },
   { creada: '2026-09-22', estado: 'APROBADO', cuenta: RO, justificacion: 'Distribuir recursos ordinarios entre dos cuentas de registro.',
     procesamiento: 'Registrado',
-    movimientos: [['0000000245', 'Débito', 10000], ['0000000273', 'Crédito', 6000], ['0000000274', 'Crédito', 4000]] },
+    movimientos: [['0000090245', 'Débito', 10000], ['0000017725', 'Crédito', 6000], ['0000007996', 'Crédito', 4000]] },
   { creada: '2026-11-10', estado: 'APROBADO', cuenta: CUT, justificacion: 'Trasladar recursos de la cuenta de registro 2 a la 3.', procesamiento: 'Pendiente',
-    movimientos: [['0000000233', 'Débito', 5000], ['0000000234', 'Crédito', 5000]] },
+    movimientos: [['0000090233', 'Débito', 5000], ['0000017729', 'Crédito', 5000]] },
   { creada: '2026-11-12', estado: 'APROBADO', cuenta: CUT, justificacion: 'Trasladar recursos de la cuenta de registro 1 a la 3.', procesamiento: 'Rechazado',
-    movimientos: [['0000000232', 'Débito', 7000], ['0000000234', 'Crédito', 7000]] },
+    movimientos: [['0000017715', 'Débito', 7000], ['0000017729', 'Crédito', 7000]] },
   { creada: '2026-10-06', estado: 'RECHAZADO', cuenta: CUT, justificacion: 'Trasladar el saldo de la cuenta de registro 5 a la 6.',
-    movimientos: [['0000000273', 'Débito', 30000], ['0000000237', 'Crédito', 30000]], comentario: '[Información incorrecta] La cuenta de destino no corresponde al recurso.' },
+    movimientos: [['0000017725', 'Débito', 30000], ['0000000317', 'Crédito', 30000]], comentario: '[Información incorrecta] La cuenta de destino no corresponde al recurso.' },
   { creada: '2026-10-20', estado: 'OBSERVADO', cuenta: RO, justificacion: 'Reasignar recursos ordinarios a la cuenta de registro 5.',
-    movimientos: [['0000000215', 'Débito', 3000], ['0000000216', 'Crédito', 3000]], comentario: 'Indique en la justificación el recurso de destino.' },
+    movimientos: [['0000000311', 'Débito', 3000], ['0000090216', 'Crédito', 3000]], comentario: 'Indique en la justificación el recurso de destino.' },
   { creada: '2026-10-28', estado: 'VERIFICADO', cuenta: CUT, justificacion: 'Trasladar recursos de la cuenta de registro 4 a la 5.',
-    movimientos: [['0000000235', 'Débito', 80000], ['0000000273', 'Crédito', 80000]] },
+    movimientos: [['0000004026', 'Débito', 80000], ['0000017725', 'Crédito', 80000]] },
   { creada: '2026-11-03', estado: 'ELABORADO', cuenta: CUT, justificacion: 'Repartir el saldo de la cuenta de registro 6 entre las cuentas 1 y 2.',
-    movimientos: [['0000000237', 'Débito', 20000], ['0000000232', 'Crédito', 12000], ['0000000233', 'Crédito', 8000]] },
+    movimientos: [['0000000317', 'Débito', 20000], ['0000017715', 'Crédito', 12000], ['0000090233', 'Crédito', 8000]] },
 ];
 
 function crearTraslados(datos: DatosTaller): void {
@@ -921,24 +925,24 @@ interface SemillaAsignacion {
 /** Seis documentos de ejemplo: dos aprobados (mueven saldo) y uno en cada estado del flujo. */
 const SEMILLAS_ASIGNACION: SemillaAsignacion[] = [
   { creada: '2026-08-04', estado: 'APROBADO', cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 8 },
-    origen: '0000000232', destinos: [['0000000235', 20000], ['0000000273', 15000]], justificacion: 'Asignar lo recaudado en julio a las cuentas de registro 4 y 5.' },
+    origen: '0000017715', destinos: [['0000004026', 20000], ['0000017725', 15000]], justificacion: 'Asignar lo recaudado en julio a las cuentas de registro 4 y 5.' },
   { creada: '2026-07-10', estado: 'APROBADO', cuenta: RO, periodicidad: { tipo: 'semestral', anio: 2026, mesAsignacion: 7 },
-    origen: '0000000216', destinos: [['0000000264', 1500], ['0000000252', 1000]], justificacion: 'Asignación del primer semestre del FONCOR.' },
+    origen: '0000090216', destinos: [['0000090264', 1500], ['0000090252', 1000]], justificacion: 'Asignación del primer semestre del FONCOR.' },
   { creada: '2026-10-08', estado: 'RECHAZADO', cuenta: CUT, periodicidad: { tipo: 'anual', anio: 2025, mesAsignacion: 10 },
-    origen: '0000000234', destinos: [['0000000237', 40000]], justificacion: 'Asignar lo recaudado en 2025 por recursos determinados.',
+    origen: '0000017729', destinos: [['0000000317', 40000]], justificacion: 'Asignar lo recaudado en 2025 por recursos determinados.',
     comentario: '[Información incorrecta] El mes de asignación no corresponde a la periodicidad anual.' },
   { creada: '2026-10-21', estado: 'OBSERVADO', cuenta: RO, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 10 },
-    origen: '0000000202', destinos: [['0000000262', 2000], ['0000000274', 1000]], justificacion: 'Asignar lo recaudado del FONCOMUN en septiembre a dos cuentas de registro.',
+    origen: '0000004344', destinos: [['0000018204', 2000], ['0000007996', 1000]], justificacion: 'Asignar lo recaudado del FONCOMUN en septiembre a dos cuentas de registro.',
     comentario: 'Detalle en el motivo el destino de los recursos asignados.' },
   { creada: '2026-11-02', estado: 'VERIFICADO', cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
-    origen: '0000000233', destinos: [['0000000235', 10000], ['0000000273', 5000], ['0000000237', 5000]], justificacion: 'Asignar lo recaudado en octubre a tres cuentas de registro.' },
+    origen: '0000090233', destinos: [['0000004026', 10000], ['0000017725', 5000], ['0000000317', 5000]], justificacion: 'Asignar lo recaudado en octubre a tres cuentas de registro.' },
   { creada: '2026-11-12', estado: 'ELABORADO', cuenta: CUT, periodicidad: { tipo: 'semestral', anio: 2026, mesAsignacion: 12 },
-    origen: '0000000234', destinos: [['0000000232', 12000]], justificacion: 'Asignación del segundo semestre de donaciones y transferencias.' },
+    origen: '0000017729', destinos: [['0000017715', 12000]], justificacion: 'Asignación del segundo semestre de donaciones y transferencias.' },
   // GR Cusco: uno verificado que espera la validación de Diego y uno validado que espera a la DGTP.
   { creada: '2026-11-20', estado: 'VERIFICADO', entidad: true, cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
-    origen: '0000000233', destinos: [['0000000273', 3000]], justificacion: 'Asignar lo recaudado por la entidad en octubre a su cuenta de registro.' },
+    origen: '0000090233', destinos: [['0000017725', 3000]], justificacion: 'Asignar lo recaudado por la entidad en octubre a su cuenta de registro.' },
   { creada: '2026-11-24', estado: 'VALIDADO', entidad: true, cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
-    origen: '0000000232', destinos: [['0000000235', 2500]], justificacion: 'Asignar lo recaudado por la entidad en noviembre a su cuenta de registro.' },
+    origen: '0000017715', destinos: [['0000004026', 2500]], justificacion: 'Asignar lo recaudado por la entidad en noviembre a su cuenta de registro.' },
 ];
 
 /** Entidad, unidad, creador y validador de los formatos de entidad de ejemplo (perfiles de Lucía y Diego). */

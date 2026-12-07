@@ -23,4 +23,9 @@ export class AsignacionesApiService {
   listarRegistros(): Observable<AsignacionRegistro[]> {
     return this.http.get<AsignacionRegistro[]>(`${this.base}/asignaciones`);
   }
+
+  /** Saldo de cada cuenta de registro de la asignación justo antes de ella. */
+  saldosAntes(registroId: string): Observable<{ idCorrelativo: string; saldoAntes: number }[]> {
+    return this.http.get<{ idCorrelativo: string; saldoAntes: number }[]>(`${this.base}/asignaciones/${registroId}/saldos`);
+  }
 }

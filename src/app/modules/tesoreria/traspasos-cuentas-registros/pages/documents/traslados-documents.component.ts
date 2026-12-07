@@ -1,3 +1,6 @@
+import { TrasladoCuentasPanelComponent } from '../../components/traslado-cuentas-panel.component';
+import { ABREVIATURAS } from '../../../../../shared/utils/abreviaturas.util';
+import { asignacionesDe } from '../../models/traslado.model';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 
 import { Router } from '@angular/router';
@@ -36,7 +39,7 @@ const tooltipCuentas = (ids: string[]): string =>
 @Component({
   selector: 'siaf-traslados-documents',
   standalone: true,
-  imports: [DocumentsRecordsPageComponent, RegistroHistorialPanelComponent],
+  imports: [DocumentsRecordsPageComponent, RegistroHistorialPanelComponent, TrasladoCuentasPanelComponent],
   template: `
     <siaf-documents-records-page
       [config]="pageConfig()"
@@ -47,6 +50,8 @@ const tooltipCuentas = (ids: string[]): string =>
 
     <!-- Historial del registro (como en saldos iniciales): el documento que lo creó y sus movimientos. -->
     <siaf-registro-historial-panel [registro]="registroHistorial()" (closed)="registroHistorial.set(null)" />
+    <!-- Ver detalle del traslado: solo sus cuentas de origen y destino, como «Saldos iniciales libretas». -->
+    <siaf-traslado-cuentas-panel [registro]="registroCuentas()" (closed)="registroCuentas.set(null)" />
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -64,30 +69,38 @@ export class TrasladosDocumentsComponent implements OnInit {
   /** Registro cuyo historial se ve a pantalla completa. */
   readonly registroHistorial = signal<RegistroHistorial | null>(null);
 
+  /** Registro cuyas cuentas de origen y destino se ven en el panel lateral. */
+  readonly registroCuentas = signal<TrasladoRegistro | null>(null);
+
   onRecordAction({ actionId, row }: DocumentsRecordsRowActionEvent): void {
-    // «Ver cuentas» abre el detalle del registro; el historial, el panel con la línea de tiempo.
+    // «Ver detalle del traslado» abre el panel lateral con sus cuentas; el historial, el panel con la línea de tiempo.
     if (actionId === ACCION_VER_CUENTAS) {
-      void this.router.navigate([RECORD_ROUTE, row['recordId']]);
+      this.registroCuentas.set(this.registros().find((x) => x.id === row['recordId']) ?? null);
       return;
     }
     if (actionId !== ACCION_HISTORIAL_REGISTRO) return;
     const r = this.registros().find((x) => x.id === row['recordId']);
     if (!r) return;
     this.registroHistorial.set({
+      registroId: r.id,
       documentoId: r.documentoId,
       numeroDocumento: r.numeroDocumento,
       nombreDocumento: NOMBRE_DOCUMENTO,
       estado: r.estado,
       cuentaBancaria: r.cuentaBancaria,
+      moneda: r.moneda,
+      fechaOperacion: r.fechaRegistro,
+      movimientoInterno: { codigo: 'TRL001', denominacion: 'TRASLADO ENTRE CUENTAS DE REGISTROS', naturaleza: 'CRÉDITO / DÉBITO', sigla: 'TRL' },
+      textos: {
+        seccion: 'Traslado entre cuentas de registro',
+        total: 'Total a trasladar',
+        importeOrigen: ABREVIATURAS.importeDebitar,
+        motivo: 'Motivo del traslado',
+      },
+      campos: [{ caption: 'Tipo de traslado', value: r.modalidad }],
       movimientos: r.movimientos,
-      campos: [
-        { caption: 'Cuenta bancaria', value: r.cuentaBancaria },
-        { caption: 'Denominación', value: cuentaPorNumero(r.cuentaBancaria)?.denominacion ?? '—' },
-        { caption: 'Moneda', value: r.moneda },
-        { caption: 'Modalidad', value: r.modalidad },
-        { caption: 'Total', value: formatoImporte(r.total) },
-        { caption: 'Secuencia', value: r.secuencia },
-      ],
+      asignaciones: asignacionesDe(r),
+      saldosAntes: () => this.trasladosApi.saldosAntes(r.id),
     });
   }
 

@@ -39,7 +39,7 @@ export const BENEFICIARIOS_RECAUDACION: BeneficiarioRecaudacion[] = [
   { id: 22, codigoEntidad: "0057", entidad: "SUPERINTENDENCIA NACIONAL DE ADUANAS Y DE ADMINISTRACION TRIBUTARIA", enteCodigo: "700", ente: "ADUANAS" },
   { id: 23, codigoEntidad: "0009", entidad: "M. DE ECONOMIA Y FINANZAS", enteCodigo: "702", ente: "RENTA DE ADUANA - LEY 28128" },
   { id: 24, codigoEntidad: "0009", entidad: "M. DE ECONOMIA Y FINANZAS", enteCodigo: "703", ente: "FRASA / F.D.A." },
-  { id: 25, codigoEntidad: "0009", entidad: "M. DE ECONOMIA Y FINANZAS", enteCodigo: "710", ente: "SUNAT INGRESOS VARIOS" },
+  { id: 25, codigoEntidad: "0057", entidad: "SUPERINTENDENCIA NACIONAL DE ADUANAS Y DE ADMINISTRACION TRIBUTARIA", enteCodigo: "710", ente: "SUNAT INGRESOS VARIOS" },
   { id: 26, codigoEntidad: "0009", entidad: "M. DE ECONOMIA Y FINANZAS", enteCodigo: "712", ente: "LEY RENTA ADUANA ESP.CHIMBOTE" },
   { id: 27, codigoEntidad: "0009", entidad: "M. DE ECONOMIA Y FINANZAS", enteCodigo: "713", ente: "CTA. ESP. PECO / D.S. 15-94-EF" },
   { id: 28, codigoEntidad: "0009", entidad: "M. DE ECONOMIA Y FINANZAS", enteCodigo: "714", ente: "SOBRETASA ADVALOREN 5% AD-VALOREN" },

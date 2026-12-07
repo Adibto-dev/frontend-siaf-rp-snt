@@ -1,5 +1,6 @@
 import { BENEFICIARIOS_RECAUDACION } from '../../asignacion-financiera/utils/beneficiarios-recaudacion.data';
-import { DESPLAZAMIENTO_CUENTAS_GENERADAS, beneficiarioRecaudacion, codigoBeneficiario, nombreCuentaRegistro, numerarCuentasRegistro } from '../../asignacion-financiera/utils/clasificacion-cuentas.util';
+import { beneficiarioRecaudacion, cuentaPoblado, nombreCuentaRegistro, numerarCuentasRegistro } from '../../asignacion-financiera/utils/clasificacion-cuentas.util';
+import { CUENTAS_POBLADO } from '../../asignacion-financiera/utils/cuentas-poblado.data';
 
 /**
  * Proceso «Registro de saldos iniciales en libro bancos y libretas de cuentas de registro» (Figma 2.10.6.1.3).
@@ -103,39 +104,22 @@ export const CUENTAS_BANCARIAS: CuentaBancaria[] = [
 export const CUENTA_DEMOSTRACION = CUENTA_SOLES;
 
 /**
- * IDs de las cuentas generadas que van a la cuenta en dólares: las de endeudamiento (semilla 12 a 14, fuente 3, con
- * acreedor y convenio) y dos del MEF en dólares (300 Recursos Ordinarios y 301 Recursos Directamente Recaudados).
+ * Cuentas de registro de la muestra del poblado (hoja DATA) y las sintéticas (`cuentas-poblado.data.ts`), cada una en
+ * su cuenta bancaria: soles (CUT) o dólares.
  */
-const IDS_DOLARES = new Set(['0000000212', '0000000213', '0000000214', '0000000300', '0000000301']);
-
-/**
- * Cuentas generadas: los mismos ID de siempre (8 grupos de 2 a 6, desde el 202), más las dos en dólares (300 y 301).
- * Van a la cuenta en soles salvo las de `IDS_DOLARES`.
- */
-function cuentasGeneradas(): Omit<CuentaRegistro, 'numero'>[] {
-  const ids = Array.from({ length: 8 }, (_, i) =>
-    Array.from({ length: 2 + ((i * 3) % 5) }, (_, j) => String(DESPLAZAMIENTO_CUENTAS_GENERADAS + i * 10 + j + 2).padStart(10, '0')),
-  ).flat().concat('0000000300', '0000000301');
-  return ids.map((id) => ({ idCorrelativo: id, descripcion: nombreCuentaRegistro(id), cuentaBancaria: IDS_DOLARES.has(id) ? CUENTA_DOLARES : CUENTA_SOLES }));
+function cuentasDelPoblado(): Omit<CuentaRegistro, 'numero'>[] {
+  return CUENTAS_POBLADO.map((c) => ({ idCorrelativo: c.id, descripcion: nombreCuentaRegistro(c.id), cuentaBancaria: c.banco === 'D' ? CUENTA_DOLARES : CUENTA_SOLES }));
 }
 
 /**
  * Cuentas de registro con su número (`numerarCuentasRegistro`), ordenadas por número dentro de cada cuenta bancaria:
- * así se listan agrupadas por ámbito institucional, fuente y subfuente, acreedor, convenio y secuencial.
+ * así se listan agrupadas por ámbito institucional, entidad, fuente y subfuente, acreedor, convenio y secuencial.
  */
 export const CUENTAS_REGISTRO: CuentaRegistro[] = distinguirDescripciones(numerarCuentasRegistro(
-  cuentasGeneradas().concat(cuentasDeDemostracion()).filter((c) => !esDelMefEnSoles(c)).concat(cuentasDeRecaudacion()),
+  cuentasDelPoblado().concat(cuentasDeRecaudacion()),
 )).sort((a, b) =>
   CUENTAS_BANCARIAS.findIndex((c) => c.numero === a.cuentaBancaria) - CUENTAS_BANCARIAS.findIndex((c) => c.numero === b.cuentaBancaria)
   || a.numero.localeCompare(b.numero));
-
-/**
- * Cuentas generadas o de demostración del MEF (pliego 0009) en soles: no se crean. Las del MEF en soles son solo las del
- * poblado de beneficiarios (43), así el MEF no se repite con cuentas inventadas. Las de dólares sí quedan.
- */
-function esDelMefEnSoles(c: Omit<CuentaRegistro, 'numero'>): boolean {
-  return c.cuentaBancaria === CUENTA_SOLES && codigoBeneficiario(c.idCorrelativo) === '0009';
-}
 
 /**
  * Si dos cuentas quedan con la misma descripción (mismo recurso y entidad), cada una suma su unidad ejecutora o, si
@@ -151,14 +135,21 @@ function distinguirDescripciones(cuentas: CuentaRegistro[]): CuentaRegistro[] {
 }
 
 /**
- * La cuenta en soles («MEF - DGTP - CUT») lleva 30 cuentas de registros más (IDs desde 000100, aparte de los del resto) para
- * la demostración: con ellas tiene todas las fuentes y subfuentes, grupos y subgrupos y ubicaciones de los filtros de la
- * asignación financiera, y pasa de 25 filas (se ve la paginación). Empiezan sin saldo.
+ * IDs de las cuentas que usan los documentos semilla (traslados, asignaciones y ajustes de `mock-db`): reciben el
+ * reparto del saldo inicial. Se repiten aquí para no importar `mock-db` (dependencia circular).
  */
-/** Cuentas de registros agregadas para la demostración (IDs desde 000100). */
+export const IDS_SEMILLA = new Set([
+  '0000004344', '0000018204', '0000007996', '0000017715', '0000017729', '0000017725', '0000004026', '0000000317', '0000000311',
+  '0000090216', '0000090264', '0000090252', '0000090233', '0000090245',
+]);
+
+/**
+ * Cuentas de demostración: el resto de la muestra del poblado en soles (las que no usan los documentos semilla). Tienen
+ * un importe propio en el saldo inicial, para que haya orígenes con saldo en Traslados y Asignación.
+ */
 export function esCuentaDeDemostracion(idCorrelativo: string): boolean {
-  const n = Number(idCorrelativo);
-  return n >= 100 && n < DESPLAZAMIENTO_CUENTAS_GENERADAS;
+  const c = cuentaPoblado(idCorrelativo);
+  return !!c && c.banco === 'S' && !IDS_SEMILLA.has(idCorrelativo);
 }
 
 /** Cuentas de los beneficiarios de la recaudación (poblado del usuario, ID 1 a 81). Solo se usan en el traslado. */
@@ -175,14 +166,6 @@ function cuentasDeRecaudacion(): Omit<CuentaRegistro, 'numero'>[] {
     idCorrelativo: String(b.id).padStart(10, '0'),
     descripcion: b.ente,
     cuentaBancaria: CUENTA_SOLES,
-  }));
-}
-
-function cuentasDeDemostracion(): Omit<CuentaRegistro, 'numero'>[] {
-  return Array.from({ length: 30 }, (_, k) => ({
-    idCorrelativo: String(100 + k).padStart(10, '0'),
-    descripcion: nombreCuentaRegistro(String(100 + k).padStart(10, '0')),
-    cuentaBancaria: CUENTA_DEMOSTRACION,
   }));
 }
 

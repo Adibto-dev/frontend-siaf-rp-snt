@@ -786,6 +786,11 @@ const saldosDeTraslado: Manejador = ({ datos, sesion, params }) => {
   return r ? ok(saldosAntesDeTraslado(datos, r)) : error(404, 'No se encontró el registro de traslado.');
 };
 
+const saldosDeAsignacion: Manejador = ({ datos, params }) => {
+  const r = datos.registrosAsignacion.find((x) => x.id === params[0]);
+  return r ? ok(saldosAntesDeTraslado(datos, r)) : error(404, 'No se encontró el registro de asignación.');
+};
+
 const registrosAsignacion: Manejador = ({ datos, sesion }) =>
   // Los registros de la DGTP y de las entidades los ven todos.
   ok(sesion ? datos.registrosAsignacion : []);
@@ -854,6 +859,7 @@ const RUTAS: [string, RegExp, Manejador][] = [
   ['GET', /^\/traslados$/, registrosTraslado],
   ['GET', /^\/traslados\/([^/]+)\/saldos$/, saldosDeTraslado],
   ['GET', /^\/asignaciones$/, registrosAsignacion],
+  ['GET', /^\/asignaciones\/([^/]+)\/saldos$/, saldosDeAsignacion],
   ['GET', /^\/saldos-iniciales$/, registrosSaldos],
 ];
 
