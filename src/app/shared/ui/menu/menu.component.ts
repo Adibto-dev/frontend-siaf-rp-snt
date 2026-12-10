@@ -92,7 +92,8 @@ export type MenuDensity = 'standard' | 'compact';
   host: { class: 'relative inline-block align-top' },
   template: `
     <div
-      class="flex flex-col overflow-y-auto rounded-siaf-md bg-[var(--sys-color-bg-surfaces-surface-highest)] py-siaf-xs shadow-siaf-elevation-8"
+      class="flex flex-col overflow-y-auto py-siaf-xs"
+      [class]="integrado ? '' : 'rounded-siaf-md bg-[var(--sys-color-bg-surfaces-surface-highest)] shadow-siaf-elevation-8'"
       role="menu"
       [attr.aria-label]="ariaLabel || null"
       [style.width.px]="width"
@@ -121,6 +122,11 @@ export type MenuDensity = 'standard' | 'compact';
           [attr.aria-haspopup]="item.children?.length || item.hasChildren ? 'menu' : null"
           [attr.aria-expanded]="item.children?.length ? submenu()?.item === item : null"
           [class.bg-[var(--sys-color-bg-states-light-hover)]]="submenu()?.item === item"
+          [class.bg-[var(--sys-color-bg-states-light-selected)]]="elegidaSinMarca(item)"
+          [class.text-[var(--sys-color-text-neutral-activated)]]="elegidaSinMarca(item)"
+          [class.font-bold]="elegidaSinMarca(item)"
+          [attr.aria-current]="elegidaSinMarca(item) ? 'true' : null"
+          [attr.data-elegida]="elegidaSinMarca(item) ? '' : null"
           (mouseenter)="alPasar(item, $event)"
           (focus)="enfocada.set(i)"
           (click)="elegir(item, $event)"
@@ -144,6 +150,8 @@ export type MenuDensity = 'standard' | 'compact';
           <span class="siaf-text-body-2 min-w-0 flex-1 truncate" siafTooltip>{{ item.label }}</span>
           @if (item.children?.length || item.hasChildren || item.trailingIcon) {
             <siaf-icon class="shrink-0 text-[var(--sys-color-icon-states-enabled)]" [name]="item.trailingIcon || 'arrow_right'" [size]="tamIcono" />
+          } @else if (elegidaSinMarca(item)) {
+            <siaf-icon class="shrink-0 text-[var(--sys-color-icon-states-active)]" name="check" [size]="tamIcono" aria-hidden="true" />
           }
         </div>
         @if (item.divider) {
@@ -190,6 +198,8 @@ export class MenuComponent {
   @Input() submenuLeading: 'none' | 'icon' | null = null;
   /** Uso interno: el panel es un submenú (← también lo cierra). */
   @Input() esSubmenu = false;
+  /** Dentro de un panel que ya pone superficie, borde redondeado y sombra (menú con buscador): va sin ellos. */
+  @Input() integrado = false;
 
   @Output() selected = new EventEmitter<string>();
   @Output() selectedValueChange = new EventEmitter<string>();
@@ -223,6 +233,11 @@ export class MenuComponent {
 
   valorDe(item: MenuItem): string {
     return item.value ?? item.label;
+  }
+
+  /** Sin radio ni casilla (`leading` none o icon), la opción de `selectedValue` va con fondo de elegida, negrita y ✓. */
+  elegidaSinMarca(item: MenuItem): boolean {
+    return this.leading !== 'radio' && this.leading !== 'checkbox' && this.selectedValue !== null && this.selectedValue === this.valorDe(item);
   }
 
   estaMarcado(item: MenuItem): boolean {

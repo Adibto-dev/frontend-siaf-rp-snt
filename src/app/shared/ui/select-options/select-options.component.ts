@@ -60,7 +60,8 @@ export interface SelectOption {
   imports: [NgClass, IconComponent, TooltipDirective],
   template: `
     <div
-      class="max-h-72 w-full overflow-y-auto rounded-siaf-md bg-[var(--sys-color-bg-surfaces-floating,var(--sys-color-bg-surfaces-surface))] py-siaf-xs shadow-siaf-elevation-1"
+      class="max-h-72 w-full overflow-y-auto py-siaf-xs"
+      [class]="integrada ? '' : 'rounded-siaf-md bg-[var(--sys-color-bg-surfaces-floating,var(--sys-color-bg-surfaces-surface))] shadow-siaf-elevation-1'"
       role="listbox"
       [attr.aria-multiselectable]="multiple"
     >
@@ -160,6 +161,8 @@ export class SelectOptionsComponent {
   @Input() checkboxes = false;
   /** Con casillas, agrega arriba la fila que marca o desmarca todas («Seleccionar todo»). */
   @Input() selectAllLabel = '';
+  /** Dentro de un panel que ya pone superficie, borde redondeado y sombra (el select con buscador): la lista va sin ellos. */
+  @Input() integrada = false;
 
   @Output() selected = new EventEmitter<string>();
   /** «Seleccionar todo»: `true` para marcar todas las habilitadas, `false` para desmarcarlas. */

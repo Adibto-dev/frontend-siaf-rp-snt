@@ -1,3 +1,4 @@
+import { cuentaPoblado } from '../../asignacion-financiera/utils/clasificacion-cuentas.util';
 import { CUENTAS_BANCARIAS, CUENTAS_REGISTRO, calcularSaldo, conSaldoPrevio, cuentasRegistroDe, esCuentaDeDemostracion, esCuentaDeRecaudacion, formatoImporte, tipoCambio } from './saldo-inicial.model';
 
 describe('saldo-inicial.model', () => {
@@ -38,8 +39,9 @@ describe('saldo-inicial.model', () => {
     expect(new Set(CUENTAS_REGISTRO.map((c) => c.numero)).size).toBe(CUENTAS_REGISTRO.length);
     // ámbito (5) · entidad (4) · UE (3) · fuente.subfuente (1.2) · acreedor (3) · convenio (6) · secuencial (2)
     CUENTAS_REGISTRO.forEach((c) => expect(c.numero).toMatch(/^\d{5} \d{4} \d{3} \d\.\d{2} \d{3} \d{6} \d{2}$/));
+    // Las del poblado llevan su número real tal cual (p. ej. secuencial «00»); las que numera la demo van 01, 02…
     const porPrefijo = new Map<string, string[]>();
-    for (const c of CUENTAS_REGISTRO) {
+    for (const c of CUENTAS_REGISTRO.filter((cuenta) => !cuentaPoblado(cuenta.idCorrelativo))) {
       const prefijo = c.numero.slice(0, -3);
       porPrefijo.set(prefijo, [...(porPrefijo.get(prefijo) ?? []), c.numero.slice(-2)]);
     }

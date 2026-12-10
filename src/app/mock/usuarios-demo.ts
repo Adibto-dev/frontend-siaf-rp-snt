@@ -7,7 +7,7 @@ import type { PerfilItem } from '../core/api/auth-api.service';
  * - Mateo (aprobador) aprueba, observa o rechaza lo verificado.
  * - Santiago (creador autorizador) es el único que crea y autoriza documentos de autorización excepcional (RAUT).
  * - Valentina (visualizador de documentos) solo consulta: ve los documentos y registros, sin ninguna acción.
- * - Lucía (creador de entidad) y Diego (validador) son de una entidad (Gobierno Regional del Cusco): registran y
+ * - Lucía (creador de entidad) y Diego (validador) son de una entidad (Presidencia del Consejo de Ministros): registran y
  *   validan el formato de asignación financiera antes de remitirlo a la DGTP (Diego lo deja Validado).
  *
  * Son datos de ejemplo: no hay contraseñas reales ni se validan contra un servidor.
@@ -54,23 +54,23 @@ const ENTIDAD = {
   entidadAmbitoCodigo: 'GN',
 };
 
-/** Entidad de los usuarios de entidad: un gobierno regional. El ámbito es solo la entidad, sin unidad ejecutora. */
-const ENTIDAD_REGIONAL = {
-  entidad: 'Gobierno Regional del Cusco',
-  entidadId: 'ent-gr-cusco',
-  entidadCodigo: '0446',
-  entidadSiglas: 'GR-CUS',
+/** Entidad de los usuarios de entidad: la Presidencia del Consejo de Ministros (PCM). El ámbito es solo la entidad, sin unidad ejecutora. */
+const ENTIDAD_PCM = {
+  entidad: 'Presidencia del Consejo de Ministros',
+  entidadId: 'ent-pcm',
+  entidadCodigo: '001',
+  entidadSiglas: 'PCM',
   ue: null,
   ueId: null,
   ueSiglas: null,
-  unidad: 'Oficina de Tesorería',
-  unidadSigla: 'OT',
-  unidadId: 'uo-gr-cusco-ot',
+  unidad: 'Oficina General de Administración',
+  unidadSigla: 'OGA',
+  unidadId: 'uo-pcm-oga',
   procedimiento: 'Asignación financiera',
   procedimientoCodigo: 'AF',
   nivelAmbito: 'PLIEGO' as const,
-  entidadAmbitoId: 'amb-gr',
-  entidadAmbitoCodigo: 'GR',
+  entidadAmbitoId: 'amb-gn',
+  entidadAmbitoCodigo: 'GN',
 };
 
 function perfil(
@@ -78,7 +78,7 @@ function perfil(
   rolCodigo: 'CREADOR' | 'APROBADOR' | 'VISUALIZADOR',
   rol: string,
   perfilFuncional: string,
-  contexto: typeof ENTIDAD | typeof ENTIDAD_REGIONAL = ENTIDAD,
+  contexto: typeof ENTIDAD | typeof ENTIDAD_PCM = ENTIDAD,
 ): PerfilItem {
   return { id, ...contexto, rol, rolCodigo, perfilFuncional };
 }
@@ -168,9 +168,9 @@ export const USUARIOS_DEMO: UsuarioDemo[] = [
     apellidoMaterno: 'Quispe',
     rol: 'Creador',
     ambito: 'ENTIDAD',
-    entidadCorta: 'Gobierno Regional del Cusco',
+    entidadCorta: 'Presidencia del Consejo de Ministros',
     descripcion: 'Creador de entidad: registra el formato de asignación financiera',
-    perfiles: [perfil('perfil-lucia-creador', 'CREADOR', 'Creador', 'Creador de entidad', ENTIDAD_REGIONAL)],
+    perfiles: [perfil('perfil-lucia-creador', 'CREADOR', 'Creador', 'Creador de entidad', ENTIDAD_PCM)],
   },
   {
     id: 'usr-diego',
@@ -181,11 +181,11 @@ export const USUARIOS_DEMO: UsuarioDemo[] = [
     apellidoMaterno: 'Salazar',
     rol: 'Validador',
     ambito: 'ENTIDAD',
-    entidadCorta: 'Gobierno Regional del Cusco',
+    entidadCorta: 'Presidencia del Consejo de Ministros',
     descripcion: 'Validador: revisa y remite el formato a la DGTP',
     perfiles: [
       {
-        ...perfil('perfil-diego-validador', 'APROBADOR', 'Validador', 'Validador de entidad', ENTIDAD_REGIONAL),
+        ...perfil('perfil-diego-validador', 'APROBADOR', 'Validador', 'Validador de entidad', ENTIDAD_PCM),
         // Valida, observa o rechaza los formatos de Asignación financiera de su entidad (ve todos los demás).
         permisos: ['document.validate', 'document.observe', 'document.reject', 'document.read', 'chart_account.read'],
       },

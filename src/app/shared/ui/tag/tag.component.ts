@@ -151,6 +151,9 @@ export class TagComponent {
     'border-[var(--sys-color-border-states-enabled)] bg-[var(--sys-color-bg-states-light-focus)] [background-image:linear-gradient(var(--sys-color-bg-states-light-dragged),var(--sys-color-bg-states-light-dragged))] text-[var(--sys-color-text-neutral-medium)] shadow-siaf-elevation-1';
   private static readonly ARRASTRADO_ELEGIDO =
     'border-transparent bg-[var(--sys-color-bg-states-light-activated)] [background-image:linear-gradient(var(--sys-color-bg-states-light-dragged),var(--sys-color-bg-states-light-dragged))] text-[var(--sys-color-text-neutral-activated)] shadow-siaf-elevation-1';
+  /** Filtro con su menú abierto (sin valor): borde activo y fondo de foco, para saber qué menú se está viendo. */
+  private static readonly ABIERTO =
+    'border-[var(--sys-color-border-states-active)] bg-[var(--sys-color-bg-states-light-focus)] text-[var(--sys-color-text-neutral-activated)]';
   private static readonly DESHABILITADO_SIN_ELEGIR =
     'border-[var(--sys-color-border-states-disabled)] bg-transparent text-[var(--sys-color-text-neutral-disabled)]';
   private static readonly DESHABILITADO_ELEGIDO =
@@ -183,13 +186,13 @@ export class TagComponent {
       ? this.elegido ? TagComponent.DESHABILITADO_ELEGIDO : TagComponent.DESHABILITADO_SIN_ELEGIR
       : this.dragged
         ? this.elegido ? TagComponent.ARRASTRADO_ELEGIDO : TagComponent.ARRASTRADO_SIN_ELEGIR
-        : this.elegido ? TagComponent.ELEGIDO : TagComponent.SIN_ELEGIR;
+        : this.elegido ? TagComponent.ELEGIDO : this.expanded ? TagComponent.ABIERTO : TagComponent.SIN_ELEGIR;
     return `${alto} ${texto} ${estado}`;
   }
 
   get claseIcono(): string {
     if (this.disabled) return 'text-[var(--sys-color-icon-states-disabled)]';
-    return this.elegido ? 'text-[var(--sys-color-icon-states-active)]' : 'text-[var(--sys-color-icon-states-enabled)]';
+    return this.elegido || this.expanded ? 'text-[var(--sys-color-icon-states-active)]' : 'text-[var(--sys-color-icon-states-enabled)]';
   }
 
   pulsar(evento: MouseEvent): void {

@@ -53,7 +53,7 @@ const recordColumns: DocumentsRecordsColumn[] = [
   { key: 'number', label: 'Número', headerGroup: 'Documentos', visibility: 'visible', group: 'default', widthClass: 'w-[280px]' },
   { key: 'descripcionDocumento', label: 'Descripción', headerGroup: 'Documentos', visibility: 'visible', group: 'default', widthClass: 'w-[260px]' },
   { key: 'secuencia', label: ABREVIATURAS.secuencia.abreviatura, tooltip: ABREVIATURAS.secuencia.termino, visibility: 'hidden', group: 'more', widthClass: 'w-[100px]' },
-  { key: 'modalidad', label: 'Modalidad', visibility: 'hidden', group: 'more', widthClass: 'w-[120px]' },
+  { key: 'tipoTraslado', label: 'Tipo de traslado', visibility: 'hidden', group: 'more', widthClass: 'w-[260px]' },
   { key: 'denominacion', label: 'Denominación', visibility: 'hidden', group: 'more', widthClass: 'w-[260px]' },
   // Fijas a la derecha, junto a las acciones, al desplazar la tabla (van al final por eso).
   { key: 'importeCuenta', label: ABREVIATURAS.importeCuenta.abreviatura, tooltip: ABREVIATURAS.importeCuenta.termino, headerGroup: ABREVIATURAS.importeDebitar.abreviatura, headerGroupTooltip: ABREVIATURAS.importeDebitar.termino, visibility: 'visible', group: 'default', widthClass: 'w-[160px]', align: 'right', stickyRight: true },
@@ -120,14 +120,12 @@ export const TRASLADOS_DOCUMENTS_CONFIG: DocumentsRecordsConfig = {
   recordFilter2Options: ['PEN', 'USD'],
   recordFilterCampoOptions: [
     { label: 'Cuenta bancaria', value: 'cuentaBancaria' },
-    { label: 'Modalidad', value: 'modalidad' },
+    { label: 'Tipo de traslado', value: 'tipoTraslado' },
     { label: 'Moneda', value: 'moneda' },
   ],
   recordFilterValorOptions: [
-    { label: '1 a 1', value: '1 a 1' },
-    { label: '1 a N', value: '1 a N' },
-    { label: 'N a 1', value: 'N a 1' },
-    { label: 'N a N', value: 'N a N' },
+    { label: 'Por cuenta de registro de origen', value: 'Por cuenta de registro de origen' },
+    { label: 'Por cuenta de registro de destino', value: 'Por cuenta de registro de destino' },
     { label: 'PEN', value: 'PEN' },
     { label: 'USD', value: 'USD' },
   ],

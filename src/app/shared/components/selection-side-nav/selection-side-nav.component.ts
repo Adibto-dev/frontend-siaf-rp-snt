@@ -201,6 +201,8 @@ export type SelectionMode = 'single' | 'multiple';
               (valueChange)="searchChange.emit($event)"
               (filter)="filtrosAbiertos.set(!filtrosAbiertos())"
             />
+            <!-- Filtros rápidos (p. ej. siaf-filter-pill), debajo del buscador. -->
+            <div class="shrink-0 empty:hidden [&>*]:mt-siaf-sm"><ng-content select="[filtrosRapidos]" /></div>
 
             @if (filterChips.length > 0 && !filtrosVisibles()) {
               <siaf-consultas-filtros-chips

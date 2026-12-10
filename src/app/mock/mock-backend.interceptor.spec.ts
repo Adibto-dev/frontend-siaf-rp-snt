@@ -88,9 +88,39 @@ describe('mockBackendInterceptor', () => {
       const tipo = tipos.find((t) => t.codigo === 'RTCR')!;
       const creada = esperar(http.post<SolicitudResponse>(`${API}/solicitudes`, { tipoDocumentoId: tipo.id, tipoAccion: 'creacion', organoLinea: 'DGTP', justificacion: 'Traslado de prueba' }, { headers }));
       const id = creada.valor!.id;
-      esperar(http.post(`${API}/solicitudes/${id}/traslado`, datos, { headers }));
+      // Tipo de traslado y período AAAA-MM: obligatorios desde el MFD v1.12.
+      esperar(http.post(`${API}/solicitudes/${id}/traslado`, { forma: 'origen', periodo: '2026-12', ...datos }, { headers }));
       return id;
     }
+
+    it('tipo de traslado (RN-1045): por origen no admite varios orígenes (N a N tampoco existe)', fakeAsync(() => {
+      const ana = entrar('45872163');
+      const libretas = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!;
+      const [o1, o2, d1] = libretas.filter((l) => l.saldoDisponible > 100);
+      const id = crearTraslado(ana, { cuentaBancaria: CUT, movimientos: [
+        { idCorrelativo: o1.idCorrelativo, naturaleza: 'Débito', importe: 50 },
+        { idCorrelativo: o2.idCorrelativo, naturaleza: 'Débito', importe: 50 },
+        { idCorrelativo: d1.idCorrelativo, naturaleza: 'Crédito', importe: 100 },
+      ] });
+      esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
+      const verificar = esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
+      expect((verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.campo)).toContain('Tipo de traslado');
+    }));
+
+    it('concurrencia (RN-1039): otro creador no edita un traslado en uso hasta que se libere', fakeAsync(() => {
+      const ana = entrar('45872163');
+      const libretas = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!;
+      const [o, d] = libretas.filter((l) => l.saldoDisponible > 100);
+      const id = crearTraslado(ana, { cuentaBancaria: CUT, movimientos: [{ idCorrelativo: o.idCorrelativo, naturaleza: 'Débito', importe: 10 }, { idCorrelativo: d.idCorrelativo, naturaleza: 'Crédito', importe: 10 }] });
+      esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
+      expect(esperar(http.post(`${API}/traslados/${id}/bloqueo`, {}, { headers: ana })).error).toBeUndefined();
+      const otro = entrar('46153928');
+      const enUso = esperar(http.post(`${API}/traslados/${id}/bloqueo`, {}, { headers: otro }));
+      expect(enUso.error?.status).toBe(409);
+      expect(enUso.error?.error.message).toBe('El documento se encuentra en uso por otro usuario');
+      esperar(http.delete(`${API}/traslados/${id}/bloqueo`, { headers: ana }));
+      expect(esperar(http.post(`${API}/traslados/${id}/bloqueo`, {}, { headers: otro })).error).toBeUndefined();
+    }));
 
     it('estado de procesamiento: las semillas traen Procesado, Registrado, Pendiente y Rechazado (Inactivo, documento Rechazado)', fakeAsync(() => {
       const ana = entrar('45872163');
@@ -179,7 +209,7 @@ describe('mockBackendInterceptor', () => {
       const verificar = esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
       const reglas = (verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.regla);
       expect(verificar.error?.status).toBe(400);
-      expect(reglas).toContain('El débito de cada origen no supera su saldo disponible.');
+      expect(reglas).toContain('El débito de cada origen no supera su saldo contable.');
       expect(reglas).toContain('El total de débitos es igual al total de créditos.');
       expect(esperar(http.get<SolicitudResponse>(`${API}/solicitudes/${id}`, { headers: ana })).valor?.estado).toBe('ELABORADO');
     }));
@@ -201,12 +231,13 @@ describe('mockBackendInterceptor', () => {
         cuentaBancaria: CUT,
         periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
         movimientos: movimientosAsignacion(origen, asignaciones),
+        clasificadorIngreso: '1.4.1.4.1.1',
         asignaciones,
         ...extra,
       };
     }
 
-    it('trae ocho documentos de ejemplo (dos de GR Cusco) y dos registros aprobados', fakeAsync(() => {
+    it('trae ocho documentos de ejemplo (dos de la PCM) y dos registros aprobados', fakeAsync(() => {
       const ana = entrar('45872163');
       const bandeja = esperar(http.get<{ total: number }>(`${API}/solicitudes/bandeja-creador?tipos=RAFI&page=1&limit=25`, { headers: ana })).valor!;
       expect(bandeja.total).toBe(8);
@@ -250,7 +281,7 @@ describe('mockBackendInterceptor', () => {
       const campos = (verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.campo);
       expect(verificar.error?.status).toBe(400);
       expect(campos).toContain('Periodicidad');
-      expect((verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.regla)).toContain('El débito de cada origen no supera su saldo disponible.');
+      expect((verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.regla)).toContain('El débito de cada origen no supera su saldo contable.');
     }));
 
     it('todos ven todos los documentos, pero solo la entidad que lo creó lo trabaja y solo la DGTP aprueba', fakeAsync(() => {

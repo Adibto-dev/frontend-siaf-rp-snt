@@ -1,3 +1,4 @@
+import { CODIGOS_ANTERIORES_DGTP } from './codigos-anteriores-dgtp.data';
 import type { TextFieldOption } from '../../../../shared/ui/text-field/text-field.component';
 import { BENEFICIARIOS_RECAUDACION, BeneficiarioRecaudacion } from './beneficiarios-recaudacion.data';
 import { CUENTAS_POBLADO, CuentaPoblado } from './cuentas-poblado.data';
@@ -296,6 +297,7 @@ export interface FiltrosCuenta {
   area: string;
   departamento: string;
   provincia: string;
+  /** Distrito: selección múltiple, unidos con `SEPARADOR_FILTRO` como la Entidad. */
   distrito: string;
   /**
    * Entidad (beneficiario: código y nombre): selección múltiple; las elegidas van unidas con `SEPARADOR_FILTRO` y la
@@ -324,11 +326,14 @@ export function cumpleFiltros(idCorrelativo: string, f: FiltrosCuenta, nombre = 
   return (Object.keys(f) as (keyof FiltrosCuenta)[])
     .filter((campo) => campo !== 'descripcionFuente' && campo !== 'descripcionEntidad')
     .every((campo) =>
-      !f[campo] || (campo === 'beneficiario' ? valoresFiltro(f[campo]).includes(c.beneficiario) : c[campo as keyof ClasificacionCuenta] === f[campo]),
+      !f[campo] || (FILTROS_MULTIPLES.includes(campo) ? valoresFiltro(f[campo]).includes(c.beneficiario) : c[campo as keyof ClasificacionCuenta] === f[campo]),
     );
 }
 
-/** Separador de los valores de un filtro de selección múltiple (Entidad). */
+/** Filtros de selección múltiple (con casillas): la cuenta cumple si coincide con cualquiera de los elegidos. */
+export const FILTROS_MULTIPLES: (keyof FiltrosCuenta)[] = ['beneficiario', 'distrito'];
+
+/** Separador de los valores de un filtro de selección múltiple (Entidad, Distrito). */
 export const SEPARADOR_FILTRO = '|';
 
 /** Valores elegidos en un filtro de selección múltiple. */
@@ -349,33 +354,16 @@ export const DEPENDIENTES: Partial<Record<keyof FiltrosCuenta, (keyof FiltrosCue
   provincia: ['distrito'],
 };
 
-/** Campos de los que depende cada filtro: solo ellos acotan sus opciones. */
-const PADRES: Record<keyof FiltrosCuenta, (keyof FiltrosCuenta)[]> = {
-  descripcionFuente: [],
-  descripcionEntidad: [],
-  fuente: [],
-  subfuente: ['fuente'],
-  concepto: ['fuente', 'subfuente'],
-  grupo: [],
-  subgrupo: ['grupo'],
-  area: ['grupo', 'subgrupo'],
-  departamento: ['subgrupo'],
-  provincia: ['subgrupo', 'departamento'],
-  distrito: ['subgrupo', 'departamento', 'provincia'],
-  beneficiario: ['grupo', 'subgrupo'],
-};
-
 /**
- * Opciones de un filtro: los valores de las cuentas del panel que cumplen sus campos padre (Sub fuente según Fuente, Concepto según Sub fuente, Sub grupo según Grupo;
- * Provincia y Distrito según la ubicación). Con un Beneficiario elegido, todas se acotan a sus cuentas; Beneficiario lo
- * arma quien lo usa con las cuentas que cumplen los demás filtros (ver traslado).
+ * Opciones de un filtro: los valores de las cuentas del panel que cumplen **todos los demás filtros** elegidos (búsqueda
+ * por facetas, 2026-12-10): al elegir una Fuente, Grupo y Ubicación muestran solo valores con cuentas de esa fuente, y
+ * así con cada filtro. No cuentan el propio campo ni los que dependen de él (si no, una lista se reduciría a su propio
+ * valor). El buscador de la tabla no acota las opciones. Beneficiario lo arma quien lo usa (ver traslado).
  */
 export function opcionesFiltro(ids: string[], f: FiltrosCuenta, campo: keyof ClasificacionCuenta & keyof FiltrosCuenta): TextFieldOption[] {
-  const cumplePadres = (id: string) => {
-    const c = clasificacionDe(id);
-    return PADRES[campo].every((padre) => !f[padre] || c[padre as keyof ClasificacionCuenta] === f[padre]);
-  };
-  const valores = new Set(ids.filter(cumplePadres).map((id) => clasificacionDe(id)[campo]).filter(Boolean));
+  const otros: FiltrosCuenta = { ...f, [campo]: '' };
+  for (const dep of DEPENDIENTES[campo] ?? []) otros[dep] = '';
+  const valores = new Set(ids.filter((id) => cumpleFiltros(id, otros)).map((id) => clasificacionDe(id)[campo]).filter(Boolean));
   return [...valores].sort((a, b) => a.localeCompare(b, 'es', { numeric: true })).map((v) => ({ label: v, value: v }));
 }
 
@@ -423,7 +411,7 @@ export function etiquetasDeFiltros(f: FiltrosCuenta): { key: keyof FiltrosCuenta
     key: campo,
     label: ETIQUETAS_FILTRO[campo],
     // El concepto se muestra sin su código, como en su lista.
-    values: campo === 'beneficiario'
+    values: FILTROS_MULTIPLES.includes(campo)
       ? valoresFiltro(f[campo])
       : [campo === 'concepto' ? f[campo].split(' - ').slice(1).join(' - ') || f[campo] : f[campo]],
   }));
@@ -432,4 +420,16 @@ export function etiquetasDeFiltros(f: FiltrosCuenta): { key: keyof FiltrosCuenta
 /** Quita un filtro y los que dependen de él (Fuente → Sub fuente → Concepto…), como al cambiarlo en el formulario. */
 export function quitarFiltro(f: FiltrosCuenta, campo: keyof FiltrosCuenta): FiltrosCuenta {
   return { ...f, [campo]: '', ...Object.fromEntries((DEPENDIENTES[campo] ?? []).map((d) => [d, ''])) };
+}
+
+/**
+ * Código anterior DGTP (Sec. ejecutora del SIAF-SP) de la cuenta; '' si no tiene (dato opcional). Es un dato de cada
+ * cuenta, no de la entidad: el MEF tiene cuentas en las UE 5000, 1439 y 47. Sale de la fila del poblado (hoja SUNAT o
+ * DATA); si la cuenta no lo trae, se usa el de su entidad (`CODIGOS_ANTERIORES_DGTP`).
+ */
+export function codigoAnteriorDgtp(idCorrelativo: string): string {
+  const propio = beneficiarioRecaudacion(idCorrelativo)?.codigoUeSiafSp ?? cuentaPoblado(idCorrelativo)?.ueSiafSp;
+  if (propio) return propio;
+  const [ambito, entidad, ue] = prefijoCuentaRegistro(idCorrelativo).split(' ');
+  return CODIGOS_ANTERIORES_DGTP[`${ambito ?? ''}${entidad ?? ''}${ue ?? ''}`] ?? '';
 }

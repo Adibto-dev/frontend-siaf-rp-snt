@@ -10,6 +10,7 @@ import {
   PREFIJO_NUMERO as PREFIJO_TRASLADO,
   TrasladoRegistro,
   modalidad,
+  tipoTrasladoDe,
   sumar,
 } from '../modules/tesoreria/traspasos-cuentas-registros/models/traslado.model';
 import {
@@ -58,7 +59,7 @@ import { NOMBRES_ANTERIORES, USUARIOS_DEMO, UsuarioDemo } from './usuarios-demo'
  */
 
 const CLAVE = 'taller-siaf-rp:datos';
-const VERSION = 51;
+const VERSION = 56;
 
 export interface NotificacionMock extends NotificacionResponse {
   /** Destinatario: un usuario puntual o, si no hay, todos los perfiles con este rol. */
@@ -89,6 +90,8 @@ export interface DatosTaller {
   /** Secuencia que se asigna a cada asignación financiera al aprobarse. */
   secuenciaAsignacion: number;
   secuencia: number;
+  /** Concurrencia (RN-1039): documento en edición → quién lo tiene tomado. Se libera al grabar o cancelar. */
+  bloqueos?: Record<string, { usuarioId: string; nombre: string; desde: string }>;
 }
 
 export const TIPO_DOCUMENTO = { id: 'td-rtcr', codigo: CODIGO_DOCUMENTO, nombre: NOMBRE_DOCUMENTO };
@@ -727,6 +730,8 @@ export function registrarTraslado(datos: DatosTaller, s: SolicitudResponse, fech
     movimientos: d.movimientos,
     moneda: cuentaPorNumero(d.cuentaBancaria)?.moneda ?? 'PEN',
     modalidad: modalidad(d.movimientos) ?? '1 a 1',
+    forma: d.forma ?? tipoTrasladoDe(d) ?? 'origen',
+    periodo: d.periodo,
     total: sumar(d.movimientos, 'Débito'),
     entidadSiglas: s.entidadCreadora?.siglas ?? '',
     documentoId: s.id,
@@ -735,7 +740,30 @@ export function registrarTraslado(datos: DatosTaller, s: SolicitudResponse, fech
     procesamiento: 'Pendiente',
     procesamientoEn: fecha,
     procesamientoAutomatico: true,
+    // Sección J: una única solicitud al Motor, con lo reservado por cada origen.
+    solicitudProcesamiento: {
+      identificador: `SOL-TRL-${String(datos.secuenciaTraslado).padStart(6, '0')}`,
+      numeroDocumento: null,
+      fechaEnvio: fecha,
+      fechaProcesamiento: null,
+      codigoError: null,
+      descripcionError: null,
+      reservado: d.movimientos.filter((m) => m.naturaleza === 'Débito').map((m) => ({ idCorrelativo: m.idCorrelativo, importe: m.importe })),
+      pendienteLiberacion: 0,
+    },
   });
+}
+
+/** Completa los datos de la solicitud según el estado que asignó el Motor (Registrado, Procesado o Rechazado). */
+export function anotarRespuestaMotor(r: TrasladoRegistro, fecha: string): void {
+  const sp = r.solicitudProcesamiento;
+  if (!sp) return;
+  if (r.procesamiento !== 'Pendiente' && !sp.numeroDocumento) sp.numeroDocumento = `MA-${r.secuencia}-${r.fechaRegistro.slice(0, 4)}`;
+  if (r.procesamiento === 'Procesado' || r.procesamiento === 'Rechazado') sp.fechaProcesamiento = fecha;
+  if (r.procesamiento === 'Rechazado') {
+    sp.codigoError = 'MA-ERR-021';
+    sp.descripcionError = 'El Motor Automático no culminó el registro en las Libretas de Cuentas de Registro.';
+  }
 }
 
 /** Segundos que el demo espera en cada estado en curso antes de avanzar (simulación del Motor; no es una regla). */
@@ -758,6 +786,7 @@ export function avanzarProcesamientoTraslados(datos: DatosTaller, ahora = new Da
       if (ahora.getTime() - desde < espera * 1000) break;
       r.procesamiento = r.procesamiento === 'Pendiente' ? 'Registrado' : 'Procesado';
       r.procesamientoEn = new Date(desde + espera * 1000).toISOString();
+      anotarRespuestaMotor(r, r.procesamientoEn);
       cambio = true;
       if (r.procesamiento === 'Procesado') procesados.push(r);
     }
@@ -861,7 +890,7 @@ function crearTraslados(datos: DatosTaller): void {
       createdAt: creada,
       updatedAt: ultima,
       itemsCuenta: [],
-      detalleTraslado: { documentoId: id, cuentaBancaria: semilla.cuenta, movimientos },
+      detalleTraslado: { documentoId: id, cuentaBancaria: semilla.cuenta, movimientos, forma: tipoTrasladoDe({ movimientos }) ?? 'origen', periodo: semilla.creada.slice(0, 7) },
       sustentos: [],
       historialEstados: historial,
     };
@@ -872,6 +901,7 @@ function crearTraslados(datos: DatosTaller): void {
     const registro = datos.registrosTraslado[datos.registrosTraslado.length - 1];
     registro.procesamiento = semilla.procesamiento ?? 'Procesado';
     registro.procesamientoAutomatico = false;
+    anotarRespuestaMotor(registro, enFecha(semilla.creada, 12, 3));
     // El Motor no pudo registrarlo: se libera el saldo (registro Inactivo) y el documento pasa a Rechazado.
     if (registro.procesamiento === 'Rechazado') {
       registro.estado = 'Inactivo';
@@ -911,7 +941,7 @@ export function registrarAsignacion(datos: DatosTaller, s: SolicitudResponse, fe
 interface SemillaAsignacion {
   creada: string;
   estado: 'ELABORADO' | 'VERIFICADO' | 'VALIDADO' | 'OBSERVADO' | 'RECHAZADO' | 'APROBADO';
-  /** Formato de la entidad (GR Cusco): lo crea Lucía y lo valida Diego antes de la DGTP. */
+  /** Formato de la entidad (PCM): lo crea Lucía y lo valida Diego antes de la DGTP. */
   entidad?: boolean;
   cuenta: string;
   periodicidad: Periodicidad;
@@ -926,19 +956,19 @@ interface SemillaAsignacion {
 const SEMILLAS_ASIGNACION: SemillaAsignacion[] = [
   { creada: '2026-08-04', estado: 'APROBADO', cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 8 },
     origen: '0000017715', destinos: [['0000004026', 20000], ['0000017725', 15000]], justificacion: 'Asignar lo recaudado en julio a las cuentas de registro 4 y 5.' },
-  { creada: '2026-07-10', estado: 'APROBADO', cuenta: RO, periodicidad: { tipo: 'semestral', anio: 2026, mesAsignacion: 7 },
+  { creada: '2026-07-10', estado: 'APROBADO', cuenta: RO, periodicidad: { tipo: 'semestral', anio: 2026, semestre: 1 },
     origen: '0000090216', destinos: [['0000090264', 1500], ['0000090252', 1000]], justificacion: 'Asignación del primer semestre del FONCOR.' },
-  { creada: '2026-10-08', estado: 'RECHAZADO', cuenta: CUT, periodicidad: { tipo: 'anual', anio: 2025, mesAsignacion: 10 },
+  { creada: '2026-10-08', estado: 'RECHAZADO', cuenta: CUT, periodicidad: { tipo: 'anual', anio: 2025 },
     origen: '0000017729', destinos: [['0000000317', 40000]], justificacion: 'Asignar lo recaudado en 2025 por recursos determinados.',
-    comentario: '[Información incorrecta] El mes de asignación no corresponde a la periodicidad anual.' },
+    comentario: '[Información incorrecta] La periodicidad anual no corresponde al recurso de la cuenta de origen.' },
   { creada: '2026-10-21', estado: 'OBSERVADO', cuenta: RO, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 10 },
     origen: '0000004344', destinos: [['0000018204', 2000], ['0000007996', 1000]], justificacion: 'Asignar lo recaudado del FONCOMUN en septiembre a dos cuentas de registro.',
     comentario: 'Detalle en el motivo el destino de los recursos asignados.' },
   { creada: '2026-11-02', estado: 'VERIFICADO', cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
     origen: '0000090233', destinos: [['0000004026', 10000], ['0000017725', 5000], ['0000000317', 5000]], justificacion: 'Asignar lo recaudado en octubre a tres cuentas de registro.' },
-  { creada: '2026-11-12', estado: 'ELABORADO', cuenta: CUT, periodicidad: { tipo: 'semestral', anio: 2026, mesAsignacion: 12 },
+  { creada: '2026-11-12', estado: 'ELABORADO', cuenta: CUT, periodicidad: { tipo: 'semestral', anio: 2026, semestre: 2 },
     origen: '0000017729', destinos: [['0000017715', 12000]], justificacion: 'Asignación del segundo semestre de donaciones y transferencias.' },
-  // GR Cusco: uno verificado que espera la validación de Diego y uno validado que espera a la DGTP.
+  // PCM: uno verificado que espera la validación de Diego y uno validado que espera a la DGTP.
   { creada: '2026-11-20', estado: 'VERIFICADO', entidad: true, cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
     origen: '0000090233', destinos: [['0000017725', 3000]], justificacion: 'Asignar lo recaudado por la entidad en octubre a su cuenta de registro.' },
   { creada: '2026-11-24', estado: 'VALIDADO', entidad: true, cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
@@ -975,6 +1005,8 @@ function crearAsignaciones(datos: DatosTaller): void {
       historial.push(filaHistorial(datos, 'VERIFICADO', 'VALIDADO', enFecha(semilla.creada, 11, 2), ent.diego, ROL_VALIDADOR));
     } else if (semilla.estado !== 'ELABORADO' && semilla.estado !== 'VERIFICADO') {
       historial.push(filaHistorial(datos, 'VERIFICADO', semilla.estado, enFecha(semilla.creada, 11, 2), luis, ROL_APROBADOR, semilla.comentario ?? null));
+      // Observar devuelve el documento a Elaborado (no existe el estado Observado en el documento).
+      if (semilla.estado === 'OBSERVADO') historial.push(filaHistorial(datos, 'OBSERVADO', 'ELABORADO', enFecha(semilla.creada, 11, 2), USUARIO_SISTEMA, ROL_SISTEMA));
     }
     const ultima = historial[historial.length - 1].createdAt;
     const asignaciones = semilla.destinos.map(([destino, importe]) => ({ origen: semilla.origen, destino, importe }));
@@ -985,8 +1017,8 @@ function crearAsignaciones(datos: DatosTaller): void {
         : numeroDocumento(datos, CODIGO_ASIGNACION, new Date(creada)),
       catDocumento: TIPO_ASIGNACION,
       tipoAccion: 'creacion',
-      estado: semilla.estado,
-      asuntoMotivo: `[${semilla.entidad ? 'OFICINA DE TESORERÍA' : 'OFICINA GENERAL DE ADMINISTRACIÓN'}] ${semilla.justificacion}`,
+      estado: semilla.estado === 'OBSERVADO' ? 'ELABORADO' : semilla.estado,
+      asuntoMotivo: `[OFICINA GENERAL DE ADMINISTRACIÓN] ${semilla.justificacion}`,
       entidadCreadora: semilla.entidad ? ent.entidadCreadora : ENTIDAD_CREADORA,
       unidadCreadora: semilla.entidad ? ent.unidadCreadora : UNIDAD_CREADORA,
       creador: { id: creador.id, nombres: creador.nombres, apellidoPaterno: creador.apellidoPaterno, apellidoMaterno: creador.apellidoMaterno },
@@ -1000,6 +1032,8 @@ function crearAsignaciones(datos: DatosTaller): void {
         periodicidad: semilla.periodicidad,
         movimientos: movimientosAsignacion(semilla.origen, asignaciones),
         asignaciones,
+        // PROPUESTA: clasificador de ingresos de ejemplo según el recurso de la semilla.
+        clasificadorIngreso: /FONCOR/.test(semilla.justificacion) ? '1.4.1.4.2.1' : /FONCOMUN/.test(semilla.justificacion) ? '1.4.1.4.1.1' : '1.1.5.1.2.1',
       },
       sustentos: [],
       historialEstados: historial,

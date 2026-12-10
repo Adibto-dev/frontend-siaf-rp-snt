@@ -16,14 +16,39 @@ export const CODIGO_DOCUMENTO = 'RTCR';
 export const NOMBRE_DOCUMENTO = 'Solicitud de Traslado entre Cuentas de Registro';
 /** Prefijo del número: TR-DTCR-<correlativo>-<año>-<entidad>-<unidad>. */
 export const PREFIJO_NUMERO = 'TR-DTCR';
-/** Límite de cuentas de registro por documento (el MFD da 3 800 como ejemplo; valor por definir). */
+/**
+ * Límite de cuentas de registro por documento (RN-1040): parámetro configurable en el MFD v1.12. En el demo es esta
+ * constante de configuración; el valor real está por definir (duda 32).
+ */
 export const LIMITE_CUENTAS = 3800;
+
+/** Movimiento interno del traslado (RN-1047): automático y no editable. */
+export const MOVIMIENTO_INTERNO = { codigo: 'TRL001', descripcion: 'TRASLADO ENTRE CUENTA DE REGISTRO', sigla: 'TRL' } as const;
 
 export type Naturaleza = 'Débito' | 'Crédito';
 export type Modalidad = '1 a 1' | '1 a N' | 'N a 1' | 'N a N';
 export const MODALIDADES: Modalidad[] = ['1 a 1', '1 a N', 'N a 1', 'N a N'];
-/** Cómo arma el creador el traslado: elige orígenes y les asigna destinos, o al revés. */
+/**
+ * Tipo de traslado (lista TTR01, RN-1045): por cuenta de registro de origen (1 a 1 y 1 a N) o por cuenta de registro
+ * de destino (1 a 1 y N a 1). N a N no existe. El origen siempre debita y el destino siempre acredita (RN-1022).
+ */
 export type FormaSeleccion = 'origen' | 'destino';
+export type TipoTraslado = FormaSeleccion;
+export const TIPOS_TRASLADO: { valor: TipoTraslado; codigo: string; nombre: string; corto: string; combinaciones: Modalidad[] }[] = [
+  { valor: 'origen', codigo: '01', nombre: 'Por cuenta de registro de origen', corto: 'ORIGEN', combinaciones: ['1 a 1', '1 a N'] },
+  { valor: 'destino', codigo: '02', nombre: 'Por cuenta de registro de destino', corto: 'DESTINO', combinaciones: ['1 a 1', 'N a 1'] },
+];
+export const NOMBRE_TIPO_TRASLADO: Record<TipoTraslado, string> = { origen: TIPOS_TRASLADO[0].nombre, destino: TIPOS_TRASLADO[1].nombre };
+
+/** Tipo de un documento: el grabado o, en los antiguos, el que corresponde a sus cuentas (N a 1 → destino). */
+export function tipoTrasladoDe(d: Pick<TrasladoDatos, 'forma' | 'movimientos'> | null | undefined): TipoTraslado | null {
+  if (!d) return null;
+  if (d.forma) return d.forma;
+  return modalidad(d.movimientos) === 'N a 1' ? 'destino' : 'origen';
+}
+
+/** Período AAAA-MM (definición del usuario; obligatorio). */
+export const PATRON_PERIODO = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /** Una línea del traslado: una cuenta de registro que da (débito) o recibe (crédito). */
 export interface MovimientoTraslado {
@@ -46,6 +71,8 @@ export interface TrasladoDatos {
   /** Pares origen → destino con su importe (los documentos antiguos no los traen: ver `asignacionesDe`). */
   asignaciones?: AsignacionTraslado[];
   forma?: FormaSeleccion;
+  /** Período AAAA-MM. */
+  periodo?: string;
 }
 
 /** Una cuenta de registro de la cuenta bancaria con su saldo disponible. */
@@ -76,6 +103,23 @@ export interface TrasladoRegistro extends TrasladoDatos {
   procesamientoEn: string;
   /** Solo las aprobaciones nuevas avanzan solas en el demo; las semillas quedan fijas. */
   procesamientoAutomatico?: boolean;
+  /** Solicitud al Motor Automático (MFD v1.12, 4.6 Sección J). */
+  solicitudProcesamiento?: SolicitudProcesamiento;
+}
+
+/** Datos de la única solicitud que genera la aprobación (Sección J). */
+export interface SolicitudProcesamiento {
+  identificador: string;
+  /** Número de documento de procesamiento que asigna el Motor (al registrar). */
+  numeroDocumento: string | null;
+  fechaEnvio: string;
+  fechaProcesamiento: string | null;
+  codigoError: string | null;
+  descripcionError: string | null;
+  /** Importe reservado por cada cuenta de origen. */
+  reservado: { idCorrelativo: string; importe: number }[];
+  /** Lo que falta liberar si el Motor rechaza y la liberación no culmina. */
+  pendienteLiberacion: number;
 }
 
 /** Pendiente → Registrado → Procesado | Rechazado. */
@@ -156,8 +200,8 @@ export function validarTraslado(d: TrasladoDatos | null | undefined, libretas: L
       errores.push({
         campo: `Débito de ${m.idCorrelativo}`,
         valor: formato(m.importe),
-        motivo: `Supera el saldo disponible (${formato(saldo.get(m.idCorrelativo) ?? 0)}).`,
-        regla: 'El débito de cada origen no supera su saldo disponible.',
+        motivo: `Supera el saldo contable (${formato(saldo.get(m.idCorrelativo) ?? 0)}).`,
+        regla: 'El débito de cada origen no supera su saldo contable.',
       });
     }
   }
@@ -166,8 +210,26 @@ export function validarTraslado(d: TrasladoDatos | null | undefined, libretas: L
   if (debitos !== creditos) {
     errores.push({ campo: 'Totales', valor: `${formato(debitos)} / ${formato(creditos)}`, motivo: 'El total de débitos no es igual al de créditos.', regla: 'El total de débitos es igual al total de créditos.' });
   }
-  if (!modalidad(d.movimientos)) {
-    errores.push({ campo: 'Modalidad', valor: `${d.movimientos.filter((m) => m.naturaleza === 'Débito').length} origen(es), ${d.movimientos.filter((m) => m.naturaleza === 'Crédito').length} destino(s)`, motivo: 'Elija al menos una cuenta de origen y una de destino.', regla: 'El traslado tiene al menos un origen y un destino.' });
+  const combinacion = modalidad(d.movimientos);
+  const tipo = d.forma ?? null;
+  if (!tipo) {
+    errores.push({ campo: 'Tipo de traslado', valor: '--', motivo: 'Seleccione el tipo de traslado.', regla: 'El documento indica su tipo de traslado.' });
+  } else if (combinacion) {
+    const t = TIPOS_TRASLADO.find((x) => x.valor === tipo)!;
+    if (!t.combinaciones.includes(combinacion)) {
+      errores.push({
+        campo: 'Tipo de traslado',
+        valor: `${t.nombre} (${combinacion})`,
+        motivo: tipo === 'origen' ? 'Por cuenta de origen solo admite un origen (1 a 1 o 1 a N).' : 'Por cuenta de destino solo admite un destino (1 a 1 o N a 1).',
+        regla: 'Las cuentas corresponden al tipo de traslado; N a N no está permitido (RN-1045).',
+      });
+    }
+  }
+  if (!d.periodo || !PATRON_PERIODO.test(d.periodo)) {
+    errores.push({ campo: 'Período', valor: d.periodo || '--', motivo: 'Indique el período con el formato AAAA-MM.', regla: 'El período es obligatorio (AAAA-MM).' });
+  }
+  if (!combinacion) {
+    errores.push({ campo: 'Cuentas de origen y destino', valor: `${d.movimientos.filter((m) => m.naturaleza === 'Débito').length} origen(es), ${d.movimientos.filter((m) => m.naturaleza === 'Crédito').length} destino(s)`, motivo: 'Elija al menos una cuenta de origen y una de destino.', regla: 'El traslado tiene al menos un origen y un destino.' });
   }
   const debitan = new Set(d.movimientos.filter((m) => m.naturaleza === 'Débito').map((m) => m.idCorrelativo));
   for (const m of d.movimientos) {
@@ -176,7 +238,7 @@ export function validarTraslado(d: TrasladoDatos | null | undefined, libretas: L
     }
   }
   if (d.movimientos.length > LIMITE_CUENTAS) {
-    errores.push({ campo: 'Cuentas de registro', valor: String(d.movimientos.length), motivo: `Supera el límite de ${LIMITE_CUENTAS} cuentas por documento.`, regla: 'No supera el límite de cuentas por documento.' });
+    errores.push({ campo: 'Cuentas de registro', valor: String(d.movimientos.length), motivo: `Supera el límite de ${LIMITE_CUENTAS} cuentas de registro por documento.`, regla: `No supera el límite configurado de ${LIMITE_CUENTAS} cuentas por documento (RN-1040).` });
   }
   return errores;
 }

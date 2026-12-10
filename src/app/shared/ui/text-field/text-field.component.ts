@@ -7,6 +7,9 @@ import { TooltipDirective } from '../tooltip/tooltip.directive';
 import { ReadonlyFieldComponent } from '../readonly-field/readonly-field.component';
 import { FocoDirective } from '../foco/foco.directive';
 
+/** Lineamiento de los select: con más opciones que este número aparece el buscador arriba de la lista. */
+export const UMBRAL_BUSCADOR_SELECT = 6;
+
 export interface TextFieldOption {
   label: string;
   value: string;
@@ -42,7 +45,7 @@ export type TextFieldState = 'enabled' | 'error' | 'success';
  * - `type="decimal"` para importes, como el importe de cada cuenta del asiento de ajuste; `number` solo para enteros.
  * - `select-multiple` con `selectAllLabel="Seleccionar todo"` en los paneles de parámetros de las consultas: casillas,
  *   la fila para marcar todas y el valor en una línea.
- * - `type="select"` o `select-multiple` con `[searchable]="true"` para un filtro con decenas de opciones que se buscan por nombre, como
+ * - `type="select"` o `select-multiple` con más de 6 opciones muestran solo el buscador (o `[searchable]` lo fuerza), como
  *   Beneficiario en los paneles de cuentas del traslado: un buscador arriba de la lista y «Sin resultados».
  * - Con `trailingIcon` y `trailingButtonLabel` para una acción dentro del campo: «Buscar» en la bandeja de documentos
  *   y en `siaf-records-search-toolbar`, «Mostrar contraseña» en el login.
@@ -163,9 +166,11 @@ export type TextFieldState = 'enabled' | 'error' | 'success';
           @if (selectOpen) {
             <button class="fixed inset-0 z-[59] cursor-default bg-transparent" type="button" data-capa-cierre tabindex="-1" aria-hidden="true" (mousedown)="$event.preventDefault()" (click)="closeSelect()"></button>
             <div class="fixed z-[60] [&_.max-h-72]:max-h-[var(--siaf-menu-alto)]" [style.top.px]="menuPos?.top" [style.bottom.px]="menuPos?.bottom" [style.left.px]="menuPos?.left" [style.width.px]="menuPos?.width" [style.--siaf-menu-alto.px]="menuPos?.alto" siafFoco [siafFocoAtrapar]="false" (siafFocoEscape)="closeSelect()" (siafFocoSalida)="closeSelect()">
-              @if (searchable) {
+              <!-- Con buscador, un solo panel: buscador fijo arriba, una línea y la lista que se desplaza debajo. -->
+              <div [class]="conBuscador ? 'overflow-hidden rounded-siaf-md bg-[var(--sys-color-bg-surfaces-floating,var(--sys-color-bg-surfaces-surface))] shadow-siaf-elevation-1' : ''" data-panel-select>
+              @if (conBuscador) {
                 <!-- Buscador de la lista: filtra por la etiqueta, sin tildes ni mayúsculas. Flecha abajo entra en la lista. -->
-                <div class="rounded-t-siaf-md border-b border-[var(--sys-color-divider-default)] bg-[var(--sys-color-bg-surfaces-floating,var(--sys-color-bg-surfaces-surface))] p-siaf-xs shadow-siaf-elevation-1">
+                <div class="border-b border-[var(--sys-color-divider-default)] p-siaf-xs">
                   <div class="flex items-center gap-siaf-xs rounded-siaf-sm border border-[var(--sys-color-border-states-enabled)] px-siaf-xs focus-within:border-[var(--sys-color-border-states-focus)]">
                     <siaf-icon class="shrink-0 text-[var(--sys-color-text-neutral-medium)]" name="search" [size]="20" />
                     <input
@@ -183,16 +188,18 @@ export type TextFieldState = 'enabled' | 'error' | 'success';
                   </div>
                 </div>
               }
-              @if (searchable && !selectOptions.length) {
-                <p class="siaf-text-body-2 m-0 rounded-b-siaf-md bg-[var(--sys-color-bg-surfaces-floating,var(--sys-color-bg-surfaces-surface))] px-siaf-md py-siaf-sm text-[var(--sys-color-text-neutral-medium)] shadow-siaf-elevation-1" role="status" data-sin-resultados>Sin resultados</p>
+              @if (conBuscador && !selectOptions.length) {
+                <p class="siaf-text-body-2 m-0 px-siaf-md py-siaf-sm text-[var(--sys-color-text-neutral-medium)]" role="status" data-sin-resultados>Sin resultados</p>
               } @else {
                 <siaf-select-options
+                  [integrada]="conBuscador"
                   [options]="selectOptions"
                   [selectedValue]="selectValue"
                   [selectedValues]="selectValues"
                   (selected)="onOptionSelected($event)"
                 />
               }
+              </div>
             </div>
           }
         } @else if (type === 'select-multiple') {
@@ -246,9 +253,11 @@ export type TextFieldState = 'enabled' | 'error' | 'success';
           @if (selectOpen) {
             <button class="fixed inset-0 z-[59] cursor-default bg-transparent" type="button" data-capa-cierre tabindex="-1" aria-hidden="true" (mousedown)="$event.preventDefault()" (click)="closeSelect()"></button>
             <div class="fixed z-[60] [&_.max-h-72]:max-h-[var(--siaf-menu-alto)]" [style.top.px]="menuPos?.top" [style.bottom.px]="menuPos?.bottom" [style.left.px]="menuPos?.left" [style.width.px]="menuPos?.width" [style.--siaf-menu-alto.px]="menuPos?.alto" siafFoco [siafFocoAtrapar]="false" (siafFocoEscape)="closeSelect()" (siafFocoSalida)="closeSelect()">
-              @if (searchable) {
+              <!-- Con buscador, un solo panel: buscador fijo arriba, una línea y la lista que se desplaza debajo. -->
+              <div [class]="conBuscador ? 'overflow-hidden rounded-siaf-md bg-[var(--sys-color-bg-surfaces-floating,var(--sys-color-bg-surfaces-surface))] shadow-siaf-elevation-1' : ''" data-panel-select>
+              @if (conBuscador) {
                 <!-- Buscador de la lista: filtra por la etiqueta, sin tildes ni mayúsculas. Flecha abajo entra en la lista. -->
-                <div class="rounded-t-siaf-md border-b border-[var(--sys-color-divider-default)] bg-[var(--sys-color-bg-surfaces-floating,var(--sys-color-bg-surfaces-surface))] p-siaf-xs shadow-siaf-elevation-1">
+                <div class="border-b border-[var(--sys-color-divider-default)] p-siaf-xs">
                   <div class="flex items-center gap-siaf-xs rounded-siaf-sm border border-[var(--sys-color-border-states-enabled)] px-siaf-xs focus-within:border-[var(--sys-color-border-states-focus)]">
                     <siaf-icon class="shrink-0 text-[var(--sys-color-text-neutral-medium)]" name="search" [size]="20" />
                     <input
@@ -266,10 +275,11 @@ export type TextFieldState = 'enabled' | 'error' | 'success';
                   </div>
                 </div>
               }
-              @if (searchable && !selectOptions.length) {
-                <p class="siaf-text-body-2 m-0 rounded-b-siaf-md bg-[var(--sys-color-bg-surfaces-floating,var(--sys-color-bg-surfaces-surface))] px-siaf-md py-siaf-sm text-[var(--sys-color-text-neutral-medium)] shadow-siaf-elevation-1" role="status" data-sin-resultados>Sin resultados</p>
+              @if (conBuscador && !selectOptions.length) {
+                <p class="siaf-text-body-2 m-0 px-siaf-md py-siaf-sm text-[var(--sys-color-text-neutral-medium)]" role="status" data-sin-resultados>Sin resultados</p>
               } @else {
                 <siaf-select-options
+                  [integrada]="conBuscador"
                   [options]="selectOptions"
                   [selectedValues]="selectValues"
                   [multiple]="true"
@@ -279,6 +289,7 @@ export type TextFieldState = 'enabled' | 'error' | 'success';
                   (allSelected)="onAllSelected($event)"
                 />
               }
+              </div>
             </div>
           }
         } @else {
@@ -389,9 +400,10 @@ export class TextFieldComponent implements OnChanges, OnDestroy, ControlValueAcc
   @Input() selectAllLabel = '';
   /**
    * En `select` y `select-multiple`, un buscador arriba de la lista que la filtra por la etiqueta (sin tildes ni mayúsculas), con «Sin
-   * resultados» cuando nada coincide. Para listas largas de un filtro (ej. Beneficiario, con decenas de entidades).
+   * resultados» cuando nada coincide. Sin indicarlo, aparece solo con más de `UMBRAL_BUSCADOR_SELECT` (6) opciones;
+   * `true` o `false` lo fuerzan.
    */
-  @Input() searchable = false;
+  @Input() searchable: boolean | null = null;
   /** Texto escrito en el buscador de la lista (`searchable`); se limpia al cerrarla. */
   busqueda = '';
 
@@ -590,9 +602,14 @@ export class TextFieldComponent implements OnChanges, OnDestroy, ControlValueAcc
     return Array.isArray(this.internalValue) ? this.internalValue : [];
   }
 
+  /** Lineamiento: con más de 6 opciones la lista ya se desplaza y aparece el buscador, salvo `searchable` explícito. */
+  get conBuscador(): boolean {
+    return this.searchable ?? this.options.length > UMBRAL_BUSCADOR_SELECT;
+  }
+
   get selectOptions(): SelectOption[] {
     const termino = normalizarBusqueda(this.busqueda.trim());
-    if (!this.searchable || !termino) return this.options;
+    if (!this.conBuscador || !termino) return this.options;
     return this.options.filter((o) => normalizarBusqueda(o.label).includes(termino));
   }
 
@@ -734,9 +751,17 @@ export class TextFieldComponent implements OnChanges, OnDestroy, ControlValueAcc
 
     this.selectOpen = !this.selectOpen;
     this.focused = this.selectOpen;
-    if (this.selectOpen) this.seguirAlCampo();
-    else this.dejarDeSeguir();
+    if (this.selectOpen) {
+      this.seguirAlCampo();
+      setTimeout(() => this.mostrarElegida());
+    } else this.dejarDeSeguir();
     this.cdr.markForCheck();
+  }
+
+  /** Al abrir, la opción elegida queda a la vista con su estado (aunque el foco entre en el buscador). */
+  private mostrarElegida(): void {
+    const elegida = this.host.nativeElement.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
+    elegida?.scrollIntoView?.({ block: 'nearest' });
   }
 
   /**

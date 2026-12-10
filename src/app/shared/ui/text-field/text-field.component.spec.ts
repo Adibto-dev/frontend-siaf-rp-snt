@@ -465,3 +465,37 @@ describe('TextFieldComponent — select-multiple con buscador (searchable)', () 
     expect(fixture.nativeElement.textContent).toContain('0057 - SUNAT');
   });
 });
+
+describe('TextFieldComponent — lineamiento del buscador (más de 6 opciones)', () => {
+  function abrir(cantidad: number, elegido = ''): ComponentFixture<TextFieldComponent> {
+    TestBed.configureTestingModule({ imports: [TextFieldComponent] });
+    const fixture = TestBed.createComponent(TextFieldComponent);
+    fixture.componentRef.setInput('type', 'select');
+    fixture.componentRef.setInput('label', 'Ámbito');
+    fixture.componentRef.setInput('options', Array.from({ length: cantidad }, (_, i) => ({ label: `Opción ${i + 1}`, value: `${i + 1}` })));
+    fixture.componentRef.setInput('value', elegido);
+    fixture.detectChanges();
+    fixture.componentInstance.toggleSelect();
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('con 6 opciones no hay buscador; con 7 aparece en un solo panel con la lista', () => {
+    expect(abrir(6).debugElement.query(By.css('[data-buscador-select]'))).toBeNull();
+    TestBed.resetTestingModule();
+    const conSiete = abrir(7);
+    const panel = conSiete.debugElement.query(By.css('[data-panel-select]')).nativeElement as HTMLElement;
+    expect(panel.querySelector('[data-buscador-select]')).toBeTruthy();
+    expect(panel.querySelector('[role="listbox"]')?.className).not.toContain('shadow');
+  });
+
+  it('la opción elegida queda marcada en la lista y sigue marcada al buscarla', () => {
+    const fixture = abrir(8, '5');
+    const buscador = fixture.debugElement.query(By.css('[data-buscador-select]')).nativeElement as HTMLInputElement;
+    buscador.value = 'opción 5';
+    buscador.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const opcion = fixture.debugElement.query(By.css('[role="option"]')).nativeElement as HTMLElement;
+    expect(opcion.getAttribute('aria-selected')).toBe('true');
+  });
+});

@@ -1,6 +1,6 @@
 import { TrasladoCuentasPanelComponent } from '../../components/traslado-cuentas-panel.component';
 import { ABREVIATURAS } from '../../../../../shared/utils/abreviaturas.util';
-import { asignacionesDe } from '../../models/traslado.model';
+import { NOMBRE_TIPO_TRASLADO, asignacionesDe, tipoTrasladoDe } from '../../models/traslado.model';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 
 import { Router } from '@angular/router';
@@ -97,7 +97,7 @@ export class TrasladosDocumentsComponent implements OnInit {
         importeOrigen: ABREVIATURAS.importeDebitar,
         motivo: 'Motivo del traslado',
       },
-      campos: [{ caption: 'Tipo de traslado', value: r.modalidad }],
+      campos: [{ caption: 'Tipo de traslado', value: NOMBRE_TIPO_TRASLADO[tipoTrasladoDe(r) ?? 'origen'] }],
       movimientos: r.movimientos,
       asignaciones: asignacionesDe(r),
       saldosAntes: () => this.trasladosApi.saldosAntes(r.id),
@@ -188,7 +188,7 @@ export class TrasladosDocumentsComponent implements OnInit {
           importeNacional: r.moneda === 'PEN' ? formatoImporte(m.importe) : '—',
           descripcionDocumento: NOMBRE_DOCUMENTO,
           secuencia: r.secuencia,
-          modalidad: r.modalidad,
+          tipoTraslado: NOMBRE_TIPO_TRASLADO[tipoTrasladoDe(r) ?? 'origen'],
           // Para el historial del registro: el documento que lo creó.
           document: NOMBRE_DOCUMENTO,
           documentId: r.documentoId,

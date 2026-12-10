@@ -3,18 +3,18 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, comput
 import { AlertComponent } from '../../../../shared/ui/alert/alert.component';
 import { ButtonComponent } from '../../../../shared/ui/button/button.component';
 import { SideNavComponent } from '../../../../shared/ui/side-nav/side-nav.component';
-import { TextFieldComponent } from '../../../../shared/ui/text-field/text-field.component';
+import { TextFieldComponent, type TextFieldOption } from '../../../../shared/ui/text-field/text-field.component';
 import { TooltipDirective } from '../../../../shared/ui/tooltip/tooltip.directive';
 import { UploaderComponent } from '../../../../shared/ui/uploader/uploader.component';
 import type { LibretaSaldo } from '../../traspasos-cuentas-registros/models/traslado.model';
 import { DestinoCargado, descargarPlantillaAsignacion, leerPlantillaAsignacion } from '../utils/asignacion-carga-masiva.util';
-import { FILTROS_VACIOS, cumpleFiltros, opcionesFiltro } from '../utils/clasificacion-cuentas.util';
+import { DEPENDIENTES, FILTROS_VACIOS, FiltrosCuenta, SUBGRUPO_GOBIERNOS_LOCALES, cumpleFiltros, opcionesFiltro } from '../utils/clasificacion-cuentas.util';
 
 /**
  * «Carga masiva» de las cuentas de destino de la asignación financiera: descarga la plantilla precargada con las
  * cuentas de registros elegidas (de la cuenta bancaria, sin la de origen) y sube el Excel con el importe de cada una.
- * Grupo y Sub grupo del Clasificador Institucional acotan las cuentas y las marcan todas, para armar la plantilla de un
- * tipo de beneficiario en dos pasos; se puede desmarcar alguna antes de descargar.
+ * Los filtros del panel de destinos (Fuente, Sub fuente y Concepto; Grupo y Sub grupo; y, en gobiernos locales,
+ * Departamento, Provincia y Distrito) acotan las cuentas y las marcan todas; se puede desmarcar alguna antes de descargar.
  */
 @Component({
   selector: 'siaf-asignacion-carga-masiva',
@@ -34,10 +34,29 @@ import { FILTROS_VACIOS, cumpleFiltros, opcionesFiltro } from '../utils/clasific
         <div class="grid gap-siaf-lg">
           <section class="grid gap-siaf-sm">
             <h3 class="m-0 text-sm font-medium uppercase text-text">Descargar plantilla</h3>
+            <!-- Mismos filtros y orden que el panel de destinos: fuente, Clasificador institucional y, en gobiernos
+                 locales, ubicación geográfica. Acotan y marcan las cuentas de la plantilla. -->
+            <h4 class="m-0 text-sm font-medium uppercase text-text">Fuente de financiamiento</h4>
             <div class="grid gap-siaf-sm sm:grid-cols-2">
-              <siaf-input label="Grupo" type="select" placeholder="Todos" [options]="opcionesGrupo()" [value]="grupo()" (valueChange)="elegirGrupo($event)" />
-              <siaf-input label="Sub grupo" type="select" placeholder="Todos" [options]="opcionesSubgrupo()" [value]="subgrupo()" [disabled]="!grupo()" (valueChange)="elegirSubgrupo($event)" />
+              <siaf-input label="Fuente" type="select" placeholder="Todos" [options]="opciones('fuente')" [value]="filtros().fuente" (valueChange)="editar('fuente', $event)" />
+              <siaf-input label="Sub fuente" type="select" placeholder="Todos" [options]="opciones('subfuente')" [value]="filtros().subfuente" [disabled]="!filtros().fuente || !opciones('subfuente').length" (valueChange)="editar('subfuente', $event)" />
+              @if (filtros().subfuente && opcionesConcepto().length) {
+                <siaf-input class="sm:col-span-2" label="Concepto" type="select" placeholder="Todos" [options]="opcionesConcepto()" [value]="filtros().concepto" (valueChange)="editar('concepto', $event)" />
+              }
             </div>
+            <h4 class="m-0 text-sm font-medium uppercase text-text">Clasificador institucional</h4>
+            <div class="grid gap-siaf-sm sm:grid-cols-2">
+              <siaf-input label="Grupo" type="select" placeholder="Todos" [options]="opciones('grupo')" [value]="filtros().grupo" (valueChange)="editar('grupo', $event)" />
+              <siaf-input label="Sub grupo" type="select" placeholder="Todos" [options]="opciones('subgrupo')" [value]="filtros().subgrupo" [disabled]="!filtros().grupo" (valueChange)="editar('subgrupo', $event)" />
+            </div>
+            @if (filtros().subgrupo === subgrupoGobiernosLocales) {
+              <h4 class="m-0 text-sm font-medium uppercase text-text">Ubicación geográfica</h4>
+              <div class="grid gap-siaf-sm sm:grid-cols-3">
+                <siaf-input label="Departamento" type="select" placeholder="Todos" [options]="opciones('departamento')" [value]="filtros().departamento" (valueChange)="editar('departamento', $event)" />
+                <siaf-input label="Provincia" type="select" placeholder="Todos" [options]="opciones('provincia')" [value]="filtros().provincia" [disabled]="!filtros().departamento" (valueChange)="editar('provincia', $event)" />
+                <siaf-input label="Distrito" type="select" placeholder="Todos" [options]="opciones('distrito')" [value]="filtros().distrito" [disabled]="!filtros().provincia" (valueChange)="editar('distrito', $event)" />
+              </div>
+            }
             <div class="flex items-start gap-siaf-sm">
               <div class="min-w-0 flex-1">
                 <siaf-input
@@ -95,14 +114,17 @@ export class AsignacionCargaMasivaComponent {
   /** Cuentas de registros que pueden ser destino: «000033 - Descripción». */
   /** Todas menos la de origen (PROPUESTA 03/12/2026: el destino ya no se limita a la fuente del origen). */
   private readonly destinosPosibles = computed(() => this.todas().filter((l) => l.idCorrelativo !== this.idOrigen()));
-  /** Grupo y Sub grupo del Clasificador Institucional (vacío = todos). */
-  readonly grupo = signal('');
-  readonly subgrupo = signal('');
-  private readonly filtros = computed(() => ({ ...FILTROS_VACIOS, grupo: this.grupo(), subgrupo: this.subgrupo() }));
+  /** Filtros de la plantilla (vacío = todos), los mismos que el panel de destinos. */
+  readonly filtros = signal<FiltrosCuenta>(FILTROS_VACIOS);
+  readonly subgrupoGobiernosLocales = SUBGRUPO_GOBIERNOS_LOCALES;
   private readonly idsPosibles = computed(() => this.destinosPosibles().map((l) => l.idCorrelativo));
-  readonly opcionesGrupo = computed(() => opcionesFiltro(this.idsPosibles(), this.filtros(), 'grupo'));
-  readonly opcionesSubgrupo = computed(() => opcionesFiltro(this.idsPosibles(), this.filtros(), 'subgrupo'));
-  /** Cuentas que cumplen Grupo y Sub grupo. */
+  opciones(campo: 'fuente' | 'subfuente' | 'grupo' | 'subgrupo' | 'departamento' | 'provincia' | 'distrito'): TextFieldOption[] {
+    return opcionesFiltro(this.idsPosibles(), this.filtros(), campo);
+  }
+  /** Concepto: solo el nombre en la lista (el valor sigue siendo «1 - Canon Minero»). */
+  readonly opcionesConcepto = computed(() =>
+    opcionesFiltro(this.idsPosibles(), this.filtros(), 'concepto').map((o) => ({ ...o, label: String(o.value).split(' - ').slice(1).join(' - ') })));
+  /** Cuentas que cumplen los filtros. */
   private readonly filtradas = computed(() => this.destinosPosibles().filter((l) => cumpleFiltros(l.idCorrelativo, this.filtros())));
   readonly opcionesCuentas = computed(() => this.filtradas().map((l) => ({ label: `${l.idCorrelativo} - ${l.descripcion}`, value: l.idCorrelativo })));
   readonly cuentas = signal<string[]>([]);
@@ -111,17 +133,16 @@ export class AsignacionCargaMasivaComponent {
   readonly errores = signal<string[]>([]);
   readonly procesando = signal(false);
 
-  /** Al elegir un grupo se marcan todas sus cuentas; sin grupo, ninguna. */
-  elegirGrupo(valor: string | number | string[]): void {
-    this.grupo.set(this.asLista(valor)[0] ?? '');
-    this.subgrupo.set('');
-    this.cuentas.set(this.grupo() ? this.filtradas().map((l) => l.idCorrelativo) : []);
-  }
-
-  /** Al elegir un subgrupo quedan marcadas todas sus cuentas. */
-  elegirSubgrupo(valor: string | number | string[]): void {
-    this.subgrupo.set(this.asLista(valor)[0] ?? '');
-    this.cuentas.set(this.filtradas().map((l) => l.idCorrelativo));
+  /**
+   * Cambiar un filtro limpia los que dependen de él (Fuente → Sub fuente → Concepto; Grupo → Sub grupo → ubicación) y
+   * deja marcadas todas las cuentas que cumplen; sin ningún filtro, ninguna.
+   */
+  editar(campo: keyof FiltrosCuenta, valor: string | number | string[]): void {
+    const v = this.asLista(valor)[0] ?? '';
+    const limpiar = Object.fromEntries((DEPENDIENTES[campo] ?? []).map((k) => [k, '']));
+    this.filtros.update((f) => ({ ...f, ...limpiar, [campo]: v }));
+    const hayFiltro = Object.values(this.filtros()).some(Boolean);
+    this.cuentas.set(hayFiltro ? this.filtradas().map((l) => l.idCorrelativo) : []);
   }
 
   /** Descarga la plantilla y cierra el panel: el archivo se sube al volver a abrir «Carga masiva». */
@@ -159,8 +180,7 @@ export class AsignacionCargaMasivaComponent {
   }
 
   private reiniciar(): void {
-    this.grupo.set('');
-    this.subgrupo.set('');
+    this.filtros.set(FILTROS_VACIOS);
     this.cuentas.set([]);
     this.archivo.set(null);
     this.errores.set([]);

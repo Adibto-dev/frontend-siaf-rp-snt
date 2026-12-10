@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { APP_CONFIG } from '../../../../core/config/app.config';
+import type { SolicitudResponse } from '../../../../core/api/solicitudes-api.service';
 import { LibretaSaldo, TrasladoDatos, TrasladoRegistro } from '../models/traslado.model';
 
 /**
@@ -19,6 +20,16 @@ export class TrasladosApiService {
     return this.http.post<{ message: string }>(`${this.base}/solicitudes/${solicitudId}/traslado`, datos);
   }
 
+  /** Concurrencia (RN-1039): toma el documento para editarlo; 409 si otro usuario lo tiene en uso. */
+  bloquear(solicitudId: string): Observable<void> {
+    return this.http.post<void>(`${this.base}/traslados/${solicitudId}/bloqueo`, {});
+  }
+
+  /** Libera el documento al cancelar o terminar la edición. */
+  desbloquear(solicitudId: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/traslados/${solicitudId}/bloqueo`);
+  }
+
   /** Cuentas de registro de una cuenta bancaria con su saldo disponible de hoy. */
   listarLibretas(cuentaBancaria: string): Observable<LibretaSaldo[]> {
     return this.http.get<LibretaSaldo[]>(`${this.base}/traslados/libretas`, { params: new HttpParams().set('cuenta', cuentaBancaria) });
@@ -27,6 +38,11 @@ export class TrasladosApiService {
   /** Traslados aprobados: pestaña Registros y consulta. */
   listarRegistros(): Observable<TrasladoRegistro[]> {
     return this.http.get<TrasladoRegistro[]>(`${this.base}/traslados`);
+  }
+
+  /** Consulta de documentos (opción 01): cada documento de traslado con su registro, si fue aprobado. */
+  listarDocumentos(): Observable<{ solicitud: SolicitudResponse; registro: TrasladoRegistro | null }[]> {
+    return this.http.get<{ solicitud: SolicitudResponse; registro: TrasladoRegistro | null }[]>(`${this.base}/traslados/documentos`);
   }
 
   /** Saldo de cada cuenta de registro del traslado justo antes de él (el «después» se calcula con el importe). */

@@ -39,6 +39,7 @@ import { SummaryCardComponent, type SummaryCardField } from '../../../../../shar
 import { TextAreaControlComponent } from '../../../../../shared/ui/text-area-control/text-area-control.component';
 import { TextFieldComponent } from '../../../../../shared/ui/text-field/text-field.component';
 import { TooltipDirective } from '../../../../../shared/ui/tooltip/tooltip.directive';
+import { ReadonlyFieldComponent } from '../../../../../shared/ui/readonly-field/readonly-field.component';
 import { ABREVIATURAS } from '../../../../../shared/utils/abreviaturas.util';
 import { buildProcessBreadcrumbs } from '../../../../../shared/utils/breadcrumbs.util';
 import { FILAS_POR_PAGINA } from '../../../../../shared/components/pagination/pagination.component';
@@ -52,7 +53,6 @@ import {
   cumpleFiltros,
   nombreConcepto,
   SEPARADOR_FILTRO,
-  SUBGRUPO_GOBIERNOS_LOCALES,
   valoresFiltro,
   beneficiarioRecaudacion,
   codigoBeneficiario,
@@ -73,6 +73,10 @@ import {
   CODIGO_DOCUMENTO,
   ErrorTraslado,
   FormaSeleccion,
+  MOVIMIENTO_INTERNO,
+  NOMBRE_TIPO_TRASLADO,
+  PATRON_PERIODO,
+  TipoTraslado,
   LibretaSaldo,
   NOMBRE_DOCUMENTO,
   TrasladoDatos,
@@ -150,6 +154,12 @@ const TEXTOS: Record<FormaSeleccion, TextosForma> = {
  * revisa todas las reglas a la vez y, si algo falla, abre el panel de errores. El aprobador aprueba (el sistema
  * revalida el saldo y el documento queda Procesado), observa o rechaza.
  */
+/** Mes actual en formato AAAA-MM. */
+function periodoActual(): string {
+  const hoy = new Date();
+  return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
+}
+
 @Component({
   selector: 'siaf-traslado-request',
   standalone: true,
@@ -176,6 +186,7 @@ const TEXTOS: Record<FormaSeleccion, TextosForma> = {
     TextAreaControlComponent,
     TextFieldComponent,
     TooltipDirective,
+    ReadonlyFieldComponent,
   ],
   templateUrl: './traslado-request.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -196,22 +207,30 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
   readonly abrev = ABREVIATURAS;
   readonly formatoImporte = formatoImporte;
 
-  /** Movimiento interno del traslado (catálogo fijo por ahora). */
+  /** Movimiento interno del traslado (RN-1047): automático y no editable. */
   readonly movimientoInterno: SummaryCardField[] = [
-    { label: 'Código', value: 'TRL001' },
-    { label: 'Denominación', value: 'TRASLADO ENTRE CUENTAS DE REGISTROS' },
-    { label: 'Sigla', value: 'TRL' },
+    { label: 'Código', value: MOVIMIENTO_INTERNO.codigo },
+    { label: 'Denominación', value: MOVIMIENTO_INTERNO.descripcion },
+    { label: 'Sigla', value: MOVIMIENTO_INTERNO.sigla },
   ];
+
+  /** Período AAAA-MM (obligatorio; definición del usuario). Un documento nuevo viene con el mes actual. */
+  readonly periodo = signal(periodoActual());
+  readonly errorPeriodo = computed(() => (!this.periodo() || PATRON_PERIODO.test(this.periodo()) ? '' : 'Use el formato AAAA-MM.'));
+  /** Tras grabar: «¿Desea continuar?» (RN-1043). Sí verifica; No deja el documento Elaborado (puede eliminarse). */
+  readonly modalContinuar = signal(false);
 
   /** Ayuda de «Tipo de traslado» (popover del Figma, nodo 1006:31941). */
   readonly ayudaTipoAbierta = signal(false);
   /** Ayuda de «Traslado entre cuentas de registro» (Figma, nodo 1006:31948). */
   readonly ayudaTrasladoAbierta = signal(false);
 
+  /** TTR01 (RN-1045): 01 por origen (1 a 1, 1 a N) y 02 por destino (1 a 1, N a 1). N a N no existe. */
   readonly opcionesForma: RadioOption[] = [
-    { value: 'origen', label: 'Por cuenta de origen', description: 'Traslada recursos de una cuenta de origen a una o más cuentas de destino.' },
-    { value: 'destino', label: 'Por cuenta de destino', description: 'Traslada recursos de una o más cuentas de origen a una cuenta de destino.' },
+    { value: 'origen', label: NOMBRE_TIPO_TRASLADO.origen, description: 'Traslada recursos de una cuenta de origen a una o más cuentas de destino (1 a 1 o 1 a N).' },
+    { value: 'destino', label: NOMBRE_TIPO_TRASLADO.destino, description: 'Traslada recursos de una o más cuentas de origen a una cuenta de destino (1 a 1 o N a 1).' },
   ];
+  readonly nombreTipo = computed(() => (this.forma() ? NOMBRE_TIPO_TRASLADO[this.forma() as TipoTraslado] : '--'));
 
   private solicitudId: string | null = null;
   private tiposDocumento: TipoDocumentoResponse[] = [];
@@ -337,8 +356,6 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
   /** Tarjetas abiertas (por id de la cuenta principal). */
   readonly abiertas = signal<Set<string>>(new Set());
 
-  /** La ubicación geográfica solo se filtra en gobiernos locales. */
-  readonly subgrupoGobiernosLocales = SUBGRUPO_GOBIERNOS_LOCALES;
 
   /**
    * Fuente de financiamiento en el traslado (filtros del panel de origen y columnas FF/SUB FF y Concepto): apagada de
@@ -363,7 +380,8 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
       tooltip: (l) => textoFuenteSubfuente(l.idCorrelativo),
     },
     { key: 'concepto', label: 'Concepto', widthClass: 'w-[220px]', group: 'Cuenta de registro', render: (l) => nombreConcepto(l.idCorrelativo) },
-    { key: 'saldoDisponible', label: ABREVIATURAS.importeCuenta.abreviatura, widthClass: 'w-[170px]', cellClass: 'text-right', group: 'Saldo', render: (l) => formatoImporte(l.saldoDisponible) },
+    // Saldo contable en la moneda de la cuenta; si no se obtiene, «no disponible» (nunca 0).
+    { key: 'saldoDisponible', label: ABREVIATURAS.importeCuenta.abreviatura, widthClass: 'w-[170px]', cellClass: 'text-right', group: 'Saldo contable', render: (l) => (Number.isFinite(l.saldoDisponible) ? formatoImporte(l.saldoDisponible) : 'no disponible') },
   ]).filter((c) => this.mostrarFuenteFinanciamiento || (c.key !== 'fuenteFinanciamiento' && c.key !== 'concepto'));
   /** Destino: las mismas columnas que el origen, sin el Clasificador Institucional (solo se usa para filtrar). */
   private readonly columnasDestino: SelectionColumn<LibretaSaldo>[] = this.columnasOrigen.map((c) =>
@@ -476,6 +494,7 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     movimientos: this.movimientos(),
     asignaciones: this.asignacionesConImporte(),
     forma: this.forma() || undefined,
+    periodo: this.periodo().trim() || undefined,
   }));
 
   // Grabar solo con cambios: la foto se toma al pulsar Editar; sin foto (documento nuevo) se asume que hay cambios.
@@ -561,7 +580,7 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     if (!id) this.fotoNueva = this.fotoActual();
 
     const estadoNavegacion = history.state as { fromSave?: boolean } | null;
-    if (estadoNavegacion?.fromSave) this.mostrarAviso('creation-elaborated');
+    if (estadoNavegacion?.fromSave) { this.mostrarAviso('creation-elaborated'); this.modalContinuar.set(true); }
   }
 
   // ── Cuenta bancaria ───────────────────────────────────────────────
@@ -897,8 +916,9 @@ Esta acción no se puede deshacer.`;
     if (this.editando()) {
       void Promise.resolve(this.salida.confirmar()).then((descartar) => {
         if (!descartar) return;
-        // Cancelar la edición vuelve a los datos grabados.
+        // Cancelar la edición vuelve a los datos grabados y libera el documento.
         this.editando.set(false);
+        this.liberar();
         this.restaurarFormulario(this.solicitud());
       });
       return;
@@ -906,10 +926,25 @@ Esta acción no se puede deshacer.`;
     void this.router.navigate([PROCESS_ROUTE]);
   }
 
+  /** Mensaje de concurrencia (RN-1039) cuando otro usuario tiene el documento en edición. */
+  readonly avisoEnUso = signal('');
+
+  /** Editar toma el documento (RN-1039): si otro usuario lo está editando, se avisa y no se entra a editar. */
   editar(): void {
-    this.editando.set(true);
-    this.avisoAbierto.set(false);
-    this.fotoEdicion.set(this.fotoActual());
+    if (!this.solicitudId) return;
+    this.avisoEnUso.set('');
+    this.trasladosApi.bloquear(this.solicitudId).subscribe({
+      next: () => {
+        this.editando.set(true);
+        this.avisoAbierto.set(false);
+        this.fotoEdicion.set(this.fotoActual());
+      },
+      error: (e: HttpErrorResponse) => this.avisoEnUso.set(e.error?.message ?? 'El documento se encuentra en uso por otro usuario'),
+    });
+  }
+
+  private liberar(): void {
+    if (this.solicitudId) this.trasladosApi.desbloquear(this.solicitudId).subscribe();
   }
 
   // ── Grabar ────────────────────────────────────────────────────────
@@ -932,7 +967,7 @@ Esta acción no se puede deshacer.`;
             this.editando.set(false);
             // Verificar desde edición: graba y luego verifica (con el panel de errores si algo falla).
             if (luegoVerificar) this.verificar();
-            else { this.mostrarAviso('creation-elaborated'); this.cargar(id); }
+            else { this.mostrarAviso('creation-elaborated'); this.cargar(id); this.modalContinuar.set(true); }
           },
           error: () => this.cargar(id),
         });
@@ -969,6 +1004,16 @@ Esta acción no se puede deshacer.`;
     }
     this.editando.set(false);
     this.verificar();
+  }
+
+  /** «¿Desea continuar?» → Sí: pasa a la confirmación de Verificar. */
+  continuarVerificando(): void {
+    this.modalContinuar.set(false);
+    this.modalVerificar.set(true);
+  }
+
+  asTexto(v: string | number | string[]): string {
+    return String(Array.isArray(v) ? v[0] ?? '' : v ?? '');
   }
 
   /** El sistema revisa todas las reglas de una vez; con errores, el documento sigue Elaborado y se abre el panel. */
@@ -1083,6 +1128,7 @@ Esta acción no se puede deshacer.`;
     const destinos = new Set(pares.map((a) => a.destino));
     const forma: FormaSeleccion | '' = d?.forma ?? (!pares.length ? '' : destinos.size === 1 && pares.length > 1 ? 'destino' : 'origen');
     this.forma.set(forma);
+    this.periodo.set(d?.periodo ?? (s ? '' : periodoActual()));
     this.asignaciones.set(pares);
     const principales = [...new Set(pares.map((a) => this.principalDe(a)))];
     this.principales.set(principales);

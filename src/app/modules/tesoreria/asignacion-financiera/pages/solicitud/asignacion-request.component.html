@@ -69,9 +69,10 @@
             <div class="siaf-text-body-2 flex flex-col gap-siaf-sm" data-ayuda-periodicidad>
               <p class="m-0">Depende de cada cuánto se distribuye el recurso de la cuenta de origen:</p>
               <ul class="m-0 flex list-disc flex-col gap-siaf-xxs pl-siaf-lg">
-                <li><strong>Mensual:</strong> se asigna lo recaudado en un mes. El año es el de trabajo; eliges el mes de asignación.</li>
-                <li><strong>Semestral:</strong> se asigna lo recaudado en un semestre. Eliges el año y el mes en que se entrega.</li>
-                <li><strong>Anual:</strong> se asigna lo recaudado en todo el ejercicio. Eliges el año y el mes en que se entrega.</li>
+                <li><strong>Mensual:</strong> el año es el de trabajo; eliges el mes.</li>
+                <li><strong>Semestral:</strong> eliges el año y el semestre (primero: enero–junio; segundo: julio–diciembre).</li>
+                <li><strong>Anual:</strong> un solo pago. Eliges el año.</li>
+                <li><strong>Anual (adelanto):</strong> asignación anual distribuida en cuotas mensuales. Eliges el año.</li>
               </ul>
               <p class="m-0">La periodicidad de cada recurso figura en la tabla de recursos determinados.</p>
             </div>
@@ -79,8 +80,12 @@
         </div>
         <div class="grid gap-siaf-md md:grid-cols-3">
           <siaf-input label="Periodicidad" type="select" [required]="true" [options]="opcionesPeriodicidad" [value]="tipoPeriodicidad()" [readonly]="soloLectura()" [disabled]="periodicidadDeshabilitada()" (valueChange)="elegirPeriodicidad($event)" />
-          <siaf-input label="Año" type="select" [required]="true" [options]="opcionesAnio" [value]="texto(anio())" [readonly]="soloLectura()" [disabled]="periodicidadDeshabilitada()" (valueChange)="anio.set(numero($event) ?? anio())" />
-          <siaf-input [label]="etiquetaMes()" type="select" [required]="true" [options]="opcionesMes" [value]="texto(mesAsignacion())" [readonly]="soloLectura()" [disabled]="periodicidadDeshabilitada()" (valueChange)="mesAsignacion.set(numero($event))" />
+          <siaf-input label="Año" type="select" [required]="true" [options]="opcionesAnio" [value]="texto(anio())" [readonly]="soloLectura()" [disabled]="periodicidadDeshabilitada() || !tipoPeriodicidad() || anioFijo()" (valueChange)="anio.set(numero($event))" />
+          @if (pideMes()) {
+            <siaf-input label="Mes" type="select" [required]="true" [options]="opcionesMes" [value]="texto(mesAsignacion())" [readonly]="soloLectura()" [disabled]="periodicidadDeshabilitada()" (valueChange)="mesAsignacion.set(numero($event))" />
+          } @else if (pideSemestre()) {
+            <siaf-input label="Semestre" type="select" [required]="true" [options]="opcionesSemestre" [value]="texto(semestre())" [readonly]="soloLectura()" [disabled]="periodicidadDeshabilitada()" (valueChange)="semestre.set(numero($event) === 2 ? 2 : numero($event) === 1 ? 1 : null)" />
+          }
         </div>
 
         @if (cuentaElegida()) {
@@ -114,33 +119,15 @@
               [error]="excedido()"
               (closed)="quitarOrigen()"
             >
-              <div card-info class="grid items-center gap-siaf-md md:grid-cols-[minmax(0,1fr)_150px_130px_150px_150px]">
+              <!-- Solo la cuenta y sus destinos: saldo actual, total y saldo disponible ya están en los indicadores. -->
+              <div card-info class="grid items-center gap-siaf-md md:grid-cols-[minmax(0,1fr)_auto]">
                 <div class="min-w-0">
                   <p class="siaf-text-body-2-bold m-0 truncate text-text" siafTooltip>{{ libretaOrigen()?.descripcion }}</p>
                   <p class="siaf-text-caption-1 m-0 truncate" siafTooltip>ID {{ origen() }} · N.° {{ libretaOrigen()?.numero }}</p>
                 </div>
-                <div class="flex min-w-0 flex-col gap-0.5">
-                  <span class="siaf-text-caption-1 w-fit uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.fuenteFinanciamiento.termino">{{ abrev.fuenteFinanciamiento.abreviatura }}</span>
-                  <span class="siaf-text-body-2-bold w-fit text-[var(--sys-color-text-neutral-high)]" [siafTooltip]="textoFuenteSubfuente(origen())">{{ codigoFuente(origen()) }}</span>
-                </div>
                 <span class="siaf-text-body-2 inline-flex items-center gap-siaf-xs">
                   <siaf-icon name="account_tree" [size]="20" />{{ cantidadDestinos(filasDestino().length) }}
                 </span>
-                <div class="flex min-w-0 flex-col items-end gap-0.5 text-right">
-                  <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</span>
-                  <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ formatoImporte(libretaOrigen()?.saldoDisponible ?? 0) }}</span>
-                </div>
-                <div class="flex min-w-0 flex-col items-end gap-0.5 text-right">
-                  <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.importeAsignar.termino">{{ abrev.importeAsignar.abreviatura }}</span>
-                  <span class="inline-flex items-center gap-siaf-xxs">
-                    <span class="siaf-text-body-2-bold whitespace-nowrap" [class]="excedido() ? 'text-[var(--sys-color-text-feedback-danger)]' : 'text-[var(--sys-color-text-neutral-high)]'">{{ formatoImporte(totalAsignar()) }}</span>
-                    @if (excedido()) {
-                      <span class="inline-flex text-[var(--sys-color-icon-feedback-light-danger)]" tabindex="0" role="img" [attr.aria-label]="mensajeErrorOrigen()" [siafTooltip]="mensajeErrorOrigen()" data-error-tarjeta>
-                        <siaf-icon name="error" [size]="16" />
-                      </span>
-                    }
-                  </span>
-                </div>
               </div>
 
               <div class="flex flex-col gap-siaf-md p-siaf-md">
@@ -162,17 +149,14 @@
                       <thead>
                         <tr class="siaf-table-head-row">
                           <th class="siaf-table-th w-[48px]" rowspan="2"><span class="sr-only">Asignada</span></th>
-                          <th class="siaf-table-th siaf-table-th--grupo" colspan="3">Clasificador institucional</th>
                           <th class="siaf-table-th siaf-table-th--grupo" [attr.colspan]="mostrarConceptoDestino() ? 3 : 2">Cuenta de registro</th>
+                          <th class="siaf-table-th siaf-table-th--grupo" colspan="3">Clasificador institucional</th>
                           <th class="siaf-table-th siaf-table-sticky-cell siaf-table-sticky-cell--borde w-[200px]" [style.right.px]="soloLectura() ? 0 : 64" rowspan="2" [siafTooltip]="abrev.importeAcreditar.termino">{{ abrev.importeAcreditar.abreviatura }}</th>
                           @if (!soloLectura()) {
                             <th class="siaf-table-th w-[64px] siaf-table-sticky-cell" rowspan="2"><span class="sr-only">Quitar</span></th>
                           }
                         </tr>
                         <tr class="siaf-table-head-row">
-                          <th class="siaf-table-th siaf-table-th--grupo-inicio w-[80px]">Grupo</th>
-                          <th class="siaf-table-th w-[100px]">Sub grupo</th>
-                          <th class="siaf-table-th siaf-table-th--grupo-fin w-[260px]">Descripción</th>
                           <th class="siaf-table-th siaf-table-th--grupo-inicio w-[320px]">Descripción</th>
                           @if (mostrarConceptoDestino()) {
                             <th class="siaf-table-th w-[300px]">Número</th>
@@ -180,6 +164,9 @@
                           } @else {
                             <th class="siaf-table-th siaf-table-th--grupo-fin w-[300px]">Número</th>
                           }
+                          <th class="siaf-table-th siaf-table-th--grupo-inicio w-[80px]">Grupo</th>
+                          <th class="siaf-table-th w-[100px]">Sub grupo</th>
+                          <th class="siaf-table-th siaf-table-th--grupo-fin w-[260px]">Descripción</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -187,14 +174,14 @@
                           <tr class="siaf-table-row">
                             <td class="siaf-table-td"><siaf-icon name="subdirectory_arrow_right" [size]="20" /></td>
                             @let c = clasificacion(f.id);
-                            <td class="siaf-table-td"><span [siafTooltip]="c.grupo">{{ codigo(c.grupo) }}</span></td>
-                            <td class="siaf-table-td"><span [siafTooltip]="c.subgrupo">{{ codigo(c.subgrupo) }}</span></td>
-                            <td class="siaf-table-td">{{ c.entidad }}</td>
                             <td class="siaf-table-td">{{ f.id }} - {{ f.libreta?.descripcion }}</td>
                             <td class="siaf-table-td">{{ f.libreta?.numero }}</td>
                             @if (mostrarConceptoDestino()) {
                               <td class="siaf-table-td">{{ nombreConcepto(f.id) }}</td>
                             }
+                            <td class="siaf-table-td"><span [siafTooltip]="c.grupo">{{ codigo(c.grupo) }}</span></td>
+                            <td class="siaf-table-td"><span [siafTooltip]="c.subgrupo">{{ codigo(c.subgrupo) }}</span></td>
+                            <td class="siaf-table-td">{{ c.entidad }}</td>
                             @if (soloLectura()) {
                               <td class="siaf-table-td siaf-table-sticky-cell siaf-table-sticky-cell--borde text-right">{{ formatoImporte(f.importe) }}</td>
                             } @else {
@@ -222,6 +209,27 @@
               </div>
             </siaf-collapsible-card>
           }
+      </siaf-solicitude-form-card>
+
+      <!-- ── Clasificador de ingresos (PROPUESTA): uno, obligatorio al verificar; se elige en el panel lateral ── -->
+      <siaf-solicitude-form-card>
+        @if (clasificadorElegido(); as ci) {
+          <div class="flex min-h-10 items-center justify-between gap-siaf-md">
+            <h3 class="m-0 text-sm font-bold uppercase text-text">Clasificador de ingresos</h3>
+            @if (!soloLectura()) {
+              <siaf-button variant="accent" size="md" icon="search" [iconOnly]="true" ariaLabel="Buscar clasificador de ingresos" (click)="abrirPanelClasificador()" />
+            }
+          </div>
+          <siaf-summary-card
+            [fields]="[{ label: 'Código', value: ci.codigo }, { label: 'Descripción', value: ci.descripcion }, { label: 'Genérica', value: ci.generica }]"
+            [bordered]="true"
+            [showClose]="!soloLectura()"
+            closeLabel="Quitar clasificador de ingresos"
+            (closed)="clasificadorIngreso.set('')"
+          />
+        } @else {
+          <empty-section title="Clasificador de ingresos" [disabled]="soloLectura()" (actionClicked)="abrirPanelClasificador()" />
+        }
       </siaf-solicitude-form-card>
 
       <!-- ── Motivo de la asignación ── -->
@@ -283,6 +291,26 @@
     (accepted)="aceptarCuenta($event)"
   />
 
+  <!-- Clasificador de ingresos: búsqueda por código o descripción y filtro por genérica. -->
+  <siaf-selection-side-nav
+    [open]="panelClasificadorAbierto()"
+    title="Seleccionar clasificador de ingresos"
+    mode="single"
+    idKey="codigo"
+    [rows]="clasificadoresFiltrados()"
+    [columns]="columnasClasificador"
+    [searchValue]="busquedaClasificador()"
+    [selectedIds]="clasificadorTemporal() ? [clasificadorTemporal()] : []"
+    (searchChange)="busquedaClasificador.set($event)"
+    (selectionChange)="clasificadorTemporal.set($event[0] || '')"
+    (closed)="panelClasificadorAbierto.set(false)"
+    (accepted)="aceptarClasificador($event)"
+  >
+    <div filtrosRapidos class="flex flex-wrap gap-siaf-xs" role="group" aria-label="Filtros rápidos">
+      <siaf-filter-pill label="Genérica" [options]="opcionesGenerica" [selectedValue]="genericaClasificador()" (selectedValueChange)="genericaClasificador.set($event)" />
+    </div>
+  </siaf-selection-side-nav>
+
   <siaf-selection-side-nav
     [open]="!!panelLibretas()"
     [title]="tituloPanelLibretas()"
@@ -302,7 +330,7 @@
     [pageSize]="filasLibretas()"
     [rowsPerPage]="filasLibretas()"
     [totalItems]="libretasFiltradas().length"
-    [showFilters]="true"
+    [showFilters]="panelLibretas() !== 'origen'"
     (searchChange)="buscarLibreta($event)"
     (selectionChange)="libretasTemporales.set($event)"
     (previousPage)="paginaLibretas.set(paginaLibretas() - 1)"
@@ -311,31 +339,42 @@
     (filtersApplied)="aplicarFiltrosLibreta()"
     (filtersCleared)="limpiarFiltrosLibreta()"
     (sortChange)="ordenLibretas.set($event); paginaLibretas.set(1)"
-    [filterChips]="etiquetasFiltrosLibreta()"
+    [filterChips]="panelLibretas() === 'origen' ? [] : etiquetasFiltrosLibreta()"
     (filterRemoved)="quitarFiltroLibreta($event)"
     (filtersClearedAll)="quitarTodosLosFiltrosLibreta()"
     (closed)="panelLibretas.set(null)"
     (accepted)="aceptarLibretas($event)"
   >
+    <!-- Origen: filtros rápidos por Entidad y Unidad ejecutora; se suman a los filtros del panel y aplican al instante. -->
+    @if (panelLibretas() === 'origen') {
+      <div filtrosRapidos class="flex flex-wrap gap-siaf-xs" role="group" aria-label="Filtros rápidos">
+        <siaf-filter-pill label="Entidad" [options]="opcionesEntidadRapida()" [selectedValue]="entidadRapida()" (selectedValueChange)="elegirEntidadRapida($event)" />
+        <siaf-filter-pill label="Unidad ejecutora" [options]="opcionesUeRapida()" [selectedValue]="ueRapida()" (selectedValueChange)="elegirUeRapida($event)" />
+        <siaf-filter-pill label="Cód. anterior (Sec. ejecutora)" [options]="opcionesCodigoAnterior()" [selectedValue]="codigoAnteriorRapido()" (selectedValueChange)="elegirCodigoAnteriorRapido($event)" />
+      </div>
+    }
     <div filtros class="grid gap-siaf-md">
-      @if (panelLibretas() === 'origen') {
-        <!-- Origen: cuentas sin fuente; se filtran por el Clasificador Institucional -->
-        <siaf-input label="Grupo" type="select" [options]="opcionesFiltros().grupo" [value]="filtrosEnEdicion().grupo" (valueChange)="editarFiltro('grupo', $event)" />
-        <siaf-input label="Sub grupo" type="select" [options]="opcionesFiltros().subgrupo" [value]="filtrosEnEdicion().subgrupo" [disabled]="!filtrosEnEdicion().grupo" (valueChange)="editarFiltro('subgrupo', $event)" />
-      } @else {
-      <!-- Destino: Fuente, Sub fuente y, si la Sub fuente tiene conceptos, Concepto -->
+      <!-- Solo destino (el origen usa los filtros rápidos): fuente de financiamiento, Clasificador institucional y,
+           en gobiernos locales, ubicación geográfica. -->
+      <h4 class="m-0 text-sm font-bold uppercase text-text">Fuente de financiamiento</h4>
       <siaf-input label="Fuente" type="select" [options]="opcionesFiltros().fuente" [value]="filtrosEnEdicion().fuente" (valueChange)="editarFiltro('fuente', $event)" />
       <siaf-input label="Sub fuente" type="select" [options]="opcionesFiltros().subfuente" [value]="filtrosEnEdicion().subfuente" [disabled]="!opcionesFiltros().subfuente.length || !filtrosEnEdicion().fuente" (valueChange)="editarFiltro('subfuente', $event)" />
-      <!-- Concepto: solo cuando la Sub fuente elegida tiene conceptos (en la data v1.8, solo la 18). -->
+      <!-- Concepto: solo cuando la Sub fuente elegida tiene conceptos. -->
       @if (filtrosEnEdicion().subfuente && opcionesFiltros().concepto.length) {
         <siaf-input label="Concepto" type="select" [options]="opcionesFiltros().concepto" [value]="filtrosEnEdicion().concepto" (valueChange)="editarFiltro('concepto', $event)" />
       }
-      <!-- Ubicación geográfica: como en el traslado; las listas solo traen lo que tienen las cuentas del panel. -->
       <hr class="m-0 border-0 border-t border-[var(--sys-color-divider-default)]" />
-      <h4 class="m-0 text-sm font-bold uppercase text-text">Ubicación geográfica</h4>
-      <siaf-input label="Departamento" type="select" [options]="opcionesFiltros().departamento" [value]="filtrosEnEdicion().departamento" (valueChange)="editarFiltro('departamento', $event)" />
-      <siaf-input label="Provincia" type="select" [options]="opcionesFiltros().provincia" [value]="filtrosEnEdicion().provincia" [disabled]="!filtrosEnEdicion().departamento" (valueChange)="editarFiltro('provincia', $event)" />
-      <siaf-input label="Distrito" type="select" [options]="opcionesFiltros().distrito" [value]="filtrosEnEdicion().distrito" [disabled]="!filtrosEnEdicion().provincia" (valueChange)="editarFiltro('distrito', $event)" />
+      <h4 class="m-0 text-sm font-bold uppercase text-text">Clasificador institucional</h4>
+      <siaf-input label="Grupo" type="select" [options]="opcionesFiltros().grupo" [value]="filtrosEnEdicion().grupo" (valueChange)="editarFiltro('grupo', $event)" />
+      <siaf-input label="Sub grupo" type="select" [options]="opcionesFiltros().subgrupo" [value]="filtrosEnEdicion().subgrupo" [disabled]="!filtrosEnEdicion().grupo" (valueChange)="editarFiltro('subgrupo', $event)" />
+      <!-- Ubicación geográfica: como en el traslado, solo con el Sub grupo Gobierno Local. -->
+      @if (filtrosEnEdicion().subgrupo === subgrupoGobiernosLocales) {
+        <hr class="m-0 border-0 border-t border-[var(--sys-color-divider-default)]" />
+        <h4 class="m-0 text-sm font-bold uppercase text-text">Ubicación geográfica</h4>
+        <siaf-input label="Departamento" type="select" [options]="opcionesFiltros().departamento" [value]="filtrosEnEdicion().departamento" (valueChange)="editarFiltro('departamento', $event)" />
+        <siaf-input label="Provincia" type="select" [options]="opcionesFiltros().provincia" [value]="filtrosEnEdicion().provincia" [disabled]="!filtrosEnEdicion().departamento" (valueChange)="editarFiltro('provincia', $event)" />
+        <!-- Distrito: varios a la vez, con casillas y «Seleccionar todo». -->
+        <siaf-input label="Distrito" type="select-multiple" selectAllLabel="Seleccionar todo" [clearable]="true" [options]="opcionesFiltros().distrito" [value]="distritosElegidos()" [disabled]="!filtrosEnEdicion().provincia" (valueChange)="editarFiltro('distrito', $event)" />
       }
     </div>
   </siaf-selection-side-nav>

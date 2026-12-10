@@ -98,6 +98,8 @@ describe('PopoverComponent', () => {
   });
 
   it('flota con posición fija debajo del disparador y dentro de la ventana', () => {
+    // Disparador fijo arriba: así no depende de dónde quede en la página según las otras pruebas.
+    (el().firstElementChild as HTMLElement).style.cssText = 'position: fixed; left: 40px; top: 40px';
     abrir();
     const p = panel()!;
     const disparador = el().querySelector<HTMLElement>('[popover-trigger]')!.getBoundingClientRect();

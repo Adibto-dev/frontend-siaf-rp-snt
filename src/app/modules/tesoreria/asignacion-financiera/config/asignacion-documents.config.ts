@@ -89,7 +89,8 @@ export const ASIGNACION_DOCUMENTS_CONFIG: DocumentsRecordsConfig = {
   recordTrackKey: 'recordId',
   recordHistoryDocumentLabel: 'Solicitud de Asignación Financiera',
   recordHistoryKind: 'propio',
-  statusFilterOptions: [ESTADO.ELABORADO, ESTADO.VERIFICADO, ESTADO.VALIDADO, ESTADO.OBSERVADO, ESTADO.APROBADO, ESTADO.RECHAZADO],
+  // Observar devuelve a Elaborado: la asignación no queda en Observado.
+  statusFilterOptions: [ESTADO.ELABORADO, ESTADO.VERIFICADO, ESTADO.VALIDADO, ESTADO.APROBADO, ESTADO.RECHAZADO],
   actionTypeFilterOptions: ['Creación'],
   filterCampoOptions,
   filterValorOptions,

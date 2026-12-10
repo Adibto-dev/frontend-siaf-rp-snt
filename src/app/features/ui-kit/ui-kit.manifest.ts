@@ -5809,7 +5809,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "capa": "components",
     "importacion": "@siaf/shared/components/filter-pill/filter-pill.component",
     "archivo": "src/app/shared/components/filter-pill/filter-pill.component.ts",
-    "descripcion": "Píldora dropdown de filtro, dibujada con `siaf-tag` en variante `filter` (Figma «Filter tags»), con dos estados:\n\n1. **Sin valor** — tag sin elegir con `Label ▾`. Al pulsarlo abre el menú.\n2. **Con valor** — tag elegido con `✓ Label: valor ✕`. La × limpia; pulsar el tag vuelve a abrir el menú.\n\nLa × es un botón al lado del tag, dentro del mismo borde (no un control dentro del botón).\n\nReemplaza el patrón inline repetido 4 veces en\n`siaf-documents-records-page` (filtros Estado, Tipo de acción,\nEs imputable, Naturaleza) y es el que vamos a usar en las\npróximas pantallas de \"Consultas y reportes …\".\n\nLas opciones se muestran con `siaf-menu` compact (220 px). Abierto con el\nteclado, el foco entra en la primera opción; Escape o pulsar fuera cierra.",
+    "descripcion": "Píldora dropdown de filtro, dibujada con `siaf-tag` en variante `filter` (Figma «Filter tags»), con dos estados:\n\n1. **Sin valor** — tag sin elegir con `Label ▾`. Al pulsarlo abre el menú.\n2. **Con valor** — tag elegido con `✓ Label: valor ✕`. La × limpia; pulsar el tag vuelve a abrir el menú.\n\nLa × es un botón al lado del tag, dentro del mismo borde (no un control dentro del botón).\n\nReemplaza el patrón inline repetido 4 veces en\n`siaf-documents-records-page` (filtros Estado, Tipo de acción,\nEs imputable, Naturaleza) y es el que vamos a usar en las\npróximas pantallas de \"Consultas y reportes …\".\n\nLas opciones se muestran con `siaf-menu` compact (320 px; 400 px con buscador, para leer código y nombre) con alto máximo (`maxHeight`, 280 px: la lista se\ndesplaza). Con más de 6 opciones (o `searchable`), arriba del menú va solo un buscador (lupa, sin etiqueta) que\nfiltra sin tildes ni mayúsculas, con «Sin resultados» si nada coincide. Abierto con el teclado, el foco entra en el\nprimer control (el buscador o la primera opción); Escape o pulsar fuera cierra.",
     "usaSesion": false,
     "proyectaContenido": false,
     "entradas": [
@@ -5821,11 +5821,25 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": "Etiqueta visible en el chip (p.ej. \"Estado\")."
       },
       {
+        "nombre": "maxHeight",
+        "tipo": "number",
+        "porDefecto": "280",
+        "requerida": false,
+        "descripcion": "Alto máximo del menú en px: con más opciones, la lista se desplaza."
+      },
+      {
         "nombre": "options",
         "tipo": "readonly (string | FilterPillOption)[]",
         "porDefecto": "[]",
         "requerida": false,
         "descripcion": "Opciones del menú. Puede ser string[] (label === value) u objetos FilterPillOption con label y value distintos."
+      },
+      {
+        "nombre": "searchable",
+        "tipo": "boolean | null",
+        "porDefecto": "null",
+        "requerida": false,
+        "descripcion": "Buscador sobre las opciones. `null` (por defecto): se muestra solo cuando hay más de `UMBRAL_BUSCADOR` opciones."
       },
       {
         "nombre": "selectedValue",
@@ -5848,14 +5862,111 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "accesibilidad": "- **4.1.2 Nombre, función y valor (A)**: el tag es un `<button>` con `aria-haspopup=\"menu\"` y `aria-expanded`, con y\n  sin valor, y el menú toma `label` como nombre; con valor, la × es otro `<button>` a su lado, «Quitar filtro …».\n- **2.4.3 Orden del foco (A)**: con `siafFoco`, al abrir el foco entra en la primera opción (con o sin valor) y al\n  elegir, limpiar, cerrar con Escape o salir con Tab vuelve a la píldora.\n- **1.4.1 Uso del color (A)**: con valor no depende del color: suma el ícono check y el texto «Etiqueta: valor».\n- **1.4.3 Contraste mínimo (AA)**: sin valor, `text-neutral-medium` sobre la superficie (14.53:1 / 12.87:1); con\n  valor, `text-neutral-activated` sobre la capa `bg-states-light-selected` (7.69:1 / 17.15:1).\n- **Pendiente · 1.4.11 Contraste no textual (AA)**: el borde sin valor es `border-states-enabled` (2.44:1 / 2.59:1)\n  y el borde con valor, `border-states-active`, baja a 2.02:1 en oscuro.\n- **2.4.7 Foco visible (AA)**: el tag y la × muestran el anillo del kit de `siaf-tag` (2 px `border-states-focus`);\n  las opciones, el contorno interior azul de `siaf-menu`.\n- **Pendiente · 2.5.8 Tamaño del objetivo (AA)**: la píldora mide 32 px de alto, pero la × mide 20 × 20 px, pegada\n  al botón del tag, sin el espacio libre que pide la excepción.",
     "figma": [],
     "aria": {
-      "roles": [],
+      "roles": [
+        "status"
+      ],
       "atributos": [
-        "aria-hidden"
+        "aria-hidden",
+        "aria-label"
       ]
     },
-    "tokens": [],
+    "tokens": [
+      {
+        "token": "--sys-color-bg-states-light-hover",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-bg-surfaces-surface-highest",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-border-states-enabled",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-border-states-focus",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-divider-default",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-icon-states-enabled",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-text-neutral-high",
+        "via": [
+          "text-text"
+        ]
+      },
+      {
+        "token": "--sys-color-text-neutral-low",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-text-neutral-medium",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-gap-base-md",
+        "via": [
+          "px-siaf-md"
+        ]
+      },
+      {
+        "token": "--sys-gap-base-sm",
+        "via": [
+          "py-siaf-sm"
+        ]
+      },
+      {
+        "token": "--sys-gap-base-xs",
+        "via": [
+          "gap-siaf-xs",
+          "p-siaf-xs",
+          "px-siaf-xs"
+        ]
+      },
+      {
+        "token": "--sys-radius-md",
+        "via": [
+          "rounded-siaf-md"
+        ]
+      },
+      {
+        "token": "--sys-radius-sm",
+        "via": [
+          "rounded-siaf-sm"
+        ]
+      },
+      {
+        "token": "--sys-shadow-elevation-8",
+        "via": [
+          "shadow-siaf-elevation-8"
+        ]
+      }
+    ],
     "usa": [
       "[siafFoco]",
+      "siaf-icon",
       "siaf-menu",
       "siaf-tag"
     ],
@@ -6510,10 +6621,10 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       },
       {
         "nombre": "searchable",
-        "tipo": "boolean",
-        "porDefecto": "false",
+        "tipo": "boolean | null",
+        "porDefecto": "null",
         "requerida": false,
-        "descripcion": "En `select` y `select-multiple`, un buscador arriba de la lista que la filtra por la etiqueta (sin tildes ni mayúsculas), con «Sin resultados» cuando nada coincide. Para listas largas de un filtro (ej. Beneficiario, con decenas de entidades)."
+        "descripcion": "En `select` y `select-multiple`, un buscador arriba de la lista que la filtra por la etiqueta (sin tildes ni mayúsculas), con «Sin resultados» cuando nada coincide. Sin indicarlo, aparece solo con más de `UMBRAL_BUSCADOR_SELECT` (6) opciones; `true` o `false` lo fuerzan."
       },
       {
         "nombre": "selectAllLabel",
@@ -6570,7 +6681,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       }
     ],
-    "usar": "- Para los campos de una línea de las solicitudes y de Admin: nombre de clase de ajuste, número de documento o\n  correo institucional del usuario.\n- En una tabla, panel o modal con scroll: la lista del select flota sobre la página (no la recorta el contenedor),\n  abre hacia arriba si abajo no hay espacio y sigue al campo con el scroll.\n- Dentro de una celda de tabla: sin `label` (la cabecera ya nombra la columna) y con `ariaLabel` para el lector\n  de pantalla, ej. `[ariaLabel]=\"'Importe ' + fila.id\"`. Para un importe, `ejemplo=\"0.00\"`: muestra el formato en\n  gris mientras está vacío sin volverse etiqueta (`placeholder` sí es etiqueta: flota y nombra al campo).\n- `type=\"select\"` o `select-multiple` para listas cortas y cerradas: tipo de plan contable, tipo de libro y mes,\n  ámbitos institucionales o estados en los paneles de búsqueda.\n- `type=\"decimal\"` para importes, como el importe de cada cuenta del asiento de ajuste; `number` solo para enteros.\n- `select-multiple` con `selectAllLabel=\"Seleccionar todo\"` en los paneles de parámetros de las consultas: casillas,\n  la fila para marcar todas y el valor en una línea.\n- `type=\"select\"` o `select-multiple` con `[searchable]=\"true\"` para un filtro con decenas de opciones que se buscan por nombre, como\n  Beneficiario en los paneles de cuentas del traslado: un buscador arriba de la lista y «Sin resultados».\n- Con `trailingIcon` y `trailingButtonLabel` para una acción dentro del campo: «Buscar» en la bandeja de documentos\n  y en `siaf-records-search-toolbar`, «Mostrar contraseña» en el login.",
+    "usar": "- Para los campos de una línea de las solicitudes y de Admin: nombre de clase de ajuste, número de documento o\n  correo institucional del usuario.\n- En una tabla, panel o modal con scroll: la lista del select flota sobre la página (no la recorta el contenedor),\n  abre hacia arriba si abajo no hay espacio y sigue al campo con el scroll.\n- Dentro de una celda de tabla: sin `label` (la cabecera ya nombra la columna) y con `ariaLabel` para el lector\n  de pantalla, ej. `[ariaLabel]=\"'Importe ' + fila.id\"`. Para un importe, `ejemplo=\"0.00\"`: muestra el formato en\n  gris mientras está vacío sin volverse etiqueta (`placeholder` sí es etiqueta: flota y nombra al campo).\n- `type=\"select\"` o `select-multiple` para listas cortas y cerradas: tipo de plan contable, tipo de libro y mes,\n  ámbitos institucionales o estados en los paneles de búsqueda.\n- `type=\"decimal\"` para importes, como el importe de cada cuenta del asiento de ajuste; `number` solo para enteros.\n- `select-multiple` con `selectAllLabel=\"Seleccionar todo\"` en los paneles de parámetros de las consultas: casillas,\n  la fila para marcar todas y el valor en una línea.\n- `type=\"select\"` o `select-multiple` con más de 6 opciones muestran solo el buscador (o `[searchable]` lo fuerza), como\n  Beneficiario en los paneles de cuentas del traslado: un buscador arriba de la lista y «Sin resultados».\n- Con `trailingIcon` y `trailingButtonLabel` para una acción dentro del campo: «Buscar» en la bandeja de documentos\n  y en `siaf-records-search-toolbar`, «Mostrar contraseña» en el login.",
     "evitar": "- Para fechas: usar `siaf-date-time-picker`, no `trailingIcon=\"calendar_today\"` (como la vigencia del formulario de\n  cuenta contable).\n- Para textos largos (justificación, glosa, descripción): usar `text-area-control`.\n- Para elegir de un catálogo largo que hay que buscar (los atributos del evento, por ejemplo): usar `empty-section`\n  con `siaf-selection-side-nav`; para un Sí/No, `siaf-radio-group` con `[inline]`.\n- `type=\"number\"` para importes: el campo se vacía al teclear el separador; usar `decimal`.",
     "teclado": "- **Tab**: enfoca el campo o el botón del select; el botón de `trailingIcon` es otra parada.\n- **Texto, número, decimal, correo y contraseña**: el teclado nativo del `<input>`; en `decimal` se descarta lo que\n  no sea dígito o separador (la coma se guarda como punto) y al salir se completan los decimales.\n- **Enter / Espacio** (select): abren o cierran la lista; al abrir, el foco entra en la opción elegida (o en la\n  primera), que siguen `siaf-select-options` (flechas, Inicio y Fin).\n- Con `searchable`, al abrir el foco entra en el buscador; **Flecha abajo** pasa a la primera opción de la lista.\n- **Escape** (select): cierra la lista y el foco vuelve al botón del campo; salir de la lista con Tab también la\n  cierra. Con la lista abierta, Escape no cierra el panel que contiene al campo.",
     "accesibilidad": "- **Pendiente · 1.3.1 Información y relaciones (A)**: en los tipos de texto el `<label>` envuelve el `<input>`, pero\n  la etiqueta flotante solo existe con foco o valor, y la ayuda y el error, dentro del mismo `<label>`, se suman al\n  nombre en vez de ir por `aria-describedby`. Con `hint` y el campo vacío, la ayuda desplaza al `placeholder` como\n  nombre.\n- **Pendiente · 3.3.1 Identificación de errores (A)**: el error se ve (borde rojo de 2 px, ícono y texto), pero el\n  `<input>` no publica `aria-invalid` y el texto no se anuncia al aparecer; con `state=\"error\"` y sin `error`, el\n  aviso es solo el color del borde.\n- **Pendiente · 3.3.2 Etiquetas o instrucciones (A)**: el `<input>` de texto publica `aria-required`, pero en `select`\n  y `select-multiple` el obligatorio es solo el asterisco: el botón no lo publica.\n- **4.1.2 Nombre, función y valor (A)**: el select es un `<button>` con `aria-haspopup=\"listbox\"`, `aria-expanded` y\n  `aria-label` con la etiqueta. El botón de `trailingIcon` se nombra con `trailingButtonLabel`: el padre debe darlo\n  o queda sin nombre.\n- **Pendiente · 4.1.2 Nombre, función y valor (A)**: el `aria-label` del select tapa el valor elegido, que no se\n  anuncia; «Limpiar» y la X de cada chip son `span` con `role=\"button\"` anidados dentro del botón, cuyos hijos son\n  presentacionales.\n- **Pendiente · 2.1.1 Teclado (A)**: «Limpiar» (`clearable`) y «Quitar» de cada chip tienen `tabindex=\"-1\"`: solo\n  funcionan con el mouse (en `select-multiple` se puede desmarcar desde la lista).\n- **2.4.3 Orden del foco (A)**: con `siafFoco`, al abrir el select el foco entra en la opción elegida y al elegir en\n  `select`, cerrar con Escape o salir con Tab vuelve al botón del campo.\n- **2.4.7 Foco visible (AA)**: el foco pinta el borde de 2 px `border-states-focus` (5.35:1 claro / 10.15:1 oscuro),\n  también en éxito (el select con valor) y al llegar con Tab al botón del select. Con error, el borde sigue rojo y el\n  foco se ve en un contorno azul de 2 px por fuera.\n- **Pendiente · 1.4.11 Contraste no textual (AA)**: el borde del campo vacío es `border-states-enabled` (2.44:1\n  claro, 2.59:1 oscuro).\n- **1.4.3 Contraste mínimo (AA)**: texto `text-neutral-medium` 14.53:1, valor del select `text-neutral-high` 16.29:1,\n  etiqueta y `placeholder` `text-neutral-low` 5.01:1 y error `text-feedback-danger` 9.84:1.",
@@ -6586,7 +6697,8 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "aria-haspopup",
         "aria-hidden",
         "aria-label",
-        "aria-required"
+        "aria-required",
+        "aria-selected"
       ]
     },
     "tokens": [
@@ -6743,9 +6855,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       {
         "token": "--sys-radius-md",
         "via": [
-          "rounded-b-siaf-md",
-          "rounded-siaf-md",
-          "rounded-t-siaf-md"
+          "rounded-siaf-md"
         ]
       },
       {
@@ -7548,6 +7658,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": "Uso interno: el panel es un submenú (← también lo cierra)."
       },
       {
+        "nombre": "integrado",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Dentro de un panel que ya pone superficie, borde redondeado y sombra (menú con buscador): va sin ellos."
+      },
+      {
         "nombre": "items",
         "tipo": "MenuItem[]",
         "porDefecto": "[]",
@@ -7635,6 +7752,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       ],
       "atributos": [
         "aria-checked",
+        "aria-current",
         "aria-disabled",
         "aria-expanded",
         "aria-haspopup",
@@ -7662,6 +7780,12 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         ]
       },
       {
+        "token": "--sys-color-bg-states-light-selected",
+        "via": [
+          "var()"
+        ]
+      },
+      {
         "token": "--sys-color-bg-surfaces-surface-highest",
         "via": [
           "var()"
@@ -7674,7 +7798,19 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         ]
       },
       {
+        "token": "--sys-color-icon-states-active",
+        "via": [
+          "var()"
+        ]
+      },
+      {
         "token": "--sys-color-icon-states-enabled",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-text-neutral-activated",
         "via": [
           "var()"
         ]
@@ -10933,6 +11069,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "porDefecto": "false",
         "requerida": false,
         "descripcion": "Con `multiple`, una casilla nativa por opción en vez del check (Figma «Menu» con casillas)."
+      },
+      {
+        "nombre": "integrada",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Dentro de un panel que ya pone superficie, borde redondeado y sombra (el select con buscador): la lista va sin ellos."
       },
       {
         "nombre": "multiple",

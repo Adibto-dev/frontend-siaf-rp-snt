@@ -118,7 +118,7 @@ function bloqueoEntidad(s: SolicitudResponse, sesion: Sesion | null, aprobar = f
   return s.entidadCreadora?.id === sesion.perfil.entidadId ? null : error(403, 'El documento es de otra entidad: solo se puede consultar.');
 }
 
-/** Validador de entidad: perfil APROBADOR de una entidad que no es la DGTP (Diego, GR Cusco). */
+/** Validador de entidad: perfil APROBADOR de una entidad que no es la DGTP (Diego, PCM). */
 function esValidadorEntidad(sesion: Sesion | null): boolean {
   return !!sesion && sesion.perfil.rolCodigo === 'APROBADOR' && sesion.perfil.entidadId !== ENTIDAD_CREADORA.id;
 }
@@ -378,17 +378,52 @@ const actualizarSolicitud: Manejador = ({ req, datos, params, sesion }) => {
   return ok(s);
 };
 
+// ─── Concurrencia del traslado (RN-1039) ───────────────────────────
+
+export const MENSAJE_EN_USO = 'El documento se encuentra en uso por otro usuario';
+
+/** Otro usuario tiene el documento en edición: 409 con el mensaje del MFD. */
+function enUsoPorOtro(datos: DatosTaller, id: string, sesion: Sesion | null): Respuesta | null {
+  const b = datos.bloqueos?.[id];
+  return b && b.usuarioId !== sesion?.usuario.id ? error(409, MENSAJE_EN_USO) : null;
+}
+
+function liberarBloqueo(datos: DatosTaller, id: string, sesion: Sesion | null): void {
+  if (datos.bloqueos?.[id]?.usuarioId === sesion?.usuario.id) delete datos.bloqueos![id];
+}
+
+/** Editar: el Creador toma el documento; si otro lo tiene, 409 «El documento se encuentra en uso por otro usuario». */
+const bloquearTraslado: Manejador = ({ datos, params, sesion }) => {
+  const s = buscarSolicitud(datos, params[0]);
+  if (!s) return error(404, 'La solicitud no existe.');
+  const enUso = enUsoPorOtro(datos, s.id, sesion);
+  if (enUso) return enUso;
+  if (!sesion) return error(401, 'Inicie sesión.');
+  datos.bloqueos = { ...(datos.bloqueos ?? {}), [s.id]: { usuarioId: sesion.usuario.id, nombre: sesion.usuario.nombres, desde: new Date().toISOString() } };
+  guardarDatos(datos);
+  return ok(null, 204);
+};
+
+/** Cancelar o terminar la edición: libera el documento. */
+const desbloquearTraslado: Manejador = ({ datos, params, sesion }) => {
+  liberarBloqueo(datos, params[0], sesion);
+  guardarDatos(datos);
+  return ok(null, 204);
+};
+
 const guardarTraslado: Manejador = ({ req, datos, params, sesion }) => {
   const s = buscarSolicitud(datos, params[0]);
   if (!s) return error(404, 'La solicitud no existe.');
   const bloqueo = bloqueoEntidad(s, sesion);
   if (bloqueo) return bloqueo;
   if (s.catDocumento?.codigo !== CODIGO_TRASLADO) return error(409, 'La solicitud no es un traslado entre cuentas de registros.');
+  const enUso = enUsoPorOtro(datos, s.id, sesion);
+  if (enUso) return enUso;
   if (!['NUEVO', 'ELABORADO', 'OBSERVADO'].includes(s.estado)) return error(409, 'La solicitud ya no admite cambios.');
   const dto = req.body as TrasladoDatos;
   if (!cuentaPorNumero(dto?.cuentaBancaria)) return error(400, 'Seleccione la cuenta bancaria.');
   if (!dto.movimientos?.length) return error(400, 'Agregue al menos una cuenta de registro.');
-  s.detalleTraslado = { documentoId: s.id, cuentaBancaria: dto.cuentaBancaria, movimientos: dto.movimientos, asignaciones: dto.asignaciones, forma: dto.forma };
+  s.detalleTraslado = { documentoId: s.id, cuentaBancaria: dto.cuentaBancaria, movimientos: dto.movimientos, asignaciones: dto.asignaciones, forma: dto.forma, periodo: dto.periodo };
   s.updatedAt = new Date().toISOString();
   guardarDatos(datos);
   return ok({ message: 'Traslado guardado' });
@@ -410,6 +445,7 @@ const guardarAsignacion: Manejador = ({ req, datos, params, sesion }) => {
     periodicidad: dto.periodicidad,
     movimientos: dto.movimientos,
     asignaciones: dto.asignaciones,
+    clasificadorIngreso: dto.clasificadorIngreso,
   };
   s.updatedAt = new Date().toISOString();
   guardarDatos(datos);
@@ -674,6 +710,11 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
     : rol === 'APROBADOR' && requiereValidacion(s)
       ? TRANSICIONES_VALIDACION.APROBADOR
       : esAutorizacion ? TRANSICIONES_AUTORIZACION : esSaldos ? TRANSICIONES_SALDOS[rol] : TRANSICIONES[rol];
+  // RN-1039: un traslado tomado por otro usuario no cambia de estado hasta que lo libere.
+  if (s.catDocumento?.codigo === CODIGO_TRASLADO) {
+    const enUso = enUsoPorOtro(datos, s.id, sesion);
+    if (enUso) return enUso;
+  }
   const permitidos = tabla?.[s.estado] ?? [];
   if (!nuevo || !permitidos.includes(nuevo)) {
     return error(409, `No se puede pasar de ${s.estado} a ${nuevo ?? '—'} con el perfil ${sesion.perfil.rol}.`);
@@ -742,11 +783,13 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
     s.historialEstados = [...(s.historialEstados ?? []), filaHistorial(datos, anterior, nuevo, ahora, sesion.usuario, rolDe(sesion.perfil), texto)];
   }
   s.estado = nuevo;
+  // Terminar la acción libera el documento (RN-1039).
+  liberarBloqueo(datos, s.id, sesion);
   s.updatedAt = ahora;
   // Traslado (MFD V2 v1.9, 4.6 C): al observar, el documento vuelve a Elaborado. La observación y su motivo quedan en
   // el historial (VERIFICADO → OBSERVADO) y el sistema registra el retorno (OBSERVADO → ELABORADO).
-  // Asignación de una entidad observada por su validador: también vuelve a Elaborado para que la entidad la corrija.
-  if (nuevo === 'OBSERVADO' && (s.catDocumento?.codigo === CODIGO_TRASLADO || (validador && requiereValidacion(s)))) {
+  // Asignación (Catálogo / MFD v1.12): igual, la observe el validador de la entidad o la DGTP; no queda en Observado.
+  if (nuevo === 'OBSERVADO' && (s.catDocumento?.codigo === CODIGO_TRASLADO || s.catDocumento?.codigo === CODIGO_ASIGNACION)) {
     s.historialEstados = [...(s.historialEstados ?? []), filaHistorial(datos, 'OBSERVADO', 'ELABORADO', ahora, USUARIO_SISTEMA, ROL_SISTEMA)];
     s.estado = 'ELABORADO';
   }
@@ -780,6 +823,14 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
 
 const registrosTraslado: Manejador = ({ datos, sesion }) =>
   ok(sesion ? datos.registrosTraslado : []);
+
+/** Consulta de Documentos de Traslado (act. 11, opción 01): todos los documentos con su registro, si lo tienen. */
+const documentosTraslado: Manejador = ({ datos, sesion }) =>
+  ok(sesion
+    ? datos.solicitudes
+      .filter((s) => s.catDocumento?.codigo === CODIGO_TRASLADO && s.estado !== 'NUEVO' && s.estado !== 'ELIMINADO')
+      .map((s) => ({ solicitud: s, registro: datos.registrosTraslado.find((r) => r.documentoId === s.id) ?? null }))
+    : []);
 
 const saldosDeTraslado: Manejador = ({ datos, sesion, params }) => {
   const r = datos.registrosTraslado.find((x) => x.id === params[0]);
@@ -855,8 +906,11 @@ const RUTAS: [string, RegExp, Manejador][] = [
   ['DELETE', /^\/solicitudes\/([^/]+)\/sustentos\/([^/]+)$/, eliminarSustento],
   ['GET', /^\/solicitudes\/([^/]+)$/, detalleSolicitud],
   ['PATCH', /^\/solicitudes\/([^/]+)$/, actualizarSolicitud],
+  ['POST', /^\/traslados\/([^/]+)\/bloqueo$/, bloquearTraslado],
+  ['DELETE', /^\/traslados\/([^/]+)\/bloqueo$/, desbloquearTraslado],
   ['GET', /^\/traslados\/libretas$/, libretasTraslado],
   ['GET', /^\/traslados$/, registrosTraslado],
+  ['GET', /^\/traslados\/documentos$/, documentosTraslado],
   ['GET', /^\/traslados\/([^/]+)\/saldos$/, saldosDeTraslado],
   ['GET', /^\/asignaciones$/, registrosAsignacion],
   ['GET', /^\/asignaciones\/([^/]+)\/saldos$/, saldosDeAsignacion],

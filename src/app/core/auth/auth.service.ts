@@ -14,7 +14,7 @@ import { PermissionService } from './permission.service';
 import { mapRolCodigo } from './role.model';
 import { NotificationsStateService } from '../realtime/notifications-state.service';
 
-/** Ámbito y rol que se ven bajo el nombre: «DGTP · Creador» (DGTP, sin el MEF) o «Gobierno Regional del Cusco · Creador»
+/** Ámbito y rol que se ven bajo el nombre: «DGTP · Creador» (DGTP, sin el MEF) o «Presidencia del Consejo de Ministros · Creador»
  *  (entidad: el ámbito es solo la entidad). */
 function buildOfficeLabel(p: PerfilItem): string {
   const ambito =

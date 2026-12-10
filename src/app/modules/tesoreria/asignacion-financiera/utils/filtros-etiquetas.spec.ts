@@ -15,4 +15,9 @@ describe('etiquetas de filtros aplicados', () => {
   it('quitar Fuente quita también Sub fuente y Concepto', () => {
     expect(quitarFiltro(filtros, 'fuente')).toEqual({ ...FILTROS_VACIOS, beneficiario: 'A|B' });
   });
+
+  it('Distrito es de selección múltiple: una etiqueta con cada distrito elegido', () => {
+    const conDistritos = { ...FILTROS_VACIOS, distrito: 'CUSCO|WANCHAQ' };
+    expect(etiquetasDeFiltros(conDistritos)).toEqual([{ key: 'distrito', label: 'Distrito', values: ['CUSCO', 'WANCHAQ'] }]);
+  });
 });

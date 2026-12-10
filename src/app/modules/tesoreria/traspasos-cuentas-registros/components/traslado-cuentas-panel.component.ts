@@ -12,7 +12,7 @@ import { TooltipDirective } from '../../../../shared/ui/tooltip/tooltip.directiv
 import { ABREVIATURAS } from '../../../../shared/utils/abreviaturas.util';
 import { cuentaPorNumero, cuentasRegistroDe, formatoFecha, formatoImporte } from '../../saldos-iniciales/models/saldo-inicial.model';
 import { TrasladosApiService } from '../api/traslados-api.service';
-import { asignacionesDe, type TrasladoRegistro } from '../models/traslado.model';
+import { NOMBRE_TIPO_TRASLADO, asignacionesDe, tipoTrasladoDe, type TrasladoRegistro } from '../models/traslado.model';
 
 type Destino = { id: string; descripcion: string; numero: string; saldo: string; importe: string };
 type Tarjeta = { id: string; descripcion: string; numero: string; saldo: string; importe: string; destinos: Destino[] };
@@ -39,7 +39,7 @@ const normalizar = (texto: string): string => texto.normalize('NFD').replace(/[Ì
               <div class="grid gap-x-siaf-lg gap-y-siaf-md sm:grid-cols-3">
                 <readonly-field caption="Secuencia" [value]="r.secuencia" />
                 <readonly-field caption="Fecha de operaciÃ³n" [value]="formatoFecha(r.fechaRegistro)" />
-                <readonly-field caption="Tipo de traslado" [value]="r.modalidad" />
+                <readonly-field caption="Tipo de traslado" [value]="tipo(r)" />
               </div>
               <siaf-summary-card [fields]="camposCuenta()" [bordered]="true" [showClose]="false" />
             </div>
@@ -140,6 +140,10 @@ const normalizar = (texto: string): string => texto.normalize('NFD').replace(/[Ì
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TrasladoCuentasPanelComponent {
+  tipo(r: TrasladoRegistro): string {
+    return NOMBRE_TIPO_TRASLADO[tipoTrasladoDe(r) ?? 'origen'];
+  }
+
   private readonly trasladosApi = inject(TrasladosApiService);
   readonly abrev = ABREVIATURAS;
   readonly formatoFecha = formatoFecha;

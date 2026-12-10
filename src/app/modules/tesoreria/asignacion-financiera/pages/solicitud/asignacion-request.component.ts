@@ -56,11 +56,18 @@ import {
   NOMBRE_DOCUMENTO,
   Periodicidad,
   TipoPeriodicidad,
+  NOMBRE_PERIODICIDAD,
+  ORDEN_PERIODICIDAD,
+  SEMESTRES,
+  pideMes,
+  pideSemestre,
   movimientosAsignacion,
   validarAsignacion,
 } from '../../models/asignacion.model';
 import type { DestinoCargado } from '../../utils/asignacion-carga-masiva.util';
-import { DEPENDIENTES, FILTROS_VACIOS, FiltrosCuenta, clasificacionDe, codigo, codigoFuente, nombreConcepto, partesRecurso, textoFuenteSubfuente, cumpleFiltros, opcionesFiltro, etiquetasDeFiltros, quitarFiltro } from '../../utils/clasificacion-cuentas.util';
+import { DEPENDIENTES, FILTROS_VACIOS, FiltrosCuenta, clasificacionDe, codigo, codigoFuente, nombreConcepto, partesRecurso, textoFuenteSubfuente, cumpleFiltros, opcionesFiltro, etiquetasDeFiltros, quitarFiltro, prefijoCuentaRegistro, SUBGRUPO_GOBIERNOS_LOCALES, FILTROS_MULTIPLES, SEPARADOR_FILTRO, valoresFiltro, codigoAnteriorDgtp } from '../../utils/clasificacion-cuentas.util';
+import { CLASIFICADORES_INGRESO, ClasificadorIngreso, clasificadorIngresoPorCodigo } from '../../models/clasificador-ingresos.data';
+import { FilterPillComponent, FilterPillOption } from '../../../../../shared/components/filter-pill/filter-pill.component';
 import { FILAS_POR_PAGINA } from '../../../../../shared/components/pagination/pagination.component';
 import { ENTIDAD_DGTP_ID, entidadDeCabecera, soloConsulta } from '../../../../../shared/utils/entidad-cabecera.util';
 
@@ -79,22 +86,23 @@ interface FilaCuentaBancaria {
  * Solicitud de Asignación Financiera (RAFI), Figma 814:27120, 818:30461 y 819:33222.
  *
  * 1. Cuenta bancaria (panel de selección).
- * 2. Asignación financiera: periodicidad (Mensual por defecto; Año fijo en Mensual) y mes de asignación, que se
- *    habilitan al elegir la cuenta; indicadores (beneficiarios, saldo disponible del origen y total a asignar).
+ * 2. Asignación financiera: periodicidad (Anual, Anual (adelanto), Semestral o Mensual), año y, según el tipo, mes
+ *    (Mensual) o semestre (Semestral). Nada viene marcado; en Mensual el Año es el de trabajo y no se cambia. Se
+ *    habilitan al elegir la cuenta. Indicadores: saldo actual, total a asignar y saldo disponible.
  * 3. Una sola cuenta de origen (débito) y sus cuentas de destino (crédito) con el importe a asignar, a mano o por
  *    carga masiva desde Excel. Mismas reglas de saldo que el traslado.
  * 4. Motivo de la asignación (opcional).
  *
- * Flujo manual: Elaborado → Verificado → Aprobado (u Observado / Rechazado). Al aprobar, el saldo se mueve.
+ * Flujo manual: Elaborado → Verificado → Aprobado o Rechazado; observar devuelve a Elaborado. Al aprobar, el saldo se mueve.
  */
 /** Mes en curso (1-12), marcado al crear el documento. */
-const MES_ACTUAL = new Date().getMonth() + 1;
 
 @Component({
   selector: 'siaf-asignacion-request',
   standalone: true,
   imports: [
     ActionTrackerComponent,
+    FilterPillComponent,
     AlertComponent,
     PopoverComponent,
     AsignacionCargaMasivaComponent,
@@ -145,14 +153,13 @@ export class AsignacionRequestComponent implements OnInit, ConSalidaProtegida {
     { label: 'Sigla', value: 'AF' },
   ];
 
-  readonly opcionesPeriodicidad: TextFieldOption[] = [
-    { value: 'mensual', label: 'Mensual' },
-    { value: 'semestral', label: 'Semestral' },
-    { value: 'anual', label: 'Anual' },
-  ];
-  /** Tooltip del ícono de información junto a «Periodicidad». */
+  readonly opcionesPeriodicidad: TextFieldOption[] = ORDEN_PERIODICIDAD.map((t) => ({
+    value: t,
+    label: NOMBRE_PERIODICIDAD[t],
+  }));
   /** Ayuda de «Periodicidad»: popover con cómo elegirla según el recurso (duda 40 abierta: sin ejemplos de recursos). */
   readonly ayudaPeriodicidadAbierta = signal(false);
+  readonly opcionesSemestre: TextFieldOption[] = SEMESTRES.map((s, i) => ({ label: s, value: String(i + 1) }));
   readonly opcionesMes: TextFieldOption[] = MESES.map((m, i) => ({ label: m, value: String(i + 1) }));
   readonly opcionesAnio: TextFieldOption[] = [ANIO_ACTUAL - 1, ANIO_ACTUAL].map((a) => ({ label: String(a), value: String(a) }));
 
@@ -253,6 +260,34 @@ export class AsignacionRequestComponent implements OnInit, ConSalidaProtegida {
     ];
   });
 
+  // ── Clasificador de ingresos (PROPUESTA) ─────────────────────────
+  readonly clasificadorIngreso = signal('');
+  readonly clasificadorElegido = computed(() => clasificadorIngresoPorCodigo(this.clasificadorIngreso()) ?? null);
+  readonly panelClasificadorAbierto = signal(false);
+  readonly busquedaClasificador = signal('');
+  readonly clasificadorTemporal = signal('');
+  readonly genericaClasificador = signal('');
+  readonly opcionesGenerica = [...new Set(CLASIFICADORES_INGRESO.map((c) => c.generica))];
+  readonly columnasClasificador: SelectionColumn<ClasificadorIngreso>[] = [
+    { key: 'codigo', label: 'Código', widthClass: 'w-[140px]' },
+    { key: 'descripcion', label: 'Descripción', widthClass: 'w-[55%]' },
+    { key: 'generica', label: 'Genérica', widthClass: 'w-[35%]' },
+  ];
+  readonly clasificadoresFiltrados = computed(() => {
+    const g = this.genericaClasificador();
+    return filtrar(CLASIFICADORES_INGRESO, this.busquedaClasificador()).filter((c) => !g || c.generica === g);
+  });
+  abrirPanelClasificador(): void {
+    this.busquedaClasificador.set('');
+    this.genericaClasificador.set('');
+    this.clasificadorTemporal.set(this.clasificadorIngreso());
+    this.panelClasificadorAbierto.set(true);
+  }
+  aceptarClasificador(ids: string[]): void {
+    this.panelClasificadorAbierto.set(false);
+    this.clasificadorIngreso.set(ids[0] ?? '');
+  }
+
   readonly panelCuentaAbierto = signal(false);
   readonly busquedaCuenta = signal('');
   readonly cuentaTemporal = signal<string | null>(null);
@@ -295,22 +330,28 @@ Esta acción no se puede deshacer.`;
   }
 
   // ── Periodicidad ──────────────────────────────────────────────────
-  /** Mensual por defecto (Figma 782:63433). */
-  readonly tipoPeriodicidad = signal<TipoPeriodicidad | ''>('mensual');
+  /** Nada viene marcado: el usuario elige la periodicidad y sus campos (2026-12-10). */
+  readonly tipoPeriodicidad = signal<TipoPeriodicidad | ''>('');
   /** La periodicidad se elige después de la cuenta bancaria (Figma 814:27120). */
   readonly periodicidadDeshabilitada = computed(() => this.soloLectura() || !this.cuentaElegida());
-  readonly anio = signal<number>(ANIO_ACTUAL);
-  /** Viene marcado con el mes actual; se puede cambiar. */
-  readonly mesAsignacion = signal<number | null>(MES_ACTUAL);
-  /** Mensual asigna un mes; Semestral y Anual agrupan varios y se entregan en un mes. */
-  readonly etiquetaMes = computed(() => (this.tipoPeriodicidad() === 'mensual' ? 'Mes de asignación' : 'Mes de entrega'));
+  readonly anio = signal<number | null>(null);
+  /** Mensual: el Año es el de trabajo, se completa al elegirla y no se cambia. */
+  readonly anioFijo = computed(() => this.tipoPeriodicidad() === 'mensual');
+  /** Mensual: lo elige el usuario. */
+  readonly mesAsignacion = signal<number | null>(null);
+  /** Semestral: lo elige el usuario. */
+  readonly semestre = signal<1 | 2 | null>(null);
+  /** Mensual pide el mes; Semestral, el semestre; Anual y Anual (adelanto), solo el año. */
+  readonly pideMes = computed(() => pideMes(this.tipoPeriodicidad()));
+  readonly pideSemestre = computed(() => pideSemestre(this.tipoPeriodicidad()));
   readonly periodicidad = computed((): Periodicidad | null => {
     const tipo = this.tipoPeriodicidad();
     if (!tipo) return null;
     return {
       tipo,
-      anio: this.anio(),
-      ...(this.mesAsignacion() ? { mesAsignacion: this.mesAsignacion()! } : {}),
+      anio: this.anio() ?? 0,
+      ...(pideMes(tipo) && this.mesAsignacion() ? { mesAsignacion: this.mesAsignacion()! } : {}),
+      ...(pideSemestre(tipo) && this.semestre() ? { semestre: this.semestre()! } : {}),
     };
   });
 
@@ -367,12 +408,13 @@ Esta acción no se puede deshacer.`;
     { key: 'saldoDisponible', label: ABREVIATURAS.importeCuenta.abreviatura, widthClass: 'w-[170px]', cellClass: 'text-right', group: 'Saldo', render: (l) => formatoImporte(l.saldoDisponible) },
   ];
 
-  /** Destino: el Clasificador Institucional del titular, la fuente de financiamiento y la cuenta de registro. */
+  /** Destino: la cuenta de registro (con su FF/SUB FF), el Clasificador Institucional del titular y, fijo a la derecha, el saldo. */
   readonly columnasLibretaDestino: SelectionColumn<LibretaSaldo>[] = [
+    ...this.columnasCuentaRegistro.filter((c) => c.key !== 'saldoDisponible'),
     { key: 'grupo', label: 'Grupo', widthClass: 'w-[80px]', group: 'Clasificador institucional', render: (l) => codigo(clasificacionDe(l.idCorrelativo).grupo), tooltip: (l) => clasificacionDe(l.idCorrelativo).grupo },
     { key: 'subgrupo', label: 'Sub grupo', widthClass: 'w-[100px]', group: 'Clasificador institucional', render: (l) => codigo(clasificacionDe(l.idCorrelativo).subgrupo), tooltip: (l) => clasificacionDe(l.idCorrelativo).subgrupo },
     { key: 'entidad', label: 'Descripción', widthClass: 'w-[280px]', group: 'Clasificador institucional', render: (l) => clasificacionDe(l.idCorrelativo).entidad },
-    ...this.columnasCuentaRegistro.map((c) => (c.key === 'saldoDisponible' ? { ...c, stickyRight: true } : c)),
+    ...this.columnasCuentaRegistro.filter((c) => c.key === 'saldoDisponible').map((c) => ({ ...c, stickyRight: true })),
   ];
 
   /** Origen: las columnas de destinos sin FF/SUB FF ni Concepto (las cuentas de origen no tienen fuente); se filtra por Grupo y Sub grupo. */
@@ -429,9 +471,80 @@ Esta acción no se puede deshacer.`;
       distrito: opcionesFiltro(ids, f, 'distrito'),
     };
   });
+  // ── Filtros rápidos del panel de origen: Entidad y Unidad ejecutora (siaf-filter-pill) ──
+  /** Entidad (pliego, 4 dígitos) y UE (3 dígitos): segmentos 2 y 3 del número de la cuenta de registro. */
+  private segmento = (id: string, i: number): string => prefijoCuentaRegistro(id).split(' ')[i] ?? '';
+  /** La ubicación geográfica del panel de destinos solo se filtra en gobiernos locales. */
+  readonly subgrupoGobiernosLocales = SUBGRUPO_GOBIERNOS_LOCALES;
+  readonly entidadRapida = signal('');
+  readonly ueRapida = signal('');
+  /**
+   * Cuentas del panel que cumplen los filtros rápidos, menos el indicado: cada lista muestra solo los valores que tienen
+   * cuentas con los otros filtros aplicados (con la UE elegida, Entidad y Cód. anterior se reducen a los de esa UE).
+   * El buscador no acota las opciones.
+   */
+  private cuentasSegunRapidos(excluir: 'entidad' | 'ue' | 'codigo'): LibretaSaldo[] {
+    const ent = excluir === 'entidad' ? '' : this.entidadRapida();
+    const ue = excluir === 'ue' ? '' : this.ueRapida();
+    const cod = excluir === 'codigo' ? '' : this.codigoAnteriorRapido();
+    return this.libretasPanel().filter((l) =>
+      (!ent || this.segmento(l.idCorrelativo, 1) === ent) &&
+      (!ue || this.segmento(l.idCorrelativo, 2) === ue) &&
+      (!cod || (cod === AsignacionRequestComponent.SIN_CODIGO ? !codigoAnteriorDgtp(l.idCorrelativo) : codigoAnteriorDgtp(l.idCorrelativo) === cod)));
+  }
+  readonly opcionesEntidadRapida = computed((): FilterPillOption[] => {
+    const vistas = new Map<string, string>();
+    for (const l of this.cuentasSegunRapidos('entidad')) {
+      const cod = this.segmento(l.idCorrelativo, 1);
+      if (cod && !vistas.has(cod)) vistas.set(cod, `${cod} - ${clasificacionDe(l.idCorrelativo).entidad}`);
+    }
+    return [...vistas].sort(([a], [b]) => a.localeCompare(b)).map(([value, label]) => ({ value, label }));
+  });
+  readonly opcionesUeRapida = computed((): FilterPillOption[] => {
+    const ues = new Set(this.cuentasSegunRapidos('ue').map((l) => this.segmento(l.idCorrelativo, 2)).filter(Boolean));
+    return [...ues].sort().map((u) => ({ value: u, label: `UE ${u}` }));
+  });
+  /** Cód. anterior (Sec. ejecutora): CLAS_ANT_DGTP de la entidad. Opcional: «Sin código» reúne a las que no lo tienen. */
+  readonly codigoAnteriorRapido = signal('');
+  static readonly SIN_CODIGO = '__sin_codigo__';
+  readonly opcionesCodigoAnterior = computed((): FilterPillOption[] => {
+    const cuentas = this.cuentasSegunRapidos('codigo');
+    const codigos = [...new Set(cuentas.map((l) => codigoAnteriorDgtp(l.idCorrelativo)).filter(Boolean))].sort((a, b) => Number(a) - Number(b));
+    const opciones = codigos.map((c) => ({ value: c, label: c }));
+    return cuentas.some((l) => !codigoAnteriorDgtp(l.idCorrelativo))
+      ? [...opciones, { value: AsignacionRequestComponent.SIN_CODIGO, label: 'Sin código' }]
+      : opciones;
+  });
+  elegirCodigoAnteriorRapido(valor: string): void {
+    this.codigoAnteriorRapido.set(valor);
+    this.paginaLibretas.set(1);
+  }
+
+  elegirEntidadRapida(valor: string): void {
+    this.entidadRapida.set(valor);
+    // La UE depende de la entidad: si ya no está entre sus opciones, se limpia.
+    if (this.ueRapida() && !this.opcionesUeRapida().some((o) => o.value === this.ueRapida())) this.ueRapida.set('');
+    this.paginaLibretas.set(1);
+  }
+  elegirUeRapida(valor: string): void {
+    this.ueRapida.set(valor);
+    this.paginaLibretas.set(1);
+  }
+
   readonly libretasFiltradas = computed(() => {
     const f = this.filtrosLibreta();
-    return filtrar(this.libretasPanel(), this.busquedaLibreta()).filter((l) => cumpleFiltros(l.idCorrelativo, f, l.descripcion));
+    const origen = this.panelLibretas() === 'origen';
+    const ent = origen ? this.entidadRapida() : '';
+    const ue = origen ? this.ueRapida() : '';
+    const cod = origen ? this.codigoAnteriorRapido() : '';
+    const texto = this.busquedaLibreta().trim();
+    // En origen, el buscador también encuentra la cuenta por el Cód. anterior (Sec. ejecutora) de su entidad.
+    const porTexto = filtrar(this.libretasPanel(), texto);
+    const porCodigo = origen && texto ? this.libretasPanel().filter((l) => codigoAnteriorDgtp(l.idCorrelativo) === texto && !porTexto.includes(l)) : [];
+    return [...porTexto, ...porCodigo]
+      .filter((l) => cumpleFiltros(l.idCorrelativo, f, l.descripcion))
+      .filter((l) => (!ent || this.segmento(l.idCorrelativo, 1) === ent) && (!ue || this.segmento(l.idCorrelativo, 2) === ue))
+      .filter((l) => !cod || (cod === AsignacionRequestComponent.SIN_CODIGO ? !codigoAnteriorDgtp(l.idCorrelativo) : codigoAnteriorDgtp(l.idCorrelativo) === cod));
   });
   readonly paginaLibretas = signal(1);
   readonly filasLibretas = signal(FILAS_POR_PAGINA);
@@ -488,12 +601,17 @@ Esta acción no se puede deshacer.`;
     this.excedido() ? `El importe a asignar supera el saldo disponible de la cuenta de origen ${this.origen()}. Corrija los importes marcados.` : '',
   );
 
+  /**
+   * Indicadores del origen: saldo disponible, total a asignar y lo que le queda al origen tras la asignación
+   * («Saldo disponible» = saldo actual − total a asignar; en rojo si es negativo, igual que el total que lo excede).
+   */
   readonly indicadores = computed(() => {
     const moneda = SIMBOLO[this.cuentaElegida()?.moneda ?? 'PEN'] ?? '';
+    const disponible = this.libretaOrigen()?.saldoDisponible ?? 0;
     return [
-      { caption: 'Beneficiarios', value: String(this.asignaciones().length), excedido: false },
-      { caption: 'Saldo disponible', value: `${moneda} ${formatoImporte(this.libretaOrigen()?.saldoDisponible ?? 0)}`, excedido: false },
+      { caption: 'Saldo actual', value: `${moneda} ${formatoImporte(disponible)}`, excedido: false },
       { caption: 'Total a asignar', value: `${moneda} ${formatoImporte(this.totalAsignar())}`, excedido: true },
+      { caption: 'Saldo disponible', value: `${moneda} ${formatoImporte(disponible - this.totalAsignar())}`, excedido: true },
     ];
   });
 
@@ -506,6 +624,7 @@ Esta acción no se puede deshacer.`;
     periodicidad: this.periodicidad(),
     movimientos: this.movimientos(),
     asignaciones: this.asignacionesConImporte(),
+    clasificadorIngreso: this.clasificadorIngreso() || undefined,
   }));
 
   private readonly fotoEdicion = signal<string | null>(null);
@@ -543,7 +662,14 @@ Esta acción no se puede deshacer.`;
     })),
   );
   readonly historial = computed(() => buildHistoryEntries(this.fuentesHistorial()));
-  readonly comentarioActual = computed(() => buildCurrentComment(this.estado(), this.fuentesHistorial()));
+  /** Observar devuelve a Elaborado (MFD v1.12); el último paso del historial es OBSERVADO → ELABORADO. */
+  readonly devueltoPorObservacion = computed(() => {
+    const historial = this.solicitud()?.historialEstados ?? [];
+    return this.estado() === 'ELABORADO' && historial[historial.length - 1]?.estadoAnterior === 'OBSERVADO';
+  });
+  /** En Elaborado devuelto por observación, se sigue mostrando el motivo de la observación al Creador. */
+  readonly comentarioActual = computed(() =>
+    buildCurrentComment(this.devueltoPorObservacion() ? 'OBSERVADO' : this.estado(), this.fuentesHistorial()));
 
   readonly trazabilidad = computed<ActionTrackerSummary[]>(() => {
     const historial = this.solicitud()?.historialEstados ?? [];
@@ -553,7 +679,7 @@ Esta acción no se puede deshacer.`;
       const nombre = h?.creador ? `${h.creador.nombres} ${h.creador.apellidoPaterno} ${h.creador.apellidoMaterno}`.trim() : '';
       return { label, actionBy: nombre.toUpperCase(), date: h ? new Date(h.createdAt).toLocaleString('es-PE') : '' };
     };
-    const tercero = this.estado() === 'OBSERVADO'
+    const tercero = this.estado() === 'OBSERVADO' || this.devueltoPorObservacion()
       ? quien('OBSERVADO', 'Observado por')
       : this.estado() === 'RECHAZADO' ? quien('RECHAZADO', 'Rechazado por') : quien('APROBADO', 'Aprobado por');
     // Formato de una entidad: la firma del validador va entre la verificación y la evaluación de la DGTP.
@@ -606,13 +732,16 @@ Esta acción no se puede deshacer.`;
   }
 
   // ── Periodicidad ──────────────────────────────────────────────────
+  private periodicidadAnterior = '';
   elegirPeriodicidad(evento: string | number | string[]): void {
     const valor = String(Array.isArray(evento) ? evento[0] ?? '' : evento);
     if (valor === this.tipoPeriodicidad()) return;
-    // El mes elegido se conserva: solo cambia la etiqueta del campo.
+    // El mes y el semestre elegidos se conservan aunque se oculten: solo se graban si el tipo los pide.
     this.tipoPeriodicidad.set(valor as TipoPeriodicidad);
-    // Mensual: el año es el de trabajo (fijo).
+    // Mensual: el año es el de trabajo (fijo). Al salir de Mensual, el usuario elige el año.
     if (valor === 'mensual') this.anio.set(ANIO_ACTUAL);
+    else if (this.anio() === ANIO_ACTUAL && this.periodicidadAnterior === 'mensual') this.anio.set(null);
+    this.periodicidadAnterior = valor;
   }
 
   numero(valor: string | number | string[]): number | null {
@@ -645,8 +774,12 @@ Esta acción no se puede deshacer.`;
   }
 
   /** Un campo del panel «Filtros»: Fuente, Grupo, Departamento y Provincia limpian lo que depende de ellos. */
+  /** Distritos elegidos en el panel de destinos (selección múltiple). */
+  readonly distritosElegidos = computed(() => valoresFiltro(this.filtrosEnEdicion().distrito));
+
   editarFiltro(campo: keyof FiltrosCuenta, evento: string | number | string[]): void {
-    const valor = String(Array.isArray(evento) ? evento[0] ?? '' : evento ?? '');
+    // Distrito es de selección múltiple: sus valores se guardan unidos.
+    const valor = Array.isArray(evento) ? (FILTROS_MULTIPLES.includes(campo) ? evento.join(SEPARADOR_FILTRO) : evento[0] ?? '') : String(evento ?? '');
     this.filtrosEnEdicion.update((f) => ({
       ...f,
       [campo]: valor,
@@ -684,6 +817,9 @@ Esta acción no se puede deshacer.`;
 
   abrirPanelOrigen(): void {
     this.reiniciarPanelLibretas();
+    this.entidadRapida.set('');
+    this.ueRapida.set('');
+    this.codigoAnteriorRapido.set('');
     this.libretasTemporales.set(this.origen() ? [this.origen()] : []);
     this.panelLibretas.set('origen');
   }
@@ -972,13 +1108,16 @@ Esta acción no se puede deshacer.`;
     if (cuenta !== this.cuentaBancaria() || !this.libretas().length) this.cargarLibretas(cuenta);
     this.cuentaBancaria.set(cuenta);
     const p = d?.periodicidad;
-    this.tipoPeriodicidad.set(p?.tipo ?? 'mensual');
-    this.anio.set(p?.anio ?? ANIO_ACTUAL);
+    this.tipoPeriodicidad.set(p?.tipo ?? '');
+    this.periodicidadAnterior = p?.tipo ?? '';
+    this.anio.set(p?.anio || null);
     // Documento nuevo: el mes actual; uno grabado conserva el suyo.
-    this.mesAsignacion.set(p ? (p.mesAsignacion ?? null) : MES_ACTUAL);
+    this.mesAsignacion.set(p?.mesAsignacion ?? null);
+    this.semestre.set(p?.semestre ?? null);
     const pares = d?.asignaciones ?? [];
     this.origen.set(pares[0]?.origen ?? d?.movimientos.find((m) => m.naturaleza === 'Débito')?.idCorrelativo ?? '');
     this.asignaciones.set(pares.map((a) => ({ ...a })));
+    this.clasificadorIngreso.set(d?.clasificadorIngreso ?? '');
     this.tarjetaAbierta.set(true);
     this.motivo.set((s?.asuntoMotivo ?? '').replace(/^\[[^\]]*\]\s*/, ''));
   }

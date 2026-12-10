@@ -17,7 +17,7 @@ import { buildProcessBreadcrumbs } from '../../../../../shared/utils/breadcrumbs
 import { cuentaPorNumero, cuentasRegistroDe, formatoImporte } from '../../../saldos-iniciales/models/saldo-inicial.model';
 import { TrasladosApiService } from '../../api/traslados-api.service';
 import { PROCESS_ID, PROCESS_ROUTE } from '../../config/traslados.rutas';
-import { NOMBRE_DOCUMENTO, type EstadoProcesamientoTraslado, type TrasladoRegistro } from '../../models/traslado.model';
+import { MOVIMIENTO_INTERNO, NOMBRE_DOCUMENTO, NOMBRE_TIPO_TRASLADO, tipoTrasladoDe, type EstadoProcesamientoTraslado, type TrasladoRegistro } from '../../models/traslado.model';
 
 /** Una cuenta de registro del traslado con su importe y su saldo antes y después. */
 interface CuentaDetalle {
@@ -96,7 +96,9 @@ function normalizar(texto: string): string {
             <div class="grid gap-x-siaf-lg gap-y-siaf-md sm:grid-cols-3">
               <readonly-field [caption]="abrev.secuencia.termino" [value]="r.secuencia" />
               <readonly-field [caption]="abrev.fechaOperacion.termino" [value]="fecha(r.fechaRegistro, false)" />
-              <readonly-field caption="Modalidad" [value]="r.modalidad" />
+              <readonly-field caption="Tipo de traslado" [value]="tipo(r)" />
+              <readonly-field caption="Movimiento interno" [value]="movimientoInterno" />
+              <readonly-field caption="Período" [value]="r.periodo || '--'" />
               <readonly-field caption="Cuenta bancaria" [value]="r.cuentaBancaria" />
               <readonly-field caption="Denominación" [value]="denominacion()" />
               <readonly-field caption="Moneda" [value]="r.moneda" />
@@ -112,6 +114,25 @@ function normalizar(texto: string): string {
               <readonly-field [caption]="abrev.importeDebitar.termino" [value]="importe(r.total)" [bold]="true" [highlight]="true" />
             </div>
           </siaf-solicitude-form-card>
+
+          <!-- MFD v1.12, 4.6 Sección J: la única solicitud enviada al Motor Automático al aprobar. -->
+          @if (r.solicitudProcesamiento; as sp) {
+            <siaf-solicitude-form-card title="Solicitud de procesamiento">
+              <div class="grid gap-x-siaf-lg gap-y-siaf-md sm:grid-cols-3">
+                <readonly-field caption="Identificador de la solicitud" [value]="sp.identificador" />
+                <readonly-field caption="Estado de procesamiento" [value]="r.procesamiento" />
+                <readonly-field caption="N.° de documento de procesamiento" [value]="sp.numeroDocumento || '—'" />
+                <readonly-field caption="Fecha y hora de envío" [value]="fecha(sp.fechaEnvio)" />
+                <readonly-field caption="Fecha de procesamiento" [value]="sp.fechaProcesamiento ? fecha(sp.fechaProcesamiento) : '—'" />
+                <readonly-field caption="Importe pendiente de liberación" [value]="importe(sp.pendienteLiberacion)" />
+                <readonly-field caption="Código de error" [value]="sp.codigoError || '—'" />
+                <readonly-field class="sm:col-span-2" caption="Descripción de error" [value]="sp.descripcionError || '—'" />
+                @for (x of sp.reservado; track x.idCorrelativo) {
+                  <readonly-field [caption]="'Importe reservado · ' + x.idCorrelativo" [value]="importe(x.importe)" />
+                }
+              </div>
+            </siaf-solicitude-form-card>
+          }
 
           <siaf-solicitude-form-card title="Cuenta de origen - Débito">
             <ng-container *ngTemplateOutlet="tablaCuentas; context: { $implicit: origen(), titulo: 'Cuenta de origen' }" />
@@ -189,6 +210,12 @@ function normalizar(texto: string): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TrasladoRegistroDetalleComponent {
+  readonly movimientoInterno = `${MOVIMIENTO_INTERNO.codigo} · ${MOVIMIENTO_INTERNO.descripcion}`;
+  tipo(r: TrasladoRegistro): string {
+    const t = tipoTrasladoDe(r);
+    return t ? NOMBRE_TIPO_TRASLADO[t] : '--';
+  }
+
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly trasladosApi = inject(TrasladosApiService);

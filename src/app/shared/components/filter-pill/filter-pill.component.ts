@@ -3,6 +3,13 @@ import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, HostListe
 import { FocoDirective } from '../../ui/foco/foco.directive';
 import { MenuComponent, MenuItem } from '../../ui/menu/menu.component';
 import { TagComponent } from '../../ui/tag/tag.component';
+import { IconComponent } from '../../ui/icon/icon.component';
+
+/** Con más opciones que esto, la píldora muestra un buscador sobre el menú. */
+/** Mismo lineamiento que los select (`UMBRAL_BUSCADOR_SELECT`): con más de 6 opciones aparece el buscador. */
+export const UMBRAL_BUSCADOR = 6;
+
+const sinTildes = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 export interface FilterPillOption {
   label: string;
@@ -22,8 +29,10 @@ export interface FilterPillOption {
  * Es imputable, Naturaleza) y es el que vamos a usar en las
  * próximas pantallas de "Consultas y reportes …".
  *
- * Las opciones se muestran con `siaf-menu` compact (220 px). Abierto con el
- * teclado, el foco entra en la primera opción; Escape o pulsar fuera cierra.
+ * Las opciones se muestran con `siaf-menu` compact (320 px; 400 px con buscador, para leer código y nombre) con alto máximo (`maxHeight`, 280 px: la lista se
+ * desplaza). Con más de 6 opciones (o `searchable`), arriba del menú va solo un buscador (lupa, sin etiqueta) que
+ * filtra sin tildes ni mayúsculas, con «Sin resultados» si nada coincide. Abierto con el teclado, el foco entra en el
+ * primer control (el buscador o la primera opción); Escape o pulsar fuera cierra.
  *
  * @usar
  * - Para filtros rápidos de un campo con pocas opciones sobre una grilla: Estado y Tipo de acción en la bandeja y en
@@ -60,7 +69,7 @@ export interface FilterPillOption {
 @Component({
   selector: 'siaf-filter-pill',
   standalone: true,
-  imports: [FocoDirective, MenuComponent, TagComponent],
+  imports: [FocoDirective, IconComponent, MenuComponent, TagComponent],
   template: `
     <div class="relative inline-flex">
       <!-- Figma «Filter tags»: siaf-tag filter. Con valor, la × (botón aparte) reemplaza a la flecha. -->
@@ -83,7 +92,40 @@ export interface FilterPillOption {
         ></button>
         <!-- Las opciones son siaf-menu compact: su diseño (Figma UI KIT «menus») se cambia en un solo lugar. -->
         <div class="absolute left-0 top-10 z-30" siafFoco [siafFocoAtrapar]="false" (siafFocoSalida)="closeMenu()" (click)="$event.stopPropagation()">
-          <siaf-menu density="compact" [width]="220" [ariaLabel]="label" [items]="menuItems" (selected)="select($event)" (closed)="closeMenu()" />
+          @if (conBuscador) {
+            <!-- Listas largas: un solo panel con el buscador fijo arriba, una línea y el menú que se desplaza debajo. -->
+            <div class="w-[400px] max-w-[calc(100vw-32px)] overflow-hidden rounded-siaf-md bg-[var(--sys-color-bg-surfaces-surface-highest)] shadow-siaf-elevation-8" data-panel-filtro>
+              <div class="border-b border-[var(--sys-color-divider-default)] p-siaf-xs">
+              <!-- Solo el buscador (sin etiqueta): lupa, texto de ayuda y «Limpiar búsqueda». -->
+              <div class="flex items-center gap-siaf-xs rounded-siaf-sm border border-[var(--sys-color-border-states-enabled)] px-siaf-xs focus-within:border-[var(--sys-color-border-states-focus)]">
+                <siaf-icon class="shrink-0 text-[var(--sys-color-text-neutral-medium)]" name="search" [size]="20" />
+                <input
+                  class="siaf-text-body-2 h-10 min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-[var(--sys-color-text-neutral-low)]"
+                  type="text"
+                  data-buscador-filtro
+                  [placeholder]="'Buscar ' + label.toLowerCase()"
+                  [attr.aria-label]="'Buscar ' + label.toLowerCase()"
+                  [value]="busqueda()"
+                  (input)="busqueda.set($any($event.target).value)"
+                />
+                @if (busqueda()) {
+                  <button class="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--sys-color-icon-states-enabled)] hover:bg-[var(--sys-color-bg-states-light-hover)]" type="button" aria-label="Limpiar búsqueda" (click)="busqueda.set('')">
+                    <siaf-icon name="highlight_off" [size]="20" />
+                  </button>
+                }
+              </div>
+              </div>
+              @if (menuItems.length) {
+                <div>
+                  <siaf-menu density="compact" [integrado]="true" [width]="400" [maxHeight]="maxHeight" [ariaLabel]="label" [items]="menuItems" [selectedValue]="selectedValue || null" (selected)="select($event)" (closed)="closeMenu()" />
+                </div>
+              } @else {
+                <p class="siaf-text-body-2 m-0 px-siaf-md py-siaf-sm text-[var(--sys-color-text-neutral-medium)]" role="status">Sin resultados</p>
+              }
+            </div>
+          } @else {
+            <siaf-menu density="compact" [width]="320" [maxHeight]="maxHeight" [ariaLabel]="label" [items]="menuItems" [selectedValue]="selectedValue || null" (selected)="select($event)" (closed)="closeMenu()" />
+          }
         </div>
       }
     </div>
@@ -104,6 +146,19 @@ export class FilterPillComponent {
    */
   @Input() options: ReadonlyArray<string | FilterPillOption> = [];
 
+  /**
+   * Buscador sobre las opciones. `null` (por defecto): se muestra solo cuando hay más de `UMBRAL_BUSCADOR` opciones.
+   */
+  @Input() searchable: boolean | null = null;
+  /** Alto máximo del menú en px: con más opciones, la lista se desplaza. */
+  @Input() maxHeight = 280;
+
+  readonly busqueda = signal('');
+
+  get conBuscador(): boolean {
+    return this.searchable ?? this.options.length > UMBRAL_BUSCADOR;
+  }
+
   /** Emite el nuevo valor seleccionado, o '' al limpiar. */
   @Output() selectedValueChange = new EventEmitter<string>();
 
@@ -122,16 +177,21 @@ export class FilterPillComponent {
 
   /** Opciones en el formato de `siaf-menu`. */
   get menuItems(): MenuItem[] {
-    return this.resolvedOptions.map(o => ({ label: o.label, value: o.value }));
+    const q = sinTildes(this.busqueda().trim());
+    return this.resolvedOptions
+      .filter(o => !q || sinTildes(o.label).includes(q))
+      .map(o => ({ label: o.label, value: o.value }));
   }
 
   /** Abre o cierra. Al abrir, siafFoco lleva el foco a la primera opción; al cerrar, lo devuelve a la píldora. */
   toggleMenu(): void {
+    this.busqueda.set('');
     this.menuOpen.update(v => !v);
   }
 
   closeMenu(): void {
     this.menuOpen.set(false);
+    this.busqueda.set('');
   }
 
   select(value: string): void {
