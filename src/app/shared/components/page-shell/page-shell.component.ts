@@ -45,7 +45,7 @@ import { BreadcrumbComponent, BreadcrumbItem } from '../breadcrumb/breadcrumb.co
   template: `
     <div class="flex h-[calc(100vh-56px)] min-h-0 w-full flex-col bg-[var(--sys-color-bg-surfaces-surface-lowest)] text-text">
       <div class="border-b border-[var(--sys-color-divider-default)] bg-surface">
-        <siaf-breadcrumb [items]="breadcrumbs" [homeHref]="homeHref" />
+        <siaf-breadcrumb [items]="breadcrumbs" [homeHref]="homeHref" [ocultarAlDesplazar]="true" />
         <ng-content select="[pageHeader]" />
       </div>
       <div class="flex min-h-0 flex-1 flex-col p-siaf-md">

@@ -230,6 +230,19 @@ export type SelectionMode = 'single' | 'multiple';
               </div>
             }
 
+            @if (avisoTodas(); as aviso) {
+              <!-- Selección de todas las páginas (patrón Gmail): la casilla marca la página; este aviso amplía a todas. -->
+              <p class="siaf-text-body-2 m-0 mt-siaf-sm flex shrink-0 flex-wrap items-center justify-center gap-x-siaf-sm text-center text-[var(--sys-color-text-neutral-medium)]" aria-live="polite">
+                @if (aviso.todas) {
+                  <span>Las <strong>{{ aviso.total }}</strong> {{ itemsLabel }} están seleccionadas.</span>
+                  <siaf-button variant="text" size="sm" (click)="deseleccionarTodas()">Deseleccionar todo</siaf-button>
+                } @else {
+                  <span>Las <strong>{{ aviso.pagina }}</strong> {{ itemsLabel }} de esta página están seleccionadas.</span>
+                  <siaf-button variant="text" size="sm" (click)="seleccionarTodas()">Seleccionar las {{ aviso.total }} {{ itemsLabel }}</siaf-button>
+                }
+              </p>
+            }
+
             @if (customTable) {
               <div class="mt-siaf-md min-h-0 flex-1 overflow-auto">
                 <ng-content />
@@ -562,6 +575,34 @@ export class SelectionSideNavComponent<T = Record<string, unknown>> implements O
   @Output() nextPage = new EventEmitter<void>();
   /** Cambio de filas por página. */
   @Output() rowsPerPageChange = new EventEmitter<number>();
+
+  /**
+   * Ids de todas las filas filtradas (todas las páginas). Con `paginated`, activa el aviso «Seleccionar las N …» cuando
+   * la página visible está marcada entera (patrón Gmail). Sin él, solo se marca la página.
+   */
+  @Input() allIds: string[] | null = null;
+  /** Sustantivo del aviso: «Las 25 cuentas de registro de esta página…». */
+  @Input() itemsLabel = 'filas';
+
+  /** Datos del aviso de selección de todas las páginas, o null si no corresponde mostrarlo. */
+  avisoTodas(): { pagina: number; total: number; todas: boolean } | null {
+    if (this.mode !== 'multiple' || !this.allIds) return null;
+    const total = this.allIds.filter((id) => !this.isDisabled(id));
+    const pagina = this.elegibles();
+    if (total.length <= pagina.length || !this.todasMarcadas()) return null;
+    const todas = total.every((id) => this.isSelected(id));
+    return { pagina: pagina.length, total: total.length, todas };
+  }
+
+  seleccionarTodas(): void {
+    const ids = (this.allIds ?? []).filter((id) => !this.isDisabled(id));
+    this.selectionChange.emit([...new Set([...this.selectedIds, ...ids])]);
+  }
+
+  deseleccionarTodas(): void {
+    const ids = new Set(this.allIds ?? []);
+    this.selectionChange.emit(this.selectedIds.filter((id) => !ids.has(id)));
+  }
 
   /** Toggle del checkbox "seleccionar todo" (true = marcar, false = desmarcar). */
   @Output() selectAllChange = new EventEmitter<boolean>();

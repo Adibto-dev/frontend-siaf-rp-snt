@@ -429,6 +429,8 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     const bloqueadas = new Set(this.libretasBloqueadas());
     return this.libretas().map((l) => l.idCorrelativo).filter((id) => !bloqueadas.has(id));
   });
+  /** Ids de todas las filtradas del panel (todas las páginas): para «Seleccionar las N cuentas de registro». */
+  readonly idsLibretasFiltradas = computed(() => this.libretasFiltradas().map((l) => l.idCorrelativo));
   readonly libretasFiltradas = computed(() => {
     const f = this.filtrosLibreta();
     return filtrar(this.libretas(), this.busquedaLibreta()).filter((l) => cumpleFiltros(l.idCorrelativo, f, l.descripcion));
@@ -760,9 +762,40 @@ Esta acción no se puede deshacer.`;
    * Quitar con confirmación (Figma 23997:111454, «¿Borrar item(s)?»): una cuenta de la tarjeta cuando ya tiene cuentas
    * asociadas, que se van con ella, y una fila cuando ya tiene importe. Sin nada que perder, se quita directo.
    */
-  readonly quitarPendiente = signal<{ principal: string; secundaria?: string } | null>(null);
+  readonly quitarPendiente = signal<{ principal: string; secundaria?: string; seleccion?: boolean } | null>(null);
+
+  // ── Quitar cuentas asociadas en bloque, por tarjeta: la casilla de la cabecera marca todas las de esa tarjeta ──
+  private readonly marcadas = signal<ReadonlySet<string>>(new Set());
+  private clave = (principal: string, secundaria: string): string => `${principal}|${secundaria}`;
+  /** Marcadas de una tarjeta que siguen en ella. */
+  marcadasDe(principal: string): string[] {
+    return this.asignaciones()
+      .filter((x) => this.principalDe(x) === principal && this.marcadas().has(this.clave(principal, this.secundariaDe(x))))
+      .map((x) => this.secundariaDe(x));
+  }
+  estaMarcada(principal: string, secundaria: string): boolean {
+    return this.marcadas().has(this.clave(principal, secundaria));
+  }
+  marcar(principal: string, secundaria: string, marcado: boolean): void {
+    this.marcadas.update((s) => { const n = new Set(s); const k = this.clave(principal, secundaria); if (marcado) n.add(k); else n.delete(k); return n; });
+  }
+  marcarTodas(principal: string, secundarias: string[], marcado: boolean): void {
+    this.marcadas.update((s) => { const n = new Set(s); secundarias.forEach((x) => (marcado ? n.add(this.clave(principal, x)) : n.delete(this.clave(principal, x)))); return n; });
+  }
+  readonly idFila = (f: { id: string }): string => f.id;
+  limpiarMarcadas(principal: string): void {
+    this.marcadas.update((s) => new Set([...s].filter((k) => !k.startsWith(`${principal}|`))));
+  }
+  /** Siempre con confirmación: es una acción masiva. */
+  quitarMarcadas(principal: string): void {
+    if (this.marcadasDe(principal).length) this.quitarPendiente.set({ principal, seleccion: true });
+  }
   readonly descripcionQuitar = computed(() => {
     const q = this.quitarPendiente();
+    if (q?.seleccion) {
+      const n = this.marcadasDe(q.principal).length;
+      return `Se quitarán ${n} ${n === 1 ? 'cuenta asociada' : 'cuentas asociadas'} de ${q.principal} con sus importes.`;
+    }
     if (q && !q.secundaria) {
       const n = this.asignaciones().filter((x) => this.principalDe(x) === q.principal).length;
       return `Se quitará la cuenta ${q.principal} y con ella ${n} ${n === 1 ? 'cuenta asociada' : 'cuentas asociadas'} con sus importes.`;
@@ -785,6 +818,12 @@ Esta acción no se puede deshacer.`;
     const q = this.quitarPendiente();
     this.quitarPendiente.set(null);
     if (!q) return;
+    if (q.seleccion) {
+      const quitar = new Set(this.marcadasDe(q.principal));
+      this.asignaciones.update((a) => a.filter((x) => !(this.principalDe(x) === q.principal && quitar.has(this.secundariaDe(x)))));
+      this.limpiarMarcadas(q.principal);
+      return;
+    }
     if (q.secundaria) {
       this.borrarSecundaria(q.principal, q.secundaria);
       return;

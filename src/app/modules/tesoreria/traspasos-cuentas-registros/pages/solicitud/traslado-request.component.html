@@ -207,12 +207,27 @@
                   @if (t.filas.length === 0) {
                     <message-box [text]="textos().sinSecundarias" />
                   } @else {
+                    @let marcadasT = marcadasDe(t.id);
+                    @if (!soloLectura() && marcadasT.length) {
+                      <!-- Barra de selección (estilo Material): ✕ deselecciona, el contador y las acciones como íconos. -->
+                      <div class="flex h-12 items-center gap-siaf-xs rounded-full bg-[var(--sys-color-bg-surfaces-surface-low)] px-siaf-xs" role="region" [attr.aria-label]="'Acciones sobre las cuentas seleccionadas de ' + t.id">
+                        <siaf-button variant="text" size="sm" icon="close" [iconOnly]="true" ariaLabel="Deseleccionar todo" siafTooltip="Deseleccionar todo" (click)="limpiarMarcadas(t.id)" />
+                        <span class="siaf-text-body-2-medium mr-siaf-sm text-text" aria-live="polite">{{ marcadasT.length }} {{ marcadasT.length === 1 ? 'seleccionada' : 'seleccionadas' }}</span>
+                        <siaf-button variant="text" size="sm" icon="delete" [iconOnly]="true" ariaLabel="Quitar seleccionadas" siafTooltip="Quitar seleccionadas" (click)="quitarMarcadas(t.id)" />
+                      </div>
+                    }
                     <div class="siaf-table-shell">
                       <table class="siaf-table min-w-[900px]">
                         <caption class="sr-only">{{ textos().secundarias }} de {{ t.id }}</caption>
                         <thead>
                           <tr class="siaf-table-head-row">
-                            <th class="siaf-table-th w-[48px]"><span class="sr-only">Asignada</span></th>
+                            <th class="siaf-table-th w-[48px]">
+                              @if (soloLectura()) {
+                                <span class="sr-only">Asignada</span>
+                              } @else {
+                                <input class="size-4 cursor-pointer accent-brand-primary" type="checkbox" [attr.aria-label]="'Seleccionar todas las cuentas de ' + t.id" [checked]="marcadasT.length === t.filas.length" [indeterminate]="marcadasT.length > 0 && marcadasT.length < t.filas.length" (change)="marcarTodas(t.id, t.filas.map(idFila), $any($event.target).checked)" />
+                              }
+                            </th>
                             <th class="siaf-table-th">Descripción</th>
                             <th class="siaf-table-th w-[300px]">Número</th>
                             <th class="siaf-table-th w-[170px] text-right" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</th>
@@ -224,8 +239,14 @@
                         </thead>
                         <tbody>
                           @for (f of t.filas; track f.id) {
-                            <tr class="siaf-table-row">
-                              <td class="siaf-table-td"><siaf-icon name="subdirectory_arrow_right" [size]="20" /></td>
+                            <tr class="siaf-table-row" [class.siaf-table-row--seleccionada]="estaMarcada(t.id, f.id)">
+                              <td class="siaf-table-td">
+                                @if (soloLectura()) {
+                                  <siaf-icon name="subdirectory_arrow_right" [size]="20" />
+                                } @else {
+                                  <input class="size-4 cursor-pointer accent-brand-primary" type="checkbox" [attr.aria-label]="'Seleccionar ' + f.id" [checked]="estaMarcada(t.id, f.id)" (change)="marcar(t.id, f.id, $any($event.target).checked)" />
+                                }
+                              </td>
                               <td class="siaf-table-td">{{ f.id }} - {{ f.libreta?.descripcion }}</td>
                               <td class="siaf-table-td">{{ f.libreta?.numero }}</td>
                               <td class="siaf-table-td text-right">{{ formatoImporte(f.libreta?.saldoDisponible ?? 0) }}</td>
@@ -327,6 +348,8 @@
     mode="multiple"
     idKey="idCorrelativo"
     [rows]="libretasPagina()"
+    [allIds]="idsLibretasFiltradas()"
+    itemsLabel="cuentas de registro"
     [columns]="columnasLibreta"
     [searchValue]="busquedaLibreta()"
     [selectedIds]="libretasTemporales()"

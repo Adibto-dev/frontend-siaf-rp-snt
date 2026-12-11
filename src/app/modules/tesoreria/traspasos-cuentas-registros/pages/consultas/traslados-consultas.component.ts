@@ -1,217 +1,233 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
-
+import { forkJoin, of, switchMap } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { QueryReportExportEvent, QueryReportPageComponent } from '../../../../../shared/components/query-report-page/query-report-page.component';
 import type { QueryReportConfig, QueryReportParameters, QueryReportResult, QueryReportRow } from '../../../../../shared/types/query-report.types';
+import { ABREVIATURAS } from '../../../../../shared/utils/abreviaturas.util';
 import { buildProcessBreadcrumbs } from '../../../../../shared/utils/breadcrumbs.util';
 import { nombreDeProceso } from '../../../../../shared/utils/process-tree.util';
-import { CUENTAS_BANCARIAS, cuentaPorNumero, formatoImporte } from '../../../saldos-iniciales/models/saldo-inicial.model';
-import { TrasladosApiService } from '../../api/traslados-api.service';
-import { CONSULTAS_PROCESS_ID, CONSULTAS_ROUTE, REQUEST_ROUTE } from '../../config/traslados.rutas';
-import { MOVIMIENTO_INTERNO, NOMBRE_TIPO_TRASLADO, TIPOS_TRASLADO, TipoTraslado, TrasladoRegistro, sumar, tipoTrasladoDe } from '../../models/traslado.model';
-import type { SolicitudResponse } from '../../../../../core/api/solicitudes-api.service';
-import { ESTADO } from '../../../../../core/models/documento.model';
 import type { TextFieldOption } from '../../../../../shared/ui/text-field/text-field.component';
+import { clasificacionDe, codigoBeneficiario, nombreCuentaRegistro, prefijoCuentaRegistro, textoFuenteSubfuente } from '../../../asignacion-financiera/utils/clasificacion-cuentas.util';
+import { CUENTAS_BANCARIAS, CUENTAS_REGISTRO, formatoImporte, tipoCambio } from '../../../saldos-iniciales/models/saldo-inicial.model';
+import { TrasladosApiService } from '../../api/traslados-api.service';
+import { CONSULTAS_PROCESS_ID, CONSULTAS_ROUTE } from '../../config/traslados.rutas';
+import { NOMBRE_TIPO_TRASLADO, TIPOS_TRASLADO, TrasladoRegistro, tipoTrasladoDe } from '../../models/traslado.model';
 import { exportarTraslados } from '../../utils/traslados-export.util';
 
-/** TTR01: los dos tipos de traslado (RN-1045). */
-const TIPOS = TIPOS_TRASLADO.map((t) => ({ value: t.valor, label: t.nombre }));
-/** Estados que puede tener un documento de traslado (observar devuelve a Elaborado). */
-const ESTADOS_DOCUMENTO = [ESTADO.ELABORADO, ESTADO.VERIFICADO, ESTADO.APROBADO, ESTADO.RECHAZADO].map((e) => ({ value: e, label: e }));
-const ESTADOS_PROCESAMIENTO = ['Pendiente', 'Registrado', 'Procesado', 'Rechazado'].map((e) => ({ value: e, label: e }));
-const MONEDAS = [{ label: 'PEN', value: 'PEN' }, { label: 'USD', value: 'USD' }];
-const ANIOS = [2025, 2026].map((a) => ({ value: String(a), label: String(a) }));
+const abrev = ABREVIATURAS;
 
-type DocumentoTraslado = { solicitud: SolicitudResponse; registro: TrasladoRegistro | null };
+/** Tipo de operación: los dos tipos de traslado (RN-1045). */
+const TIPOS_OPERACION = TIPOS_TRASLADO.map((t) => ({ value: t.valor, label: t.nombre }));
 
-/** ISO → dd/mm/aaaa (el formato que agrupa por mes la vista de gráficas). */
-const aFechaPe = (iso: string): string => iso.slice(0, 10).split('-').reverse().join('/');
+/** Un movimiento (débito o crédito) de una cuenta de registro en un traslado aprobado, con su saldo antes. */
+interface MovimientoConsulta {
+  registro: TrasladoRegistro;
+  idCorrelativo: string;
+  naturaleza: 'Débito' | 'Crédito';
+  importe: number;
+  saldoAntes: number;
+}
+
+/** ISO → dd/mm/aaaa hh:mm:ss. */
+function fechaHora(iso: string): string {
+  const d = new Date(iso);
+  const dos = (n: number) => String(n).padStart(2, '0');
+  return `${dos(d.getDate())}/${dos(d.getMonth() + 1)}/${d.getFullYear()} ${dos(d.getHours())}:${dos(d.getMinutes())}:${dos(d.getSeconds())}`;
+}
+
+/** ISO → aaaa-mm-dd en hora local (así compara con las fechas de los parámetros). */
+function dia(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Unidad ejecutora: tercer segmento del número de la cuenta de registro (3 dígitos). */
+function unidadEjecutora(idCorrelativo: string): string {
+  return prefijoCuentaRegistro(idCorrelativo).split(' ')[2] ?? '';
+}
+
+/** Beneficiario simulado: la entidad dueña de la cuenta (código de 6 dígitos y nombre). */
+function beneficiario(idCorrelativo: string): { codigo: string; descripcion: string } {
+  const codigo = (codigoBeneficiario(idCorrelativo) || '0').padStart(6, '0');
+  return { codigo, descripcion: (clasificacionDe(idCorrelativo).entidad || 'Tesoro Público').toUpperCase() };
+}
+
+const opciones = (valores: string[]): TextFieldOption[] => [...new Set(valores.filter(Boolean))].sort().map((v) => ({ value: v, label: v }));
 
 /**
- * «Consultas y reportes» del traslado entre cuentas de registros. La pantalla entera la arma `siaf-query-report-page`
- * desde esta configuración. Esta página solo responde la consulta (filtra los traslados aprobados con los
- * parámetros) y genera el archivo al exportar.
+ * «Consultas y reportes de Traslado de Recursos entre Cuentas de Registro» (Figma 1161:46142, 1161:46124 y 1161:48747):
+ * los movimientos de las cuentas de registro en los traslados aprobados, con su saldo inicial, débito, crédito y saldo
+ * final. La pantalla la arma `siaf-query-report-page`; esta página solo responde la consulta y genera el archivo.
  */
 @Component({
   selector: 'siaf-traslados-consultas',
   standalone: true,
   imports: [QueryReportPageComponent],
   template: `
-    <siaf-query-report-page
-      [config]="config()"
-      [result]="resultado()"
-      [loading]="cargando()"
-      (queried)="consultar($event)"
-      (exported)="exportar($event)"
-      (linkClicked)="abrirDocumento($event.row)"
-    />
+    <siaf-query-report-page [config]="config()" [result]="resultado()" [loading]="cargando()" (queried)="consultar($event)" (exported)="exportar($event)" />
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TrasladosConsultasComponent {
   private readonly trasladosApi = inject(TrasladosApiService);
-  private readonly router = inject(Router);
 
   readonly resultado = signal<QueryReportResult | null>(null);
   readonly cargando = signal(false);
-
-  /** Documentos cargados al entrar: dan las opciones de N.° de documento y de cuentas de registro. */
-  private documentos: DocumentoTraslado[] = [];
-  readonly config = signal<QueryReportConfig>(this.armarConfig([], [], []));
+  readonly config = signal<QueryReportConfig>(this.armarConfig([]));
 
   constructor() {
-    this.trasladosApi.listarDocumentos().subscribe((docs) => {
-      this.documentos = docs;
-      const numeros = docs.map((d) => d.solicitud.numero ?? '').filter(Boolean).map((n) => ({ value: n, label: n }));
-      const cuentas = (naturaleza: 'Débito' | 'Crédito') =>
-        [...new Set(docs.flatMap((d) => (d.solicitud.detalleTraslado?.movimientos ?? []).filter((m) => m.naturaleza === naturaleza).map((m) => m.idCorrelativo)))]
-          .sort()
-          .map((id) => ({ value: id, label: id }));
-      this.config.set(this.armarConfig(numeros, cuentas('Débito'), cuentas('Crédito')));
+    this.trasladosApi.listarRegistros().subscribe((registros) => {
+      const ids = registros.flatMap((r) => r.movimientos.map((m) => m.idCorrelativo));
+      this.config.set(this.armarConfig(ids));
     });
   }
 
-  /** Opción 01 – Consulta de Documentos de Traslado (act. 11, RN-1029, RN-1030, RN-1048 a RN-1052). */
-  private armarConfig(numeros: TextFieldOption[], origenes: TextFieldOption[], destinos: TextFieldOption[]): QueryReportConfig {
+  private armarConfig(ids: string[]): QueryReportConfig {
+    const grupoMc = { group: abrev.importeCuenta.abreviatura, groupTooltip: abrev.importeCuenta.termino, align: 'right' as const, width: 150 };
+    const grupoMn = { group: abrev.importeNacional.abreviatura, groupTooltip: abrev.importeNacional.termino, align: 'right' as const, width: 150 };
     return {
       // Título y última miga = nombre del MFD en el menú de procesos.
-      title: nombreDeProceso(CONSULTAS_PROCESS_ID, 'Consultas y reportes de traslado entre cuentas de registros'),
+      title: nombreDeProceso(CONSULTAS_PROCESS_ID, 'Consultas y reportes de Traslado de Recursos entre Cuentas de Registro'),
       breadcrumbs: buildProcessBreadcrumbs(CONSULTAS_PROCESS_ID, CONSULTAS_ROUTE),
       parameterFields: [
-        { key: 'anio', label: 'Año fiscal', type: 'select', icon: 'calendar_month', options: ANIOS },
-        { key: 'moneda', label: 'Moneda', type: 'select', icon: 'payments', options: MONEDAS },
-        { key: 'desde', label: 'Fecha de registro desde', type: 'date', icon: 'calendar_today' },
-        { key: 'hasta', label: 'Fecha de registro hasta', type: 'date', icon: 'event' },
-        { key: 'numeros', label: 'N.° de documento', type: 'select-multiple', icon: 'description', options: numeros },
-        { key: 'cuentas', label: 'Cuenta bancaria', type: 'select-multiple', icon: 'account_balance', options: CUENTAS_BANCARIAS.map((c) => ({ value: c.numero, label: `${c.numero} - ${c.denominacion}` })) },
-        { key: 'origenes', label: 'Cuenta de registro de origen', type: 'select-multiple', icon: 'north_east', options: origenes },
-        { key: 'destinos', label: 'Cuenta de registro de destino', type: 'select-multiple', icon: 'south_west', options: destinos },
-        { key: 'tipo', label: 'Tipo de traslado', type: 'select', icon: 'swap_horiz', options: TIPOS },
-        { key: 'estado', label: 'Estado del documento', type: 'select', icon: 'flag', options: ESTADOS_DOCUMENTO },
-        { key: 'procesamiento', label: 'Estado de procesamiento', type: 'select', icon: 'sync', options: ESTADOS_PROCESAMIENTO },
+        { key: 'desde', label: 'Fecha desde', type: 'date', icon: 'calendar_today', required: true },
+        { key: 'hasta', label: 'Fecha hasta', type: 'date', icon: 'event', required: true },
+        { key: 'tipos', label: 'Tipo de operación', type: 'select-multiple', icon: 'calculate', options: TIPOS_OPERACION },
+        { key: 'cuentas', label: 'Cuenta bancaria', type: 'select-multiple', icon: 'account_balance_wallet', required: true, options: CUENTAS_BANCARIAS.map((c) => ({ value: c.numero, label: `${c.numero} - ${c.denominacion}` })) },
+        { key: 'entidades', label: 'Entidad', type: 'select-multiple', icon: 'account_balance', options: opciones(ids.map((id) => clasificacionDe(id).entidad)) },
+        { key: 'ues', label: 'Unidad ejecutora', type: 'select-multiple', icon: 'domain', options: opciones(ids.map(unidadEjecutora)) },
+        { key: 'beneficiarios', label: 'Beneficiario', type: 'select-multiple', icon: 'groups', options: opciones(ids.map((id) => { const b = beneficiario(id); return `${b.codigo} - ${b.descripcion}`; })) },
       ],
       columns: [
-        { key: 'documento', label: 'N.° de documento', width: 280, kind: 'link' },
-        { key: 'fecha', label: 'Fecha', width: 120 },
-        { key: 'cuentaBancaria', label: 'Cuenta bancaria', width: 200 },
-        { key: 'tipo', label: 'Tipo de traslado', width: 260 },
-        { key: 'movimiento', label: 'Movimiento interno', width: 300 },
-        { key: 'moneda', label: 'Moneda', width: 100 },
-        { key: 'totalDebito', label: 'Total débito', width: 150 },
-        { key: 'totalCredito', label: 'Total crédito', width: 150 },
-        { key: 'origenes', label: 'Origen (débito)', width: 180 },
-        { key: 'destinos', label: 'Destino (crédito)', width: 180 },
-        { key: 'solicitud', label: 'Identificador de la solicitud', width: 200 },
-        { key: 'procesamiento', label: 'Estado de procesamiento', width: 170 },
-        { key: 'fechaProcesamiento', label: 'Fecha de procesamiento', width: 170 },
-        { key: 'estado', label: 'Estado del documento', width: 150, fixed: true },
+        { key: 'secuencia', label: abrev.secuencia.abreviatura, tooltip: abrev.secuencia.termino, group: 'Acreditación', width: 100 },
+        { key: 'fecha', label: 'Fecha', group: 'Acreditación', width: 130 },
+        { key: 'beneficiarioCodigo', label: 'Código', group: 'Beneficiario', width: 110 },
+        { key: 'beneficiario', label: 'Descripción', group: 'Beneficiario', width: 260 },
+        { key: 'cuentaRegistro', label: 'Número', group: 'Cuenta de registro', width: 300 },
+        { key: 'cuentaDescripcion', label: 'Descripción', group: 'Cuenta de registro', width: 300 },
+        { key: 'fuente', label: 'Fuente de financiamiento', width: 240 },
+        { key: 'tipoOperacion', label: 'Tipo de operación', width: 280 },
+        { key: 'entidad', label: 'Entidad', width: 240 },
+        { key: 'unidadEjecutora', label: 'Unidad ejecutora', width: 150 },
+        { key: 'tipoCotizacion', label: 'Tipo de cotiz.', tooltip: 'Tipo de cotización', group: 'Tipo de cambio', width: 150 },
+        { key: 'compra', label: 'Compra', group: 'Tipo de cambio', align: 'right', width: 100 },
+        { key: 'venta', label: 'Venta', group: 'Tipo de cambio', align: 'right', width: 100 },
+        { key: 'mcSaldoInicial', label: 'Saldo inicial', ...grupoMc },
+        { key: 'mcDebito', label: 'Débito', ...grupoMc },
+        { key: 'mcCredito', label: 'Crédito', ...grupoMc },
+        { key: 'mnSaldoInicial', label: 'Saldo inicial', ...grupoMn },
+        { key: 'mnDebito', label: 'Débito', ...grupoMn },
+        { key: 'mnCredito', label: 'Crédito', ...grupoMn },
+        { key: 'mnSaldoFinal', label: 'Saldo final', ...grupoMn },
+        { key: 'mcSaldoFinal', label: 'Saldo final', ...grupoMc, fixed: true },
       ],
-      rowKey: 'documento',
-      resultTitle: 'Documentos de traslado',
-      tableLabel: 'Documentos de traslado consultados',
+      rowKey: 'id',
+      resultTitle: 'Resultado de reporte',
+      tableLabel: 'Movimientos de las cuentas de registro en traslados',
       presetFilters: [
-        { key: 'estado', label: 'Estado del documento', options: ESTADOS_DOCUMENTO },
-        { key: 'procesamiento', label: 'Estado de procesamiento', options: ESTADOS_PROCESAMIENTO.concat([{ value: '—', label: '—' }]) },
+        { key: 'cuentaRegistro', label: 'Cuenta de registro', options: opciones(ids.map(prefijoCuentaRegistro)) },
+        { key: 'entidad', label: 'Entidad', options: opciones(ids.map((id) => clasificacionDe(id).entidad)) },
       ],
       charts: {
         kpis: [
-          { title: 'Documentos', icon: 'description', tone: 'informative', aggregate: 'count' },
-          { title: 'Procesados', icon: 'task_alt', tone: 'success', aggregate: 'count', where: { column: 'procesamiento', value: 'Procesado' } },
-          { title: 'Rechazados', icon: 'block', tone: 'warning', aggregate: 'count', where: { column: 'estado', value: ESTADO.RECHAZADO } },
+          { title: 'Movimientos', icon: 'swap_horiz', tone: 'informative', aggregate: 'count' },
+          { title: 'Débito', icon: 'north_east', tone: 'warning', aggregate: 'sum', column: 'mcDebito' },
+          { title: 'Crédito', icon: 'south_west', tone: 'success', aggregate: 'sum', column: 'mcCredito' },
         ],
         charts: [
-          { title: 'Documentos por estado', type: 'donut', groupBy: 'estado', aggregate: 'count', seriesName: 'Documentos' },
-          { title: 'Documentos por tipo de traslado', type: 'donut', groupBy: 'tipo', aggregate: 'count', seriesName: 'Documentos' },
-          { title: 'Documentos por mes', description: 'Documentos registrados en cada mes del periodo consultado.', type: 'line', groupBy: 'fecha', byMonth: true, aggregate: 'count', seriesName: 'Documentos', width: 'wide' },
+          { title: 'Movimientos por tipo de operación', type: 'donut', groupBy: 'tipoOperacion', aggregate: 'count', seriesName: 'Movimientos' },
+          { title: 'Crédito por entidad', type: 'bar', groupBy: 'entidad', aggregate: 'sum', column: 'mcCredito', seriesName: 'Crédito' },
         ],
       },
-      emptyTitle: 'Realice una consulta',
-      emptyDescription: 'Todos los filtros son opcionales: sin filtros se listan todos los documentos de traslado.',
+      emptyTitle: 'Aún no se encontraron resultados',
+      emptyDescription: 'Ingrese los parámetros de consulta para visualizar la información disponible.',
     };
   }
 
   consultar(p: QueryReportParameters): void {
     const texto = (k: string) => String(p[k] ?? '');
     const lista = (k: string) => (p[k] as string[] | undefined) ?? [];
-    const [anio, moneda, desde, hasta, tipo, estado, procesamiento] = ['anio', 'moneda', 'desde', 'hasta', 'tipo', 'estado', 'procesamiento'].map(texto);
-    const [numeros, cuentas, origenes, destinos] = ['numeros', 'cuentas', 'origenes', 'destinos'].map(lista);
+    const [desde, hasta] = ['desde', 'hasta'].map(texto);
+    const [tipos, cuentas, entidades, ues, beneficiarios] = ['tipos', 'cuentas', 'entidades', 'ues', 'beneficiarios'].map(lista);
+
     this.cargando.set(true);
-    this.trasladosApi.listarDocumentos().subscribe({
-      next: (docs) => {
-        this.documentos = docs;
-        const filas = docs
-          .filter(({ solicitud: s, registro: r }) => {
-            const d = s.detalleTraslado;
-            const dia = (s.fechaRegistro ?? s.createdAt).slice(0, 10);
-            const ids = (n: 'Débito' | 'Crédito') => (d?.movimientos ?? []).filter((m) => m.naturaleza === n).map((m) => m.idCorrelativo);
-            return (!anio || dia.startsWith(anio))
-              && (!moneda || (cuentaPorNumero(d?.cuentaBancaria ?? '')?.moneda ?? 'PEN') === moneda)
-              && (!desde || dia >= desde) && (!hasta || dia <= hasta)
-              && (!numeros.length || numeros.includes(s.numero ?? ''))
-              && (!cuentas.length || cuentas.includes(d?.cuentaBancaria ?? ''))
-              && (!origenes.length || ids('Débito').some((id) => origenes.includes(id)))
-              && (!destinos.length || ids('Crédito').some((id) => destinos.includes(id)))
-              && (!tipo || tipoTrasladoDe(d) === tipo)
-              && (!estado || this.estadoUi(s) === estado)
-              && (!procesamiento || r?.procesamiento === procesamiento);
-          })
-          .map((doc) => this.aFila(doc));
-        this.resultado.set({
-          rows: filas,
-          summary: {
-            label: 'Resultado de la consulta',
-            icon: 'swap_horiz',
-            title: `${filas.length} ${filas.length === 1 ? 'documento' : 'documentos'}`,
-            description: desde && hasta ? `Registrados entre el ${aFechaPe(desde)} y el ${aFechaPe(hasta)}.` : undefined,
-            fields: [
-              { label: 'Año fiscal', value: anio || 'Todos' },
-              { label: 'Tipo de traslado', value: tipo ? NOMBRE_TIPO_TRASLADO[tipo as TipoTraslado] : 'Todos' },
-              { label: 'Estado del documento', value: estado || 'Todos' },
-              { label: 'Estado de procesamiento', value: procesamiento || 'Todos' },
-            ],
-          },
-        });
-        this.cargando.set(false);
-      },
-      error: () => this.cargando.set(false),
-    });
+    this.trasladosApi
+      .listarRegistros()
+      .pipe(
+        map((registros) =>
+          registros.filter((r) => {
+            const d = dia(r.fechaRegistro);
+            return (!desde || d >= desde) && (!hasta || d <= hasta)
+              && (!cuentas.length || cuentas.includes(r.cuentaBancaria))
+              && (!tipos.length || tipos.includes(tipoTrasladoDe(r) ?? ''));
+          }),
+        ),
+        // Saldo de cada cuenta justo antes del traslado: da el saldo inicial y el final de la fila.
+        switchMap((registros) =>
+          registros.length
+            ? forkJoin(registros.map((r) => this.trasladosApi.saldosAntes(r.id).pipe(map((saldos) => ({ r, saldos })))))
+            : of([]),
+        ),
+      )
+      .subscribe({
+        next: (lotes) => {
+          const movimientos: MovimientoConsulta[] = lotes.flatMap(({ r, saldos }) =>
+            r.movimientos.map((m) => ({ registro: r, idCorrelativo: m.idCorrelativo, naturaleza: m.naturaleza, importe: m.importe, saldoAntes: saldos.find((s) => s.idCorrelativo === m.idCorrelativo)?.saldoAntes ?? 0 })),
+          );
+          const filas = movimientos
+            .filter((m) => {
+              const b = beneficiario(m.idCorrelativo);
+              return (!entidades.length || entidades.includes(clasificacionDe(m.idCorrelativo).entidad))
+                && (!ues.length || ues.includes(unidadEjecutora(m.idCorrelativo)))
+                && (!beneficiarios.length || beneficiarios.includes(`${b.codigo} - ${b.descripcion}`));
+            })
+            .sort((a, b) => a.registro.fechaRegistro.localeCompare(b.registro.fechaRegistro))
+            .map((m) => this.aFila(m));
+          this.resultado.set({ rows: filas });
+          this.cargando.set(false);
+        },
+        error: () => this.cargando.set(false),
+      });
   }
 
+  /** El Excel y el CSV llevan el término completo de cada cabecera abreviada. */
   exportar(evento: QueryReportExportEvent): void {
-    void exportarTraslados(evento.format, this.config().columns, evento.rows);
+    const columnas = this.config().columns.map((c) => ({ ...c, label: [c.groupTooltip ?? c.group, c.tooltip ?? c.label].filter(Boolean).join(' - ') }));
+    void exportarTraslados(evento.format, columnas, evento.rows);
   }
 
-  abrirDocumento(fila: QueryReportRow): void {
-    if (fila['documentoId']) void this.router.navigate([REQUEST_ROUTE, fila['documentoId']]);
-  }
-
-  private estadoUi(s: SolicitudResponse): string {
-    return (ESTADO as Record<string, string>)[s.estado] ?? s.estado;
-  }
-
-  /** Cabecera del documento; el detalle (cuentas y naturaleza) y la trazabilidad se ven al abrirlo. */
-  private aFila({ solicitud: s, registro: r }: DocumentoTraslado): QueryReportRow {
-    const d = s.detalleTraslado;
-    const movs = d?.movimientos ?? [];
-    const ids = (n: 'Débito' | 'Crédito') => movs.filter((m) => m.naturaleza === n).map((m) => m.idCorrelativo).join(', ');
-    const tipo = tipoTrasladoDe(d);
+  private aFila(m: MovimientoConsulta): QueryReportRow {
+    const r = m.registro;
+    const b = beneficiario(m.idCorrelativo);
+    const tc = tipoCambio(r.moneda, r.fechaRegistro.slice(0, 10));
+    const debito = m.naturaleza === 'Débito' ? m.importe : 0;
+    const credito = m.naturaleza === 'Crédito' ? m.importe : 0;
+    const final = m.saldoAntes - debito + credito;
+    const tipo = tipoTrasladoDe(r);
+    const cuenta = CUENTAS_REGISTRO.find((c) => c.idCorrelativo === m.idCorrelativo);
     return {
-      documento: s.numero ?? '',
-      documentoId: s.id,
-      fecha: aFechaPe(s.fechaRegistro ?? s.createdAt),
-      cuentaBancaria: d?.cuentaBancaria ?? '',
-      tipo: tipo ? NOMBRE_TIPO_TRASLADO[tipo] : '—',
-      movimiento: `${MOVIMIENTO_INTERNO.codigo} · ${MOVIMIENTO_INTERNO.descripcion}`,
-      moneda: cuentaPorNumero(d?.cuentaBancaria ?? '')?.moneda ?? 'PEN',
-      totalDebito: formatoImporte(sumar(movs, 'Débito')),
-      totalCredito: formatoImporte(sumar(movs, 'Crédito')),
-      origenes: ids('Débito'),
-      destinos: ids('Crédito'),
-      // «—» mientras el documento no se aprueba (no hay solicitud al Motor).
-      solicitud: r?.solicitudProcesamiento?.identificador ?? '—',
-      procesamiento: r?.procesamiento ?? '—',
-      fechaProcesamiento: r?.solicitudProcesamiento?.fechaProcesamiento ? aFechaPe(r.solicitudProcesamiento.fechaProcesamiento) : '—',
-      estado: this.estadoUi(s),
+      id: `${r.id}-${m.idCorrelativo}-${m.naturaleza}`,
+      secuencia: r.secuencia,
+      fecha: fechaHora(r.fechaRegistro),
+      beneficiarioCodigo: b.codigo,
+      beneficiario: b.descripcion,
+      cuentaRegistro: prefijoCuentaRegistro(m.idCorrelativo),
+      cuentaDescripcion: cuenta?.descripcion ?? nombreCuentaRegistro(m.idCorrelativo),
+      fuente: textoFuenteSubfuente(m.idCorrelativo),
+      tipoOperacion: tipo ? NOMBRE_TIPO_TRASLADO[tipo] : '—',
+      entidad: clasificacionDe(m.idCorrelativo).entidad,
+      unidadEjecutora: unidadEjecutora(m.idCorrelativo),
+      tipoCotizacion: '1. Compra / Venta',
+      compra: tc.toFixed(2),
+      venta: tc.toFixed(2),
+      mcSaldoInicial: formatoImporte(m.saldoAntes),
+      mcDebito: formatoImporte(debito),
+      mcCredito: formatoImporte(credito),
+      mnSaldoInicial: formatoImporte(m.saldoAntes * tc),
+      mnDebito: formatoImporte(debito * tc),
+      mnCredito: formatoImporte(credito * tc),
+      mnSaldoFinal: formatoImporte(final * tc),
+      mcSaldoFinal: formatoImporte(final),
     };
   }
 }

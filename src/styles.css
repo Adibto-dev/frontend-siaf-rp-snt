@@ -330,6 +330,13 @@ input[type="checkbox"]:disabled:checked {
 
   .siaf-table-row:hover {
     background-color: var(--sys-color-bg-states-light-hover);
+    --siaf-fila-capa: var(--sys-color-bg-states-light-hover);
+  }
+
+  /* Fila marcada con su casilla: color selected (también con hover). */
+  .siaf-table-row.siaf-table-row--seleccionada {
+    background-color: var(--sys-color-bg-states-light-selected);
+    --siaf-fila-capa: var(--sys-color-bg-states-light-selected);
   }
 
   .siaf-table-td {
@@ -352,6 +359,15 @@ input[type="checkbox"]:disabled:checked {
 
   th.siaf-table-sticky-cell {
     background-image: inherit;
+  }
+
+  /* Los fondos de hover y selected son translúcidos: en la celda fija de una fila se pintan como capa
+     (`--siaf-fila-capa`) sobre la superficie opaca, en reposo y en cualquier estado, para no dejar ver lo que pasa por
+     debajo al desplazar. */
+  .siaf-table-row > td.siaf-table-sticky-cell {
+    z-index: 2;
+    background-color: var(--sys-color-bg-surfaces-surface);
+    background-image: linear-gradient(var(--siaf-fila-capa, transparent), var(--siaf-fila-capa, transparent));
   }
 
   /* En el panel de selección las filas usan colores translúcidos: la celda fija va sobre fondo opaco con la capa de la fila. */

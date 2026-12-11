@@ -252,10 +252,15 @@ function notificar(datos: DatosTaller, s: SolicitudResponse, estado: EstadoDocum
   const textos: Partial<Record<EstadoDocumento, { titulo: string; mensaje: string }>> = {
     VERIFICADO: requiereValidacion(s)
       ? { titulo: 'Formato por validar', mensaje: `El formato de Asignación Financiera N° ${s.numero} fue verificado y espera su validación.` }
-      : { titulo: 'Solicitud por aprobar', mensaje: `La solicitud ${s.numero} fue verificada y espera su aprobación.` },
+      : s.catDocumento?.codigo === CODIGO_ASIGNACION
+        ? { titulo: 'Asignación por autorizar', mensaje: `La Asignación Financiera N° ${s.numero} fue verificada y espera su autorización.` }
+        : { titulo: 'Solicitud por aprobar', mensaje: `La solicitud ${s.numero} fue verificada y espera su aprobación.` },
     // MSG-101
     VALIDADO: { titulo: 'Formato validado', mensaje: `El formato de Asignación Financiera N° ${s.numero} ha sido validado y remitido correctamente a la DGTP.` },
-    APROBADO: { titulo: 'Solicitud aprobada', mensaje: `La solicitud ${s.numero} fue aprobada.` },
+    // Asignación: la DGTP autoriza y el documento queda Aprobado (actividad 09).
+    APROBADO: s.catDocumento?.codigo === CODIGO_ASIGNACION
+      ? { titulo: 'Asignación autorizada', mensaje: `La Asignación Financiera N° ${s.numero} fue autorizada y quedó en estado Aprobado.` }
+      : { titulo: 'Solicitud aprobada', mensaje: `La solicitud ${s.numero} fue aprobada.` },
     OBSERVADO: { titulo: 'Solicitud observada', mensaje: `La solicitud ${s.numero} fue observada: ${comentario ?? 'revise el comentario'}.` },
     RECHAZADO: { titulo: 'Solicitud rechazada', mensaje: `La solicitud ${s.numero} fue rechazada.` },
   };
@@ -339,6 +344,10 @@ const crearSolicitud: Manejador = ({ req, datos, sesion }) => {
   const dto = (req.body ?? {}) as { tipoDocumentoId?: string; tipoAccion?: string; organoLinea?: string; justificacion?: string };
   const tipo = TIPOS_DOCUMENTO.find((t) => t.id === dto.tipoDocumentoId) ?? TIPO_DOCUMENTO;
   if (tipo.codigo === CODIGO_AUTORIZACION && !puedeAutorizar(sesion)) return error(403, 'Su perfil no puede registrar autorizaciones excepcionales.');
+  // Traslado y Saldos iniciales los registra solo la DGTP: una entidad solo los consulta.
+  if ((tipo.codigo === CODIGO_TRASLADO || tipo.codigo === CODIGO_SALDOS) && sesion.perfil.entidadId && sesion.perfil.entidadId !== ENTIDAD_CREADORA.id) {
+    return error(403, 'Solo la DGTP registra este documento: su entidad puede consultarlo.');
+  }
   const ahora = new Date().toISOString();
   const id = nuevoId(datos, 'sol');
   const s: SolicitudResponse = {
@@ -748,7 +757,7 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
   if (s.catDocumento?.codigo === CODIGO_ASIGNACION && (nuevo === 'VERIFICADO' || nuevo === 'APROBADO')) {
     const errores = validarAsignacion(s.detalleAsignacion, libretasConSaldo(datos, s.detalleAsignacion?.cuentaBancaria ?? ''));
     if (errores.length) {
-      const mensaje = nuevo === 'APROBADO' ? 'El saldo disponible cambió y ya no alcanza: no se puede aprobar.' : 'El documento tiene errores de verificación.';
+      const mensaje = nuevo === 'APROBADO' ? 'El saldo disponible cambió y ya no alcanza: no se puede autorizar.' : 'El documento tiene errores de verificación.';
       return error(nuevo === 'APROBADO' ? 409 : 400, mensaje, { errores });
     }
   }

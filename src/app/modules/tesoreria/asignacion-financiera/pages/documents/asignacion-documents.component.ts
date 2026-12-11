@@ -11,9 +11,10 @@ import { DocumentsRecordsPageComponent } from '../../../../../shared/components/
 import { FILAS_POR_PAGINA } from '../../../../../shared/components/pagination/pagination.component';
 import type { DocumentsQuery, DocumentsRecordsConfig, DocumentsRecordsRow } from '../../../../../shared/types/documents-records.types';
 import { createNewDocumentIdsSignal } from '../../../../../shared/utils/new-document-ids.util';
-import { cuentaPorNumero, formatoImporte } from '../../../saldos-iniciales/models/saldo-inicial.model';
+import { cuentaPorNumero, cuentasRegistroDe, formatoImporte } from '../../../saldos-iniciales/models/saldo-inicial.model';
 import { AsignacionesApiService } from '../../api/asignaciones-api.service';
-import { ASIGNACION_DOCUMENTS_CONFIG } from '../../config/asignacion-documents.config';
+import { ACCION_VER_DESTINOS, ASIGNACION_DOCUMENTS_CONFIG } from '../../config/asignacion-documents.config';
+import { OpcionesPanelCuentas, TrasladoCuentasPanelComponent } from '../../../traspasos-cuentas-registros/components/traslado-cuentas-panel.component';
 import { REQUEST_ROUTE } from '../../config/asignacion.rutas';
 import { CODIGO_DOCUMENTO, NOMBRE_DOCUMENTO, AsignacionRegistro, NOMBRE_PERIODICIDAD, textoPeriodo } from '../../models/asignacion.model';
 
@@ -29,9 +30,8 @@ const cuentas = (r: AsignacionRegistro, naturaleza: 'Débito' | 'Crédito'): str
 
 const idsDe = (r: AsignacionRegistro, naturaleza: 'Débito' | 'Crédito'): string[] =>
   r.movimientos.filter((m) => m.naturaleza === naturaleza).map((m) => m.idCorrelativo);
-const resumenCuentas = (ids: string[]): string => (ids.length === 1 ? ids[0] : `${ids.length} cuentas`);
 const tooltipCuentas = (ids: string[]): string =>
-  ids.length <= 1 ? '' : ids.slice(0, 10).join(', ') + (ids.length > 10 ? ` … y ${ids.length - 10} más` : '');
+  !ids.length ? '' : ids.slice(0, 10).join(', ') + (ids.length > 10 ? ` … y ${ids.length - 10} más` : '');
 
 /**
  * «Documentos y registros» de la asignación financiera. La pantalla entera la arma
@@ -41,7 +41,7 @@ const tooltipCuentas = (ids: string[]): string =>
 @Component({
   selector: 'siaf-asignacion-documents',
   standalone: true,
-  imports: [DocumentsRecordsPageComponent, RegistroHistorialPanelComponent],
+  imports: [DocumentsRecordsPageComponent, RegistroHistorialPanelComponent, TrasladoCuentasPanelComponent],
   template: `
     <siaf-documents-records-page
       [config]="pageConfig()"
@@ -52,6 +52,8 @@ const tooltipCuentas = (ids: string[]): string =>
 
     <!-- Historial del registro (como en saldos iniciales): el documento que lo creó y sus movimientos. -->
     <siaf-registro-historial-panel [registro]="registroHistorial()" (closed)="registroHistorial.set(null)" />
+    <!-- Ver detalle de la asignación: la cuenta de origen y sus destinos, con búsqueda y paginación. -->
+    <siaf-traslado-cuentas-panel [opciones]="opcionesPanel()" [registro]="registroDestinos()" (closed)="registroDestinos.set(null)" />
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -69,7 +71,24 @@ export class AsignacionDocumentsComponent implements OnInit {
   /** Registro cuyo historial se ve a pantalla completa. */
   readonly registroHistorial = signal<RegistroHistorial | null>(null);
 
+  /** Registro cuyo origen y destinos se ven en el panel lateral. */
+  readonly registroDestinos = signal<AsignacionRegistro | null>(null);
+  readonly opcionesPanel = computed((): Partial<OpcionesPanelCuentas> => {
+    const r = this.registroDestinos();
+    return {
+      titulo: 'Detalle de la asignación',
+      campo: { caption: 'Periodicidad', value: r ? textoPeriodo(r.periodicidad) : '' },
+      total: 'Total asignado',
+      importeOrigen: ABREVIATURAS.importeAsignar,
+      saldosAntes: (id: string) => this.asignacionesApi.saldosAntes(id),
+    };
+  });
+
   onRecordAction({ actionId, row }: DocumentsRecordsRowActionEvent): void {
+    if (actionId === ACCION_VER_DESTINOS) {
+      this.registroDestinos.set(this.registros().find((x) => x.id === row['recordId']) ?? null);
+      return;
+    }
     if (actionId !== ACCION_HISTORIAL_REGISTRO) return;
     const r = this.registros().find((x) => x.id === row['recordId']);
     if (!r) return;
@@ -145,29 +164,39 @@ export class AsignacionDocumentsComponent implements OnInit {
       };
     });
 
-    const recordRows: DocumentsRecordsRow[] = this.registros().map((r) => ({
+    const recordRows: DocumentsRecordsRow[] = this.registros().map((r) => {
+      // Un solo origen por asignación: sus datos encabezan la fila, como en el traslado.
+      const origenId = idsDe(r, 'Débito')[0] ?? '';
+      const origen = cuentasRegistroDe(r.cuentaBancaria).find((c) => c.idCorrelativo === origenId);
+      return {
       recordId: r.id,
+      origenId: origenId || '—',
+      origenDescripcion: origen?.descripcion ?? '—',
+      origenNumero: origen?.numero ?? '—',
       status: r.estado,
       secuencia: r.secuencia,
-      entity: etiquetaEntidad(r.entidadSiglas),
       cuentaBancaria: r.cuentaBancaria,
       denominacion: cuentaPorNumero(r.cuentaBancaria)?.denominacion ?? '—',
       tipoPeriodicidad: r.periodicidad ? NOMBRE_PERIODICIDAD[r.periodicidad.tipo] : '—',
       periodo: textoPeriodo(r.periodicidad),
       origenes: cuentas(r, 'Débito'),
-      destinos: resumenCuentas(idsDe(r, 'Crédito')),
+      // Solo la cantidad, como en el traslado: el tooltip lista los primeros 10 y el panel, todos.
+      destinos: String(idsDe(r, 'Crédito').length),
       destinosTooltip: tooltipCuentas(idsDe(r, 'Crédito')),
       destinosLista: idsDe(r, 'Crédito').join(', '),
       moneda: r.moneda,
       total: formatoImporte(r.total),
-      fechaRegistro: new Date(r.fechaRegistro).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+      // F. Operación: la fecha del registro (al autorizar), como en el traslado.
+      fechaOperacion: new Date(r.fechaRegistro).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }),
       // Para el historial del registro: el documento que lo creó.
       document: NOMBRE_DOCUMENTO,
       documentId: r.documentoId,
       number: r.numeroDocumento,
+      descripcionDocumento: NOMBRE_DOCUMENTO,
       actionType: 'Creación',
       linkRoute: `${REQUEST_ROUTE}/${r.documentoId}`,
-    }));
+      };
+    });
 
     return {
       ...ASIGNACION_DOCUMENTS_CONFIG,

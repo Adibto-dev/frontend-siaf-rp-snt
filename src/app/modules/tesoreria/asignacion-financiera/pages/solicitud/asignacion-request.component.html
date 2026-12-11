@@ -69,7 +69,7 @@
             <div class="siaf-text-body-2 flex flex-col gap-siaf-sm" data-ayuda-periodicidad>
               <p class="m-0">Depende de cada cuánto se distribuye el recurso de la cuenta de origen:</p>
               <ul class="m-0 flex list-disc flex-col gap-siaf-xxs pl-siaf-lg">
-                <li><strong>Mensual:</strong> el año es el de trabajo; eliges el mes.</li>
+                <li><strong>Mensual:</strong> eliges el año y el mes.</li>
                 <li><strong>Semestral:</strong> eliges el año y el semestre (primero: enero–junio; segundo: julio–diciembre).</li>
                 <li><strong>Anual:</strong> un solo pago. Eliges el año.</li>
                 <li><strong>Anual (adelanto):</strong> asignación anual distribuida en cuotas mensuales. Eliges el año.</li>
@@ -80,7 +80,7 @@
         </div>
         <div class="grid gap-siaf-md md:grid-cols-3">
           <siaf-input label="Periodicidad" type="select" [required]="true" [options]="opcionesPeriodicidad" [value]="tipoPeriodicidad()" [readonly]="soloLectura()" [disabled]="periodicidadDeshabilitada()" (valueChange)="elegirPeriodicidad($event)" />
-          <siaf-input label="Año" type="select" [required]="true" [options]="opcionesAnio" [value]="texto(anio())" [readonly]="soloLectura()" [disabled]="periodicidadDeshabilitada() || !tipoPeriodicidad() || anioFijo()" (valueChange)="anio.set(numero($event))" />
+          <siaf-input label="Año" type="select" [required]="true" [options]="opcionesAnio" [value]="texto(anio())" [readonly]="soloLectura()" [disabled]="periodicidadDeshabilitada() || !tipoPeriodicidad()" (valueChange)="anio.set(numero($event))" />
           @if (pideMes()) {
             <siaf-input label="Mes" type="select" [required]="true" [options]="opcionesMes" [value]="texto(mesAsignacion())" [readonly]="soloLectura()" [disabled]="periodicidadDeshabilitada()" (valueChange)="mesAsignacion.set(numero($event))" />
           } @else if (pideSemestre()) {
@@ -88,22 +88,14 @@
           }
         </div>
 
-        @if (cuentaElegida()) {
-          @if (alertaSaldo(); as alerta) {
-            <siaf-alert tone="error" title="Saldo insuficiente" [description]="alerta" />
-          }
-          <dl class="m-0 grid gap-siaf-lg rounded-siaf-md bg-[var(--sys-color-bg-surfaces-surface-low)] p-siaf-lg text-[var(--sys-color-text-neutral-medium)] md:grid-cols-3 md:gap-siaf-xl">
-            @for (i of indicadores(); track i.caption) {
-              <div class="flex min-w-0 flex-col gap-siaf-xs">
-                <dt class="siaf-text-body-2-medium">{{ i.caption }}</dt>
-                <dd class="siaf-text-heading-5-bold m-0 break-words" [class]="i.excedido && excedido() ? 'text-[var(--sys-color-text-feedback-danger)]' : ''">{{ i.value }}</dd>
-              </div>
-            }
-          </dl>
-        }
 
           @if (!origen()) {
-            <empty-section title="Cuentas de origen - Débito" [disabled]="soloLectura() || !cuentaElegida() || cargandoLibretas()" (actionClicked)="abrirPanelOrigen()" />
+            <empty-section
+              title="Cuentas de origen - Débito"
+              [disabled]="soloLectura() || !cuentaElegida() || cargandoLibretas() || !periodicidadCompleta()"
+              [message]="cuentaElegida() && !periodicidadCompleta() && !soloLectura() ? 'Complete la periodicidad para seleccionar la cuenta de origen.' : 'No se ha seleccionado ningún tipo. Haga clic en el botón para realizar una selección.'"
+              (actionClicked)="abrirPanelOrigen()"
+            />
           } @else {
             <div class="flex min-h-10 items-center justify-between gap-siaf-md">
               <h3 class="m-0 text-sm font-bold uppercase text-text">Cuentas de origen - Débito</h3>
@@ -111,6 +103,18 @@
                 <siaf-button variant="accent" size="md" icon="search" [iconOnly]="true" ariaLabel="Seleccionar cuenta de registro de origen" (click)="abrirPanelOrigen()" />
               }
             </div>
+            <!-- Indicadores de la cuenta de origen: bajo su título para que se sepa a qué se refieren. -->
+            <dl class="m-0 grid gap-siaf-lg rounded-siaf-md bg-[var(--sys-color-bg-surfaces-surface-low)] p-siaf-lg text-[var(--sys-color-text-neutral-medium)] md:grid-cols-3 md:gap-siaf-xl">
+              @for (i of indicadores(); track i.caption) {
+                <div class="flex min-w-0 flex-col gap-siaf-xs">
+                  <dt class="siaf-text-body-2-medium">{{ i.caption }}</dt>
+                  <dd class="siaf-text-heading-5-bold m-0 break-words" [class]="i.excedido && excedido() ? 'text-[var(--sys-color-text-feedback-danger)]' : ''">{{ i.value }}</dd>
+                </div>
+              }
+            </dl>
+            @if (alertaSaldo(); as alerta) {
+              <siaf-alert tone="error" title="Saldo insuficiente" [description]="alerta" />
+            }
             <siaf-collapsible-card
               [expanded]="tarjetaAbierta()"
               [closable]="!soloLectura()"
@@ -143,12 +147,42 @@
                 @if (filasDestino().length === 0) {
                   <message-box text="No se agregaron cuentas de destino. Haga clic en el botón para agregarlas o use la carga masiva." />
                 } @else {
+                  <siaf-form-table-search placeholder="Buscar" ariaLabel="Buscar cuentas de destino" [showFilter]="false" [showMore]="false" [value]="busquedaDestino()" (valueChange)="buscarDestino($event)" />
+                  @if (destinosFiltrados().length === 0) {
+                    <message-box text="No se encontraron cuentas de destino con la búsqueda." />
+                  } @else {
+                  @if (!soloLectura() && destinosMarcados().length) {
+                    <!-- Barra de selección (estilo Material): ✕ deselecciona, el contador y las acciones como íconos. -->
+                    <div class="flex h-12 items-center gap-siaf-xs rounded-full bg-[var(--sys-color-bg-surfaces-surface-low)] px-siaf-xs" role="region" aria-label="Acciones sobre las cuentas seleccionadas">
+                      <siaf-button variant="text" size="sm" icon="close" [iconOnly]="true" ariaLabel="Deseleccionar todo" siafTooltip="Deseleccionar todo" (click)="limpiarMarcadosDestino()" />
+                      <span class="siaf-text-body-2-medium mr-siaf-sm text-text" aria-live="polite">{{ destinosMarcados().length }} {{ destinosMarcados().length === 1 ? 'seleccionada' : 'seleccionadas' }}</span>
+                      <siaf-button variant="text" size="sm" icon="delete" [iconOnly]="true" ariaLabel="Quitar seleccionadas" siafTooltip="Quitar seleccionadas" (click)="quitarDestinosMarcados()" />
+                    </div>
+                  }
+                  @if (!soloLectura() && (ofrecerSeleccionarTodas() || (todasFiltradasMarcadas() && destinosFiltrados().length > destinosPagina().length))) {
+                    <!-- Selección de todas las páginas (patrón Gmail): primero se marca la página; el aviso amplía a todas. -->
+                    <p class="siaf-text-body-2 m-0 flex flex-wrap items-center justify-center gap-x-siaf-sm py-siaf-xs text-center text-[var(--sys-color-text-neutral-medium)]" aria-live="polite">
+                      @if (todasFiltradasMarcadas()) {
+                        <span>Las <strong>{{ destinosFiltrados().length }}</strong> cuentas de destino{{ busquedaDestino() ? ' encontradas' : '' }} están seleccionadas.</span>
+                        <siaf-button variant="text" size="sm" (click)="limpiarMarcadosDestino()">Deseleccionar todo</siaf-button>
+                      } @else {
+                        <span>Las <strong>{{ destinosPagina().length }}</strong> cuentas de esta página están seleccionadas.</span>
+                        <siaf-button variant="text" size="sm" (click)="marcarTodosLosDestinosFiltrados()">Seleccionar las {{ destinosFiltrados().length }} cuentas de destino{{ busquedaDestino() ? ' encontradas' : '' }}</siaf-button>
+                      }
+                    </p>
+                  }
                   <div class="siaf-table-shell">
                     <table class="siaf-table" [class]="mostrarConceptoDestino() ? 'min-w-[1620px]' : 'min-w-[1400px]'">
                       <caption class="sr-only">Cuentas de destino de {{ origen() }}</caption>
                       <thead>
                         <tr class="siaf-table-head-row">
-                          <th class="siaf-table-th w-[48px]" rowspan="2"><span class="sr-only">Asignada</span></th>
+                          <th class="siaf-table-th w-[48px]" rowspan="2">
+                            @if (soloLectura()) {
+                              <span class="sr-only">Asignada</span>
+                            } @else {
+                              <input class="size-4 cursor-pointer accent-brand-primary" type="checkbox" aria-label="Seleccionar las cuentas de destino de esta página" [checked]="paginaMarcada()" [indeterminate]="algunaDePaginaMarcada() && !paginaMarcada()" (change)="marcarPaginaDestinos($any($event.target).checked)" />
+                            }
+                          </th>
                           <th class="siaf-table-th siaf-table-th--grupo" [attr.colspan]="mostrarConceptoDestino() ? 3 : 2">Cuenta de registro</th>
                           <th class="siaf-table-th siaf-table-th--grupo" colspan="3">Clasificador institucional</th>
                           <th class="siaf-table-th siaf-table-sticky-cell siaf-table-sticky-cell--borde w-[200px]" [style.right.px]="soloLectura() ? 0 : 64" rowspan="2" [siafTooltip]="abrev.importeAcreditar.termino">{{ abrev.importeAcreditar.abreviatura }}</th>
@@ -170,9 +204,15 @@
                         </tr>
                       </thead>
                       <tbody>
-                        @for (f of filasDestino(); track f.id) {
-                          <tr class="siaf-table-row">
-                            <td class="siaf-table-td"><siaf-icon name="subdirectory_arrow_right" [size]="20" /></td>
+                        @for (f of destinosPagina(); track f.id) {
+                          <tr class="siaf-table-row" [class.siaf-table-row--seleccionada]="destinoMarcado(f.id)">
+                            <td class="siaf-table-td">
+                              @if (soloLectura()) {
+                                <siaf-icon name="subdirectory_arrow_right" [size]="20" />
+                              } @else {
+                                <input class="size-4 cursor-pointer accent-brand-primary" type="checkbox" [attr.aria-label]="'Seleccionar ' + f.id" [checked]="destinoMarcado(f.id)" (change)="marcarDestino(f.id, $any($event.target).checked)" />
+                              }
+                            </td>
                             @let c = clasificacion(f.id);
                             <td class="siaf-table-td">{{ f.id }} - {{ f.libreta?.descripcion }}</td>
                             <td class="siaf-table-td">{{ f.libreta?.numero }}</td>
@@ -205,6 +245,20 @@
                       </tbody>
                     </table>
                   </div>
+                  <siaf-pagination
+                    navigation="Activate"
+                    position="Bottom"
+                    [rowPage]="true"
+                    [page]="paginaDestino()"
+                    [pageSize]="filasPorPaginaDestino()"
+                    [totalItems]="destinosFiltrados().length"
+                    [totalPages]="totalPaginasDestino()"
+                    [rowsPerPage]="filasPorPaginaDestino()"
+                    (previous)="paginaDestino.set(paginaDestino() - 1)"
+                    (next)="paginaDestino.set(paginaDestino() + 1)"
+                    (rowsPerPageChange)="filasPorPaginaDestino.set($event); paginaDestino.set(1)"
+                  />
+                  }
                 }
               </div>
             </siaf-collapsible-card>
@@ -221,7 +275,7 @@
             }
           </div>
           <siaf-summary-card
-            [fields]="[{ label: 'Código', value: ci.codigo }, { label: 'Descripción', value: ci.descripcion }, { label: 'Genérica', value: ci.generica }]"
+            [fields]="[{ label: 'Código', value: ci.codigo }, { label: 'Descripción', value: ci.descripcion }]"
             [bordered]="true"
             [showClose]="!soloLectura()"
             closeLabel="Quitar clasificador de ingresos"
@@ -291,7 +345,7 @@
     (accepted)="aceptarCuenta($event)"
   />
 
-  <!-- Clasificador de ingresos: búsqueda por código o descripción y filtro por genérica. -->
+  <!-- Clasificador de ingresos: búsqueda por código o descripción. -->
   <siaf-selection-side-nav
     [open]="panelClasificadorAbierto()"
     title="Seleccionar clasificador de ingresos"
@@ -305,11 +359,7 @@
     (selectionChange)="clasificadorTemporal.set($event[0] || '')"
     (closed)="panelClasificadorAbierto.set(false)"
     (accepted)="aceptarClasificador($event)"
-  >
-    <div filtrosRapidos class="flex flex-wrap gap-siaf-xs" role="group" aria-label="Filtros rápidos">
-      <siaf-filter-pill label="Genérica" [options]="opcionesGenerica" [selectedValue]="genericaClasificador()" (selectedValueChange)="genericaClasificador.set($event)" />
-    </div>
-  </siaf-selection-side-nav>
+  />
 
   <siaf-selection-side-nav
     [open]="!!panelLibretas()"
@@ -317,6 +367,8 @@
     [mode]="panelLibretas() === 'origen' ? 'single' : 'multiple'"
     idKey="idCorrelativo"
     [rows]="libretasPagina()"
+    [allIds]="panelLibretas() === 'destino' ? idsLibretasFiltradas() : null"
+    itemsLabel="cuentas de registro"
     [columns]="panelLibretas() === 'destino' ? columnasPanelDestino() : columnasLibreta"
     [searchValue]="busquedaLibreta()"
     [selectedIds]="libretasTemporales()"

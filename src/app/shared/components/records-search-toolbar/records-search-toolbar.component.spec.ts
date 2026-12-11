@@ -75,18 +75,20 @@ describe('RecordsSearchToolbarComponent', () => {
     expect(emisiones).toEqual([]);
   });
 
-  it('la lupa dispara la búsqueda igual que Enter', () => {
+  it('lupa al inicio y, con texto, «Limpiar búsqueda» que borra y quita la búsqueda', () => {
     let search: string | undefined;
     component.searchSubmit.subscribe(v => (search = v));
 
     const input = fixture.debugElement.query(By.css('input')).nativeElement as HTMLInputElement;
     input.value = 'AA-093';
     input.dispatchEvent(new Event('input'));
-
-    const lupa = fixture.debugElement.query(By.css('button[aria-label="Buscar"]')).nativeElement as HTMLButtonElement;
-    lupa.click();
-
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    fixture.detectChanges();
     expect(search).toBe('AA-093');
+
+    const limpiar = fixture.debugElement.query(By.css('button[aria-label="Limpiar búsqueda"]')).nativeElement as HTMLButtonElement;
+    limpiar.click();
+    expect(search).toBe('');
   });
 
   it('si el padre reescribe value, lo tecleado pendiente deja de valer', () => {

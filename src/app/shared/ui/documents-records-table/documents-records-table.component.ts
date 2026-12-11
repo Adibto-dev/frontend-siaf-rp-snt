@@ -128,10 +128,10 @@ export type DocumentsRecordsSelectionChange = {
                 />
               </td>
               @for (column of columns; track column.key) {
-                <td class="px-siaf-md py-siaf-sm" [class.siaf-table-sticky-cell]="column.stickyRight" [class.siaf-table-sticky-cell--borde]="bordeFijo === column.key" [class.siaf-fijo-celda]="column.stickyRight" [style.right.px]="derechaDe(column)" [ngClass]="[column.align === 'right' ? 'text-right' : column.align === 'center' ? 'text-center' : 'text-left', column.kind === 'document-link' ? 'max-w-[440px]' : '']">
+                <td class="px-siaf-md py-siaf-sm" [style.max-width.px]="anchoMaximo(column)" [class.siaf-table-sticky-cell]="column.stickyRight" [class.siaf-table-sticky-cell--borde]="bordeFijo === column.key" [class.siaf-fijo-celda]="column.stickyRight" [style.right.px]="derechaDe(column)" [ngClass]="[column.align === 'right' ? 'text-right' : column.align === 'center' ? 'text-center' : 'text-left', column.kind === 'document-link' ? 'max-w-[440px]' : '']">
                   @if (column.kind === 'document-link') {
                     <span class="flex min-w-0 items-center gap-siaf-xs">
-                      <a class="siaf-text-body-2 min-w-0 flex-1 truncate text-text hover:text-brand-primary" siafTooltip [routerLink]="documentRoute(row)" (click)="onDocumentClick(row)">{{ row[column.key] }}</a>
+                      <a class="siaf-text-body-2 min-w-0 flex-1" [ngClass]="[column.sinCorte ? 'whitespace-nowrap' : 'truncate', activeTab === 'records' ? 'text-brand-primary underline-offset-2 hover:underline' : 'text-text hover:text-brand-primary']" siafTooltip [routerLink]="documentRoute(row)" (click)="onDocumentClick(row)">{{ row[column.key] }}</a>
                       @if (row['isNew']) {
                         <span class="siaf-text-caption-2-bold inline-flex shrink-0 items-center rounded-full bg-brand-primary px-2 py-0.5 tracking-wide text-white">Nuevo</span>
                       }
@@ -147,7 +147,7 @@ export type DocumentsRecordsSelectionChange = {
                   } @else if (column.kind === 'record-status') {
                     <siaf-record-status-tag [status]="recordStatus(row[column.key])" [size]="activeTab === 'records' ? 'small' : 'standard'" />
                   } @else {
-                    <span class="block truncate" [siafTooltip]="column.cellTooltipKey ? textoDe(row[column.cellTooltipKey]) : ''">{{ row[column.key] }}</span>
+                    <span class="block" [ngClass]="column.sinCorte ? 'whitespace-nowrap' : anchoMaximo(column) ? 'line-clamp-3 whitespace-normal break-words' : 'truncate'" [siafTooltip]="column.cellTooltipKey ? textoDe(row[column.cellTooltipKey]) : ''">{{ row[column.key] }}</span>
                   }
                 </td>
               }
@@ -239,6 +239,16 @@ export class DocumentsRecordsTableComponent {
   get anchoAcciones(): number {
     const iconos = 1 + (this.activeTab === 'records' ? this.rowActions.length : 0);
     return 24 + iconos * 32 + (iconos - 1) * 8;
+  }
+
+  /**
+   * Ancho máximo de la celda: el de su columna (`w-[320px]`). Un texto largo (p. ej. la descripción de la cuenta) baja
+   * hasta 3 líneas; recién ahí se corta con «…» y se lee entero en el tooltip. Sin ancho en px, sin límite.
+   */
+  anchoMaximo(column: DocumentsRecordsColumn): number | null {
+    if (column.kind || column.sinCorte) return null;
+    const px = /w-\[(\d+)px\]/.exec(column.widthClass ?? '')?.[1];
+    return px ? Number(px) : null;
   }
 
   /** Ancho en px de una columna fija (sale de `w-[160px]`), para que su posición no dependa del contenido. */

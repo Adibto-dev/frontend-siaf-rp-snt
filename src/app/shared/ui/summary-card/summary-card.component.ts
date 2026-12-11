@@ -92,7 +92,7 @@ export interface SummaryCardField {
           [attr.aria-label]="closeLabel"
           (click)="closed.emit()"
         >
-          <siaf-icon name="close" [size]="20" />
+          <siaf-icon name="delete" [size]="20" />
         </button>
       }
     </section>

@@ -17,6 +17,8 @@ describe('FormTableSearchComponent', () => {
     await TestBed.configureTestingModule({ imports: [FormTableSearchComponent] }).compileComponents();
     fixture = TestBed.createComponent(FormTableSearchComponent);
     component = fixture.componentInstance;
+    // Estas pruebas cubren la variante con Enter (`live` false); la búsqueda en vivo, la de por defecto, va abajo.
+    fixture.componentRef.setInput('live', false);
     fixture.detectChanges();
     emitted = undefined;
     component.valueChange.subscribe(v => (emitted = v));
@@ -117,10 +119,10 @@ describe('FormTableSearchComponent', () => {
       fixture.detectChanges();
     };
 
-    it('filtra mientras se escribe desde 3 letras y avisa si faltan', () => {
+    it('filtra mientras se escribe desde 3 letras, sin aviso de letras faltantes', () => {
       escribir('ca');
       expect(emitidos).toEqual([]);
-      expect(fixture.nativeElement.textContent).toContain('Escribe al menos 3 letras para buscar');
+      expect(fixture.nativeElement.textContent).not.toContain('Escribe al menos');
       escribir('can');
       expect(emitidos).toEqual(['can']);
       expect(fixture.nativeElement.textContent).not.toContain('Escribe al menos');

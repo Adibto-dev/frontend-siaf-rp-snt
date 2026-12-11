@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject, signal } from '@angular/core';
 
 import { TextFieldComponent } from '../../ui/text-field/text-field.component';
 
@@ -30,10 +30,11 @@ import { TextFieldComponent } from '../../ui/text-field/text-field.component';
  *   como acciones.
  * - Rehacer el campo con la lupa y los menús a mano: la bandeja lo hacía hasta 2026-09 y quedaba distinta.
  * @teclado
- * - **Tab**: recorre el campo, la lupa y después las acciones proyectadas.
- * - **Enter**: en el campo, confirma la búsqueda y emite `valueChange` y `searchSubmit` con lo escrito; escribir no
- *   busca.
- * - **Enter / Espacio**: en la lupa confirman igual. Las acciones siguen su componente (p. ej.
+ * - **Tab**: recorre el campo, «Limpiar búsqueda» (con texto) y después las acciones proyectadas.
+ * - Escribir busca en vivo desde 3 letras, tras una pausa corta (emite `searchSubmit`); con menos no
+ *   busca, sin aviso.
+ * - **Enter**: en el campo, busca de inmediato lo escrito.
+ * - **Enter / Espacio**: en «Limpiar búsqueda» (aparece al escribir) borran el texto y quitan la búsqueda. Las acciones siguen su componente (p. ej.
  *   `siaf-icon-dropdown-menu`).
  * @accesibilidad
  * - **Pendiente · 4.1.2 Nombre, función y valor (A)**: el input `ariaLabel` no se usa en la plantilla, pese a lo que
@@ -53,21 +54,22 @@ import { TextFieldComponent } from '../../ui/text-field/text-field.component';
   imports: [TextFieldComponent],
   template: `
     <div class="flex flex-col gap-siaf-sm lg:flex-row lg:items-start">
-      <!-- El campo es el siaf-input del design system: etiqueta flotante y
-           borde de éxito al completar, igual que el resto de inputs de la app.
-           El tecleo solo registra el texto; la búsqueda se emite con Enter o
-           con la lupa (trailingAction). -->
-      <siaf-input
-        class="min-w-0 flex-1"
-        [label]="placeholder"
-        [value]="value"
-        [disabled]="disabled"
-        trailingIcon="search"
-        trailingButtonLabel="Buscar"
-        (valueChange)="onTyped($event)"
-        (keydown.enter)="onSubmit($event)"
-        (trailingAction)="onLupa()"
-      />
+      <!-- Búsqueda en vivo, como siaf-form-table-search: lupa al inicio, «Limpiar búsqueda» al escribir y búsqueda
+           desde 3 letras (con una pausa corta: cada búsqueda es una consulta al servidor). Enter busca de inmediato. -->
+      <div class="flex min-w-0 flex-1 flex-col">
+        <siaf-input
+          class="block w-full"
+          [label]="placeholder"
+          [value]="texto()"
+          [disabled]="disabled"
+          leadingIcon="search"
+          [trailingIcon]="texto() ? 'highlight_off' : ''"
+          trailingButtonLabel="Limpiar búsqueda"
+          (valueChange)="onTyped($event)"
+          (keydown.enter)="onSubmit($event)"
+          (trailingAction)="limpiar()"
+        />
+      </div>
       <div class="flex shrink-0 items-center justify-end gap-siaf-xs">
         <ng-content select="[actions]" />
       </div>
@@ -81,7 +83,7 @@ export class RecordsSearchToolbarComponent implements OnChanges {
     // lo tecleado pendiente deja de valer: un Enter posterior no debe
     // resucitar el texto viejo.
     if (changes['value']) {
-      this.lastTyped = null;
+      this.texto.set(this.value ?? '');
     }
   }
 
@@ -105,31 +107,54 @@ export class RecordsSearchToolbarComponent implements OnChanges {
    * string termina pintando "[object Event]". Por eso `searchSubmit`.
    */
   @Output() searchSubmit = new EventEmitter<string>();
-
-  /** Último texto tecleado; `value` (input) puede ir detrás si el padre no lo re-emite. */
-  private lastTyped: string | null = null;
-
-  onSubmit(event: Event): void {
-    event.preventDefault();
-    const texto = this.lastTyped ?? this.value;
-    // Ambos eventos se emiten al confirmar: `searchSubmit` para quien
-    // distingue el submit, `valueChange` para los consumidores existentes —
-    // que así pasan a filtrar con Enter sin cambiar una línea.
-    this.valueChange.emit(texto);
-    this.searchSubmit.emit(texto);
-  }
-
-  onLupa(): void {
-    const texto = this.lastTyped ?? this.value;
-    this.valueChange.emit(texto);
-    this.searchSubmit.emit(texto);
-  }
-
-  /** Emite el nuevo valor al tipear. */
+  /** Emite lo mismo que `searchSubmit`, para los consumidores que escuchan `valueChange`. */
   @Output() valueChange = new EventEmitter<string>();
 
-  /** El siaf-input interno emite al tipear; aquí solo se registra el texto. */
+
+  /** Letras mínimas para buscar, como el buscador del menú de procesos y de los paneles. */
+  readonly minLetras = 3;
+  readonly texto = signal('');
+  private pausa: ReturnType<typeof setTimeout> | null = null;
+  private ultimaEmitida = '';
+  private readonly destroyRef = inject(DestroyRef);
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.cancelarPausa());
+  }
+
+  /** Enter: busca de inmediato lo escrito (vacío o desde 3 letras). */
+  onSubmit(event: Event): void {
+    event.preventDefault();
+    this.cancelarPausa();
+    const texto = this.texto().trim();
+    if (!texto || texto.length >= this.minLetras) this.emitir(texto);
+  }
+
+  /** «Limpiar búsqueda»: borra el texto y quita la búsqueda. */
+  limpiar(): void {
+    this.cancelarPausa();
+    this.texto.set('');
+    this.emitir('');
+  }
+
+  /** Al escribir: busca tras una pausa corta desde 3 letras; al bajar del mínimo o vaciar, quita la búsqueda. */
   onTyped(value: string | number | string[]): void {
-    this.lastTyped = String(value ?? '');
+    const texto = String(value ?? '');
+    this.texto.set(texto);
+    this.cancelarPausa();
+    const limpio = texto.trim();
+    if (limpio.length >= this.minLetras) this.pausa = setTimeout(() => this.emitir(limpio), 300);
+    else if (this.ultimaEmitida) this.emitir('');
+  }
+
+  private emitir(texto: string): void {
+    this.ultimaEmitida = texto;
+    this.valueChange.emit(texto);
+    this.searchSubmit.emit(texto);
+  }
+
+  private cancelarPausa(): void {
+    if (this.pausa) clearTimeout(this.pausa);
+    this.pausa = null;
   }
 }

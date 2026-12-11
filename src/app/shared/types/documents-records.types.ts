@@ -35,6 +35,8 @@ export type DocumentsRecordsColumn = {
   visibility: ColumnVisibility;
   group: ColumnGroup;
   widthClass?: string;
+  /** Valor que se muestra entero en una línea (p. ej. el número de cuenta de registro): la columna crece lo necesario. */
+  sinCorte?: boolean;
   align?: 'left' | 'right' | 'center';
   kind?: 'text' | 'document-link' | 'flow-status' | 'record-status' | 'status-tag';
   /** Con `kind: 'status-tag'`: tono de `siaf-status-tag` por valor (p. ej. Procesado → success). Sin valor, «—». */
@@ -149,6 +151,8 @@ export type DocumentsRecordsConfig = {
   // 'verificar' = rol CREADOR (selecciona Elaborados y verifica)
   // 'aprobar'   = rol APROBADOR (selecciona Verificados y aprueba)
   accionPrincipal?: 'verificar' | 'aprobar';
+  /** Solo la DGTP registra este documento: el creador de una entidad lo consulta (sin «Crear» ni «Verificar»). */
+  soloDgtpCrea?: boolean;
   /**
    * Proceso de solo consulta: sin botón "+Crear documento" ni acción
    * principal (Verificar/Aprobar), y sin filtrar las filas por los

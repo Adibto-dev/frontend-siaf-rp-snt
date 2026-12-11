@@ -54,7 +54,7 @@ import { SolicitudeHeaderComponent, SolicitudeHeaderRole, SolicitudeHeaderState 
         En móvil no se fija: la cabecera se apila y se comería el viewport.
       -->
       <section class="border-b border-[var(--sys-color-divider-default)] bg-surface lg:sticky lg:top-14 lg:z-10">
-        <siaf-breadcrumb class="block" [items]="breadcrumbs" />
+        <siaf-breadcrumb [items]="breadcrumbs" [ocultarAlDesplazar]="true" />
         <siaf-solicitude-header
           [role]="role"
           [state]="state"

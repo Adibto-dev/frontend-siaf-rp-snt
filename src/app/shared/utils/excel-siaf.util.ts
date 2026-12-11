@@ -18,6 +18,8 @@ export const EXCEL_COLORES = {
   separador: 'FF8C9AB3',
   texto: 'FF000000',
   blanco: 'FFFFFFFF',
+  /** Celdas que llena el usuario en una plantilla de carga (amarillo claro). */
+  editable: 'FFFFF2CC',
 } as const;
 
 const FUENTE = 'Calibri';

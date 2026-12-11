@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { SortHeaderComponent } from '../sort-header/sort-header.component';
+import { TooltipDirective } from '../tooltip/tooltip.directive';
 import type { OrdenTabla } from '../../utils/orden-tabla.util';
 
 export interface ReportTableColumn {
@@ -15,6 +16,10 @@ export interface ReportTableColumn {
   fixed?: boolean;
   /** `link` pinta el valor como enlace y emite `linkClicked` al pulsarlo. */
   kind?: 'text' | 'link';
+  /** Término completo de una cabecera abreviada (glosario `ABREVIATURAS`): se muestra como tooltip. */
+  tooltip?: string;
+  /** Término completo del grupo abreviado (lo toma la primera columna del grupo). */
+  groupTooltip?: string;
 }
 
 export type ReportTableRow = Record<string, string>;
@@ -28,6 +33,7 @@ interface CeldaCabecera {
   align: 'left' | 'right' | 'center';
   width: number | null;
   fixed: boolean;
+  tooltip?: string;
   /** Clave de la columna, si la celda es una columna (no un grupo). */
   key?: string;
 }
@@ -71,7 +77,7 @@ interface CeldaCabecera {
 @Component({
   selector: 'siaf-report-table',
   standalone: true,
-  imports: [SortHeaderComponent],
+  imports: [SortHeaderComponent, TooltipDirective],
   host: { class: 'block min-w-0' },
   template: `
     <div
@@ -101,7 +107,7 @@ interface CeldaCabecera {
                 (ordenChange)="ordenChange.emit($event)"
                 data-cabecera-superior
               >
-                <span class="block truncate">{{ celda.label }}</span>
+                <span class="block truncate" [siafTooltip]="celda.tooltip ?? ''">{{ celda.label }}</span>
               </th>
             }
           </tr>
@@ -122,7 +128,7 @@ interface CeldaCabecera {
                   (ordenChange)="ordenChange.emit($event)"
                   data-cabecera-columna
                 >
-                  <span class="block truncate">{{ columna.label }}</span>
+                  <span class="block truncate" [siafTooltip]="columna.tooltip ?? ''">{{ columna.label }}</span>
                 </th>
               }
             </tr>
@@ -202,13 +208,13 @@ export class ReportTableComponent {
   /** Grupos contiguos en una celda; con grupos, las columnas sueltas ocupan las dos filas. */
   get filaSuperior(): CeldaCabecera[] {
     if (!this.hayGrupos) {
-      return this.columns.map((c) => ({ key: c.key, label: c.label, colspan: 1, rowspan: 1, align: c.align ?? 'left', width: c.width ?? null, fixed: !!c.fixed }));
+      return this.columns.map((c) => ({ key: c.key, label: c.label, colspan: 1, rowspan: 1, align: c.align ?? 'left', width: c.width ?? null, fixed: !!c.fixed, tooltip: c.tooltip }));
     }
     const celdas: CeldaCabecera[] = [];
     for (let i = 0; i < this.columns.length; i++) {
       const columna = this.columns[i];
       if (!columna.group) {
-        celdas.push({ key: columna.key, label: columna.label, colspan: 1, rowspan: 2, align: columna.align ?? 'left', width: columna.width ?? null, fixed: !!columna.fixed });
+        celdas.push({ key: columna.key, label: columna.label, colspan: 1, rowspan: 2, align: columna.align ?? 'left', width: columna.width ?? null, fixed: !!columna.fixed, tooltip: columna.tooltip });
         continue;
       }
       let fin = i;
@@ -222,6 +228,7 @@ export class ReportTableComponent {
         align: 'center',
         width: anchos.every((a) => typeof a === 'number') ? anchos.reduce((s, a) => s + (a as number), 0) : null,
         fixed: grupo.some((c) => c.fixed),
+        tooltip: columna.groupTooltip,
       });
       i = fin;
     }

@@ -1,7 +1,7 @@
 import { ABREVIATURAS } from '../../../../shared/utils/abreviaturas.util';
 import { redondear } from '../../saldos-iniciales/models/saldo-inicial.model';
 import { libroExcel } from '../../saldos-iniciales/utils/saldos-carga-masiva.util';
-import { estilarCabecera, estilarCuerpo } from '../../../../shared/utils/excel-siaf.util';
+import { EXCEL_COLORES, estilarCabecera, estilarCuerpo } from '../../../../shared/utils/excel-siaf.util';
 import type { LibretaSaldo } from '../../traspasos-cuentas-registros/models/traslado.model';
 import { clasificacionDe, codigoFuente, nombreConcepto, prefijoCuentaRegistro } from './clasificacion-cuentas.util';
 
@@ -18,8 +18,8 @@ function entidadUe(id: string): string {
  */
 
 /**
- * Cabecera en dos filas. Columnas: A ID correlativo · B Número · C Descripción · D Entidad / UE (titular, informativa)
- * · E Fuente de financiamiento (fuente.subfuente, p. ej. 5.18) · F Concepto (Cuenta de registro) · G Importe a asignar.
+ * Cabecera en dos filas. Columnas: Cuenta de registro (A ID correlativo · B Número · C Descripción) · D Entidad / UE ·
+ * E Fuente / Subfuente de Financiamiento (p. ej. 5.18) · F Concepto · G Importe a asignar (amarillo: lo llena el usuario).
  */
 const COLUMNAS = { idCorrelativo: 1, importe: 7 } as const;
 const TOTAL_COLUMNAS = 7;
@@ -27,18 +27,14 @@ const PRIMERA_FILA = 3;
 const MAX_ERRORES = 10;
 export const MAX_FILAS_ASIGNACION = 500;
 
-/** Hoja «Instrucciones» de la plantilla. */
+/** Hoja «Instrucciones» de la plantilla: breve; solo se llenan las celdas amarillas. */
 const INSTRUCCIONES = [
-  'Carga masiva de cuentas de destino · Solicitud de Asignación Financiera',
+  'Carga masiva de cuentas de destino · Asignación Financiera',
   '',
-  '1. Complete la hoja «Plantilla» desde la fila 3: una fila por cuenta de registro de destino (crédito).',
-  '2. ID correlativo: el de la cuenta de registro (10 dígitos, ej. 0000000033). Debe pertenecer a la cuenta bancaria elegida.',
-  '3. No incluya la cuenta de origen ni repita un ID correlativo. Cada cuenta debe tener la misma Fuente y Sub fuente que la cuenta de origen.',
-  '4. Importe a asignar: número mayor o igual a 0 con hasta 2 decimales. Las filas con 0 o vacías se ignoran.',
-  '5. Son informativos y el sistema no los lee: de la cuenta de registro, el Número, la Descripción, la Entidad / UE, la Fuente de financiamiento (fuente.subfuente) y el Concepto. El sistema toma el ID correlativo y el importe.',
-  `6. Máximo ${MAX_FILAS_ASIGNACION} filas. Guarde en formato XLSX y súbalo desde «Carga masiva».`,
-  '7. Las cuentas cargadas reemplazan a los destinos que ya tenga el documento.',
-  '8. La suma de importes no debe superar el saldo disponible de la cuenta de origen.',
+  '1. Llene solo las celdas en amarillo (Importe a asignar): número mayor a 0, hasta 2 decimales.',
+  '2. Las filas con importe 0 o vacío se ignoran. No modifique las demás columnas.',
+  '3. La suma no debe superar el saldo de la cuenta de origen.',
+  `4. Máximo ${MAX_FILAS_ASIGNACION} filas. Guarde en XLSX y súbalo desde «Carga masiva»; reemplaza los destinos actuales.`,
 ];
 
 const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -58,10 +54,11 @@ export async function descargarPlantillaAsignacion(destinos: LibretaSaldo[]): Pr
   const libro = new Workbook();
   const hoja = libro.addWorksheet('Plantilla');
   const importeTitulo = ABREVIATURAS.importeAsignar.termino;
-  hoja.addRow(['Cuenta de registro', '', '', '', '', '', importeTitulo]);
-  hoja.addRow([ABREVIATURAS.idCorrelativo.termino, 'Número', 'Descripción', 'Entidad / UE', ABREVIATURAS.fuenteFinanciamiento.termino, 'Concepto', '']);
-  hoja.mergeCells('A1:F1');
-  hoja.mergeCells('G1:G2');
+  // «Cuenta de registro» agrupa ID, Número y Descripción; las demás columnas ocupan las dos filas de la cabecera.
+  hoja.addRow(['Cuenta de registro', '', '', 'Entidad / UE', 'Fuente / Subfuente de Financiamiento', 'Concepto', importeTitulo]);
+  hoja.addRow([ABREVIATURAS.idCorrelativo.termino, 'Número', 'Descripción', '', '', '', '']);
+  hoja.mergeCells('A1:C1');
+  ['D', 'E', 'F', 'G'].forEach((c) => hoja.mergeCells(`${c}1:${c}2`));
   // Formato SIAF (excel-siaf.util): cabecera azul de un solo color y cuerpo con bordes grises.
   estilarCabecera(hoja, [1, 2], TOTAL_COLUMNAS);
   [16, 32, 40, 48, 26, 36, 22].forEach((ancho, i) => (hoja.getColumn(i + 1).width = ancho));
@@ -72,6 +69,10 @@ export async function descargarPlantillaAsignacion(destinos: LibretaSaldo[]): Pr
   hoja.getColumn(COLUMNAS.idCorrelativo).numFmt = '@';
   hoja.getColumn(COLUMNAS.importe).numFmt = '#,##0.00';
   estilarCuerpo(hoja, 3, hoja.rowCount, TOTAL_COLUMNAS);
+  // Lo único que llena el usuario: Importe a asignar, en amarillo.
+  for (let n = PRIMERA_FILA; n <= hoja.rowCount; n++) {
+    hoja.getCell(n, COLUMNAS.importe).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: EXCEL_COLORES.editable } };
+  }
   hoja.views = [{ state: 'frozen', ySplit: 2 }];
 
   // La carga lee solo la primera hoja: las instrucciones van en la segunda.

@@ -93,6 +93,17 @@ describe('mockBackendInterceptor', () => {
       return id;
     }
 
+    it('solo la DGTP registra traslados y saldos iniciales: el creador de una entidad recibe 403', fakeAsync(() => {
+      const lucia = entrar('43718520');
+      const tipos = esperar(http.get<{ id: string; codigo: string }[]>(`${API}/tipos-documento`, { headers: lucia })).valor!;
+      for (const codigo of ['RTCR', 'RSIN']) {
+        const tipo = tipos.find((t) => t.codigo === codigo);
+        if (!tipo) continue;
+        const r = esperar(http.post<SolicitudResponse>(`${API}/solicitudes`, { tipoDocumentoId: tipo.id, tipoAccion: 'creacion' }, { headers: lucia }));
+        expect(r.error?.status).withContext(codigo).toBe(403);
+      }
+    }));
+
     it('tipo de traslado (RN-1045): por origen no admite varios orígenes (N a N tampoco existe)', fakeAsync(() => {
       const ana = entrar('45872163');
       const libretas = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!;

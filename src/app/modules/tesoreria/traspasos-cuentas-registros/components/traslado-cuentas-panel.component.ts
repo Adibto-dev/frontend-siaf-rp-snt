@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, computed, inject, signal } from '@angular/core';
+import type { Observable } from 'rxjs';
 
 import { FormTableSearchComponent } from '../../../../shared/components/form-table-search/form-table-search.component';
 import { FILAS_POR_PAGINA, PaginationComponent } from '../../../../shared/components/pagination/pagination.component';
@@ -14,6 +15,17 @@ import { cuentaPorNumero, cuentasRegistroDe, formatoFecha, formatoImporte } from
 import { TrasladosApiService } from '../api/traslados-api.service';
 import { NOMBRE_TIPO_TRASLADO, asignacionesDe, tipoTrasladoDe, type TrasladoRegistro } from '../models/traslado.model';
 
+/** Lo que el panel necesita de un registro: sirve para el traslado y para la asignaciÃ³n financiera. */
+export type RegistroConCuentas = Pick<TrasladoRegistro, 'id' | 'secuencia' | 'fechaRegistro' | 'cuentaBancaria' | 'moneda' | 'total' | 'movimientos'>;
+/** Textos y datos propios de cada proceso (por defecto, los del traslado). */
+export interface OpcionesPanelCuentas {
+  titulo: string;
+  campo: { caption: string; value: string } | null;
+  total: string;
+  importeOrigen: { abreviatura: string; termino: string };
+  saldosAntes: ((id: string) => Observable<{ idCorrelativo: string; saldoAntes: number }[]>) | null;
+}
+
 type Destino = { id: string; descripcion: string; numero: string; saldo: string; importe: string };
 type Tarjeta = { id: string; descripcion: string; numero: string; saldo: string; importe: string; destinos: Destino[] };
 
@@ -26,12 +38,20 @@ const normalizar = (texto: string): string => texto.normalize('NFD').replace(/[Ì
  *
  * Lo abre Â«Ver detalle del trasladoÂ»: con `registro` en `null` queda cerrado.
  */
+const OPCIONES_TRASLADO: OpcionesPanelCuentas = {
+  titulo: 'Detalle del traslado',
+  campo: null,
+  total: 'Total a trasladar',
+  importeOrigen: ABREVIATURAS.importeDebitar,
+  saldosAntes: null,
+};
+
 @Component({
   selector: 'siaf-traslado-cuentas-panel',
   standalone: true,
   imports: [CollapsibleCardComponent, ExpansionPanelComponent, FormTableSearchComponent, IconComponent, PaginationComponent, ReadonlyFieldComponent, SidePanelComponent, SummaryCardComponent, TooltipDirective],
   template: `
-    <siaf-side-panel title="Detalle del traslado" [open]="!!actual()" [showFooter]="false" (closed)="closed.emit()">
+    <siaf-side-panel [title]="opc().titulo" [open]="!!actual()" [showFooter]="false" (closed)="closed.emit()">
       @if (actual(); as r) {
         <div class="grid min-w-0 gap-siaf-md">
           <siaf-expansion-panel title="Cuenta bancaria" [expanded]="false">
@@ -39,7 +59,7 @@ const normalizar = (texto: string): string => texto.normalize('NFD').replace(/[Ì
               <div class="grid gap-x-siaf-lg gap-y-siaf-md sm:grid-cols-3">
                 <readonly-field caption="Secuencia" [value]="r.secuencia" />
                 <readonly-field caption="Fecha de operaciÃ³n" [value]="formatoFecha(r.fechaRegistro)" />
-                <readonly-field caption="Tipo de traslado" [value]="tipo(r)" />
+                <readonly-field [caption]="opc().campo?.caption ?? 'Tipo de traslado'" [value]="opc().campo?.value ?? tipo(r)" />
               </div>
               <siaf-summary-card [fields]="camposCuenta()" [bordered]="true" [showClose]="false" />
             </div>
@@ -55,7 +75,7 @@ const normalizar = (texto: string): string => texto.normalize('NFD').replace(/[Ì
               <dd class="siaf-text-heading-5-bold m-0">{{ totalDestinos() }}</dd>
             </div>
             <div class="flex flex-col gap-siaf-xs">
-              <dt class="siaf-text-body-2-medium">Total a trasladar</dt>
+              <dt class="siaf-text-body-2-medium">{{ opc().total }}</dt>
               <dd class="siaf-text-heading-5-bold m-0">{{ r.moneda === 'USD' ? 'US$' : 'S/' }} {{ formatoImporte(r.total) }}</dd>
             </div>
           </dl>
@@ -76,7 +96,7 @@ const normalizar = (texto: string): string => texto.normalize('NFD').replace(/[Ì
                   <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ t.saldo }}</span>
                 </div>
                 <div class="flex min-w-0 flex-col items-end gap-0.5 text-right">
-                  <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.importeDebitar.termino">{{ abrev.importeDebitar.abreviatura }}</span>
+                  <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="opc().importeOrigen.termino">{{ opc().importeOrigen.abreviatura }}</span>
                   <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ t.importe }}</span>
                 </div>
               </div>
@@ -140,8 +160,8 @@ const normalizar = (texto: string): string => texto.normalize('NFD').replace(/[Ì
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TrasladoCuentasPanelComponent {
-  tipo(r: TrasladoRegistro): string {
-    return NOMBRE_TIPO_TRASLADO[tipoTrasladoDe(r) ?? 'origen'];
+  tipo(r: RegistroConCuentas): string {
+    return NOMBRE_TIPO_TRASLADO[tipoTrasladoDe(r as TrasladoRegistro) ?? 'origen'];
   }
 
   private readonly trasladosApi = inject(TrasladosApiService);
@@ -149,8 +169,14 @@ export class TrasladoCuentasPanelComponent {
   readonly formatoFecha = formatoFecha;
   readonly formatoImporte = formatoImporte;
 
+  /** Textos y saldos de otro proceso (asignaciÃ³n); sin ellos, los del traslado. Va antes de `registro`. */
+  @Input() set opciones(valor: Partial<OpcionesPanelCuentas> | null | undefined) {
+    this.opc.set({ ...OPCIONES_TRASLADO, ...(valor ?? {}) });
+  }
+  readonly opc = signal<OpcionesPanelCuentas>(OPCIONES_TRASLADO);
+
   /** Registro a mostrar; `null` cierra el panel. Abre el primer origen y pide los saldos antes del traslado. */
-  @Input() set registro(valor: TrasladoRegistro | null | undefined) {
+  @Input() set registro(valor: RegistroConCuentas | null | undefined) {
     this.actual.set(valor ?? null);
     this.busquedas.set({});
     this.paginas.set({});
@@ -158,14 +184,14 @@ export class TrasladoCuentasPanelComponent {
     if (!valor) return;
     const primero = valor.movimientos.filter((m) => m.naturaleza === 'DÃ©bito').map((m) => m.idCorrelativo).sort()[0];
     this.abiertas.set(new Set(primero ? [primero] : []));
-    this.trasladosApi.saldosAntes(valor.id).subscribe((lista) => {
+    (this.opc().saldosAntes ?? ((id: string) => this.trasladosApi.saldosAntes(id)))(valor.id).subscribe((lista) => {
       if (this.actual() === valor) this.saldos.set(new Map(lista.map((x) => [x.idCorrelativo, x.saldoAntes])));
     });
   }
 
   @Output() closed = new EventEmitter<void>();
 
-  readonly actual = signal<TrasladoRegistro | null>(null);
+  readonly actual = signal<RegistroConCuentas | null>(null);
   private readonly saldos = signal(new Map<string, number>());
 
   readonly camposCuenta = computed((): SummaryCardField[] => {
@@ -185,7 +211,7 @@ export class TrasladoCuentasPanelComponent {
     const cuentas = new Map(cuentasRegistroDe(r.cuentaBancaria).map((c) => [c.idCorrelativo, c]));
     const saldos = this.saldos();
     const saldo = (id: string) => (saldos.has(id) ? formatoImporte(saldos.get(id)!) : 'â€”');
-    const pares = asignacionesDe(r);
+    const pares = asignacionesDe(r as TrasladoRegistro);
     return r.movimientos
       .filter((m) => m.naturaleza === 'DÃ©bito')
       .sort((a, b) => a.idCorrelativo.localeCompare(b.idCorrelativo))

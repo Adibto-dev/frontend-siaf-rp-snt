@@ -1839,21 +1839,32 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "porDefecto": "[]",
         "requerida": false,
         "descripcion": null
+      },
+      {
+        "nombre": "ocultarAlDesplazar",
+        "tipo": "boolean",
+        "porDefecto": null,
+        "requerida": false,
+        "descripcion": "Cabecera fija de las páginas: al desplazar el contenido, las migas se ocultan para dar más alto a la pantalla y vuelven al regresar al inicio. Ignora el scroll de paneles, modales y menús flotantes."
       }
     ],
     "eventos": [],
-    "usar": "- Arriba de toda pantalla del shell, sobre el título. Ya lo traen `siaf-documents-records-page` (bandejas),\n  `siaf-solicitude-page-layout` (solicitudes) y `siaf-page-shell`; las listas de Admin (Gestor de Usuarios,\n  Entidades, Perfiles funcionales) y la configuración de Apertura contable lo usan directo.\n- Con los niveles armados por `buildProcessBreadcrumbs` (`shared/utils/breadcrumbs.util.ts`), que los toma del árbol\n  de procesos y avisa en desarrollo si el proceso no existe.\n- En las páginas públicas del landing (noticia, servicio, sistema), con `homeHref=\"/landing\"`.",
+    "usar": "- Arriba de toda pantalla del shell, sobre el título. Ya lo traen `siaf-documents-records-page` (bandejas),\n  `siaf-solicitude-page-layout` (solicitudes) y `siaf-page-shell`; las listas de Admin (Gestor de Usuarios,\n  Entidades, Perfiles funcionales) y la configuración de Apertura contable lo usan directo.\n- `[ocultarAlDesplazar]=\"true\"` en una cabecera fija (las tres plantillas lo traen): al desplazar el contenido las\n  migas se pliegan para ganar alto y vuelven al regresar al inicio; plegadas quedan `inert`.\n- Con los niveles armados por `buildProcessBreadcrumbs` (`shared/utils/breadcrumbs.util.ts`), que los toma del árbol\n  de procesos y avisa en desarrollo si el proceso no existe.\n- En las páginas públicas del landing (noticia, servicio, sistema), con `homeHref=\"/landing\"`.",
     "evitar": "- En páginas que ya usan `siaf-documents-records-page`, `siaf-solicitude-page-layout` o `siaf-page-shell`: no agregar\n  otro.\n- Escribir los niveles a mano repitiendo el árbol del menú: usar `buildProcessBreadcrumbs`.\n- Para alternar vistas de la misma pantalla: usar `siaf-tabs` o `siaf-records-tabs`; para las etapas de un flujo,\n  `siaf-steps` o `siaf-action-tracker`.",
     "teclado": "- **Tab**: recorre el enlace de inicio, el botón «…» (si hay niveles ocultos) y los niveles con enlace; el nivel\n  actual es texto y no recibe foco.\n- **Enter**: sigue el enlace enfocado.\n- **Enter / Espacio** en «…»: abre o cierra la lista de niveles intermedios; al abrirla, el foco pasa al primer\n  nivel con enlace.\n- **Escape**: con la lista abierta, la cierra y el foco vuelve a «…». Salir de la lista con Tab o pulsar fuera\n  también la cierra.",
     "accesibilidad": "- **1.3.1 Información y relaciones (A)**: `<nav aria-label=\"Ruta de navegación\">` con lista ordenada (`<ol>` y\n  `<li>`); las flechas separadoras son íconos decorativos y el enlace de inicio lleva `aria-label=\"Inicio\"`.\n- **Pendiente · 4.1.2 Nombre, función y valor (A)**: «…» es un `<button>` con `aria-label=\"Niveles intermedios\"`,\n  `aria-expanded` y `aria-controls` hacia una lista (`<ul>`) de enlaces, el patrón de revelación de una navegación;\n  falta que el nivel actual marque `aria-current=\"page\"`.\n- **2.4.3 Orden del foco (A)**: con `siafFoco`, al abrir la lista el foco entra en el primer nivel con enlace y al\n  cerrarla con Escape vuelve a «…»; salir de la lista con Tab la cierra.\n- **Pendiente · 2.1.1 Teclado (A)**: enlaces y «…» se alcanzan con Tab, pero el nivel actual y los niveles sin enlace\n  no reciben foco: si su texto se corta, el completo (`siafTooltip`) solo aparece con el mouse.\n- **2.4.7 Foco visible (AA)**: inicio y «…» tienen contorno de 2 px con separación (`border-states-focus`); los\n  enlaces de texto usan el anillo del navegador.\n- **1.4.11 Contraste no textual (AA)**: el contorno de foco de inicio y «…» es el azul del kit\n  (`border-states-focus`, 5.35:1 claro / 10.15:1 oscuro sobre la superficie).\n- **1.4.3 Contraste mínimo (AA)**: niveles con enlace `text-text` (16.29:1 claro / 16.53:1 oscuro) y nivel actual\n  `text-text-muted` (5.01:1 / 8.86:1) sobre `bg-surface`.\n- **2.5.8 Tamaño del objetivo (AA)**: inicio y «…» miden 32×32 px; los enlaces de texto son bajos (texto de 12 px),\n  pero la flecha y los espacios los separan unos 20 px (excepción por espaciado).",
     "figma": [],
     "aria": {
       "roles": [
-        "img"
+        "dialog",
+        "img",
+        "listbox",
+        "menu"
       ],
       "atributos": [
         "aria-controls",
         "aria-expanded",
+        "aria-hidden",
         "aria-label"
       ]
     },
@@ -6068,9 +6079,9 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       {
         "nombre": "live",
         "tipo": "boolean",
-        "porDefecto": "false",
+        "porDefecto": "true",
         "requerida": false,
-        "descripcion": "Búsqueda en vivo (paneles laterales): lupa al inicio, «Limpiar búsqueda» al final con texto, y `valueChange` a cada tecla desde `minLetras` letras (o vacío). Enter y la lupa no hacen falta."
+        "descripcion": "Búsqueda en vivo (por defecto, en tablas y paneles laterales): lupa al inicio, «Limpiar búsqueda» al final con texto, y `valueChange` a cada tecla desde `minLetras` letras (o vacío). `false`: la variante anterior, con la lupa al final y búsqueda con Enter."
       },
       {
         "nombre": "minLetras",
@@ -6155,12 +6166,9 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       }
     ],
     "aria": {
-      "roles": [
-        "status"
-      ],
+      "roles": [],
       "atributos": [
         "aria-label",
-        "aria-live",
         "aria-pressed"
       ]
     },
@@ -6208,28 +6216,15 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         ]
       },
       {
-        "token": "--sys-color-text-neutral-medium",
-        "via": [
-          "var()"
-        ]
-      },
-      {
         "token": "--sys-gap-base-md",
         "via": [
-          "gap-siaf-md",
-          "px-siaf-md"
+          "gap-siaf-md"
         ]
       },
       {
         "token": "--sys-gap-base-xs",
         "via": [
           "gap-siaf-xs"
-        ]
-      },
-      {
-        "token": "--sys-gap-base-xxs",
-        "via": [
-          "pt-siaf-xxs"
         ]
       },
       {
@@ -10422,12 +10417,12 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       {
         "nombre": "valueChange",
         "tipo": "string",
-        "descripcion": "Emite el nuevo valor al tipear."
+        "descripcion": "Emite lo mismo que `searchSubmit`, para los consumidores que escuchan `valueChange`."
       }
     ],
     "usar": "- En la barra de las pestañas Documentos / Registros (`siaf-documents-records-page`) y en la Bandeja de Documentos\n  (`siaf-tray-documents-view`), con Campos, Favorito y Más opciones proyectados con el atributo `actions`.\n- Cuando las acciones de la derecha cambian según la pantalla: se proyectan, no vienen fijas.",
     "evitar": "- Sin acciones propias, sobre las tablas de las solicitudes o en Apertura contable: `siaf-form-table-search`, el\n  buscador del resto de las pantallas.\n- Para un campo de formulario con etiqueta y validación: `siaf-input`.\n- Para filtros por opciones o por condiciones: `siaf-filter-pill` y `siaf-custom-filter` debajo de la barra, no\n  como acciones.\n- Rehacer el campo con la lupa y los menús a mano: la bandeja lo hacía hasta 2026-09 y quedaba distinta.",
-    "teclado": "- **Tab**: recorre el campo, la lupa y después las acciones proyectadas.\n- **Enter**: en el campo, confirma la búsqueda y emite `valueChange` y `searchSubmit` con lo escrito; escribir no\n  busca.\n- **Enter / Espacio**: en la lupa confirman igual. Las acciones siguen su componente (p. ej.\n  `siaf-icon-dropdown-menu`).",
+    "teclado": "- **Tab**: recorre el campo, «Limpiar búsqueda» (con texto) y después las acciones proyectadas.\n- Escribir busca en vivo desde 3 letras, tras una pausa corta (emite `searchSubmit`); con menos no\n  busca, sin aviso.\n- **Enter**: en el campo, busca de inmediato lo escrito.\n- **Enter / Espacio**: en «Limpiar búsqueda» (aparece al escribir) borran el texto y quitan la búsqueda. Las acciones siguen su componente (p. ej.\n  `siaf-icon-dropdown-menu`).",
     "accesibilidad": "- **Pendiente · 4.1.2 Nombre, función y valor (A)**: el input `ariaLabel` no se usa en la plantilla, pese a lo que\n  dice su comentario: el nombre del campo sale de `placeholder`, hoy «Buscar» en todas las pantallas. Cada acción\n  proyectada necesita su propio `ariaLabel`.\n- **Pendiente · 4.1.3 Mensajes de estado (AA)**: el resultado de la búsqueda no se anuncia; la pantalla debe\n  anunciar el total (p. ej. con `role=\"status\"`).\n- **Pendiente · 1.4.11 Contraste no textual (AA)**: el borde del campo sin foco es `border-states-enabled` (2.44:1 /\n  2.59:1). El anillo de foco de la lupa ya es el azul del kit (`border-states-focus`, 5.35:1 / 10.15:1).\n- **2.4.7 Foco visible (AA)**: el campo pasa a un borde de 2 px `border-states-focus` (5.35:1 / 10.15:1) y la lupa\n  muestra un anillo de 2 px.\n- **2.5.8 Tamaño del objetivo (AA)**: la lupa mide 24 px; las acciones, lo que defina su componente.",
     "figma": [],
     "aria": {
@@ -10799,7 +10794,9 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         ]
       }
     ],
-    "usa": [],
+    "usa": [
+      "[siafTooltip]"
+    ],
     "sinUso": false
   },
   {
@@ -11254,6 +11251,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       },
       {
+        "nombre": "allIds",
+        "tipo": "string[] | null",
+        "porDefecto": "null",
+        "requerida": false,
+        "descripcion": "Ids de todas las filas filtradas (todas las páginas). Con `paginated`, activa el aviso «Seleccionar las N …» cuando la página visible está marcada entera (patrón Gmail). Sin él, solo se marca la página."
+      },
+      {
         "nombre": "cancelLabel",
         "tipo": "string",
         "porDefecto": "'Cancelar'",
@@ -11301,6 +11305,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "porDefecto": "'id'",
         "requerida": false,
         "descripcion": "Propiedad de cada fila que la identifica unívocamente. Default: 'id'."
+      },
+      {
+        "nombre": "itemsLabel",
+        "tipo": "string",
+        "porDefecto": "'filas'",
+        "requerida": false,
+        "descripcion": "Sustantivo del aviso: «Las 25 cuentas de registro de esta página…»."
       },
       {
         "nombre": "mode",
@@ -11535,6 +11546,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       ],
       "atributos": [
         "aria-label",
+        "aria-live",
         "aria-modal"
       ]
     },
@@ -11606,6 +11618,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       {
         "token": "--sys-gap-base-sm",
         "via": [
+          "gap-x-siaf-sm",
           "mt-siaf-sm",
           "px-siaf-sm",
           "py-siaf-sm"

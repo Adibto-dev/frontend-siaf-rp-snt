@@ -78,6 +78,7 @@ const filterValorOptions: DocumentsRecordsFilterOption[] = [
 ];
 
 export const SALDOS_INICIALES_DOCUMENTS_CONFIG: DocumentsRecordsConfig = {
+  soloDgtpCrea: true,
   // Título = nombre del MFD en el menú de procesos.
   title: nombreDeProceso(PROCESS_ID, 'Documentos de saldos iniciales'),
   processId: PROCESS_ID,

@@ -68,12 +68,14 @@ import type { DestinoCargado } from '../../utils/asignacion-carga-masiva.util';
 import { DEPENDIENTES, FILTROS_VACIOS, FiltrosCuenta, clasificacionDe, codigo, codigoFuente, nombreConcepto, partesRecurso, textoFuenteSubfuente, cumpleFiltros, opcionesFiltro, etiquetasDeFiltros, quitarFiltro, prefijoCuentaRegistro, SUBGRUPO_GOBIERNOS_LOCALES, FILTROS_MULTIPLES, SEPARADOR_FILTRO, valoresFiltro, codigoAnteriorDgtp } from '../../utils/clasificacion-cuentas.util';
 import { CLASIFICADORES_INGRESO, ClasificadorIngreso, clasificadorIngresoPorCodigo } from '../../models/clasificador-ingresos.data';
 import { FilterPillComponent, FilterPillOption } from '../../../../../shared/components/filter-pill/filter-pill.component';
-import { FILAS_POR_PAGINA } from '../../../../../shared/components/pagination/pagination.component';
+import { FILAS_POR_PAGINA, PaginationComponent } from '../../../../../shared/components/pagination/pagination.component';
+import { FormTableSearchComponent } from '../../../../../shared/components/form-table-search/form-table-search.component';
 import { ENTIDAD_DGTP_ID, entidadDeCabecera, soloConsulta } from '../../../../../shared/utils/entidad-cabecera.util';
 
 const SIMBOLO: Record<string, string> = { PEN: 'S/', USD: 'US$' };
 /** Año de trabajo del taller. */
 const ANIO_ACTUAL = 2026;
+const sinTildesDestino = (t: string): string => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 interface FilaCuentaBancaria {
   numero: string;
@@ -87,7 +89,7 @@ interface FilaCuentaBancaria {
  *
  * 1. Cuenta bancaria (panel de selección).
  * 2. Asignación financiera: periodicidad (Anual, Anual (adelanto), Semestral o Mensual), año y, según el tipo, mes
- *    (Mensual) o semestre (Semestral). Nada viene marcado; en Mensual el Año es el de trabajo y no se cambia. Se
+ *    (Mensual) o semestre (Semestral). Nada viene marcado y todo lo elige el usuario (también el Año en Mensual). Se
  *    habilitan al elegir la cuenta. Indicadores: saldo actual, total a asignar y saldo disponible.
  * 3. Una sola cuenta de origen (débito) y sus cuentas de destino (crédito) con el importe a asignar, a mano o por
  *    carga masiva desde Excel. Mismas reglas de saldo que el traslado.
@@ -103,6 +105,8 @@ interface FilaCuentaBancaria {
   imports: [
     ActionTrackerComponent,
     FilterPillComponent,
+    FormTableSearchComponent,
+    PaginationComponent,
     AlertComponent,
     PopoverComponent,
     AsignacionCargaMasivaComponent,
@@ -266,20 +270,14 @@ export class AsignacionRequestComponent implements OnInit, ConSalidaProtegida {
   readonly panelClasificadorAbierto = signal(false);
   readonly busquedaClasificador = signal('');
   readonly clasificadorTemporal = signal('');
-  readonly genericaClasificador = signal('');
-  readonly opcionesGenerica = [...new Set(CLASIFICADORES_INGRESO.map((c) => c.generica))];
   readonly columnasClasificador: SelectionColumn<ClasificadorIngreso>[] = [
     { key: 'codigo', label: 'Código', widthClass: 'w-[140px]' },
-    { key: 'descripcion', label: 'Descripción', widthClass: 'w-[55%]' },
-    { key: 'generica', label: 'Genérica', widthClass: 'w-[35%]' },
+    { key: 'descripcion', label: 'Descripción' },
   ];
-  readonly clasificadoresFiltrados = computed(() => {
-    const g = this.genericaClasificador();
-    return filtrar(CLASIFICADORES_INGRESO, this.busquedaClasificador()).filter((c) => !g || c.generica === g);
-  });
+  /** Sin la Genérica en el panel (2026-12-10): se busca por código o descripción. */
+  readonly clasificadoresFiltrados = computed(() => filtrar(CLASIFICADORES_INGRESO, this.busquedaClasificador()));
   abrirPanelClasificador(): void {
     this.busquedaClasificador.set('');
-    this.genericaClasificador.set('');
     this.clasificadorTemporal.set(this.clasificadorIngreso());
     this.panelClasificadorAbierto.set(true);
   }
@@ -335,8 +333,6 @@ Esta acción no se puede deshacer.`;
   /** La periodicidad se elige después de la cuenta bancaria (Figma 814:27120). */
   readonly periodicidadDeshabilitada = computed(() => this.soloLectura() || !this.cuentaElegida());
   readonly anio = signal<number | null>(null);
-  /** Mensual: el Año es el de trabajo, se completa al elegirla y no se cambia. */
-  readonly anioFijo = computed(() => this.tipoPeriodicidad() === 'mensual');
   /** Mensual: lo elige el usuario. */
   readonly mesAsignacion = signal<number | null>(null);
   /** Semestral: lo elige el usuario. */
@@ -344,6 +340,9 @@ Esta acción no se puede deshacer.`;
   /** Mensual pide el mes; Semestral, el semestre; Anual y Anual (adelanto), solo el año. */
   readonly pideMes = computed(() => pideMes(this.tipoPeriodicidad()));
   readonly pideSemestre = computed(() => pideSemestre(this.tipoPeriodicidad()));
+  /** La cuenta de origen se elige después de completar la Periodicidad (tipo, año y, si lo pide, mes o semestre). */
+  readonly periodicidadCompleta = computed(() =>
+    !!this.tipoPeriodicidad() && !!this.anio() && (!this.pideMes() || !!this.mesAsignacion()) && (!this.pideSemestre() || !!this.semestre()));
   readonly periodicidad = computed((): Periodicidad | null => {
     const tipo = this.tipoPeriodicidad();
     if (!tipo) return null;
@@ -531,6 +530,8 @@ Esta acción no se puede deshacer.`;
     this.paginaLibretas.set(1);
   }
 
+  /** Ids de todas las filtradas del panel (todas las páginas): para «Seleccionar las N cuentas de registro». */
+  readonly idsLibretasFiltradas = computed(() => this.libretasFiltradas().map((l) => l.idCorrelativo));
   readonly libretasFiltradas = computed(() => {
     const f = this.filtrosLibreta();
     const origen = this.panelLibretas() === 'origen';
@@ -576,6 +577,27 @@ Esta acción no se puede deshacer.`;
     const libretas = this.libretaPorId();
     return this.asignaciones().map((a) => ({ id: a.destino, libreta: libretas.get(a.destino), importe: a.importe }));
   });
+
+  /** Búsqueda y paginación de la tabla de destinos (puede haber cientos por carga masiva). */
+  readonly busquedaDestino = signal('');
+  readonly paginaDestino = signal(1);
+  readonly filasPorPaginaDestino = signal(FILAS_POR_PAGINA);
+  /** Busca por ID, descripción, número o entidad (sin tildes ni mayúsculas). */
+  readonly destinosFiltrados = computed(() => {
+    const q = sinTildesDestino(this.busquedaDestino().trim());
+    if (!q) return this.filasDestino();
+    return this.filasDestino().filter((f) =>
+      sinTildesDestino(`${f.id} ${f.libreta?.descripcion ?? ''} ${f.libreta?.numero ?? ''} ${clasificacionDe(f.id).entidad}`).includes(q));
+  });
+  readonly totalPaginasDestino = computed(() => Math.max(1, Math.ceil(this.destinosFiltrados().length / this.filasPorPaginaDestino())));
+  readonly destinosPagina = computed(() => {
+    const desde = (Math.min(this.paginaDestino(), this.totalPaginasDestino()) - 1) * this.filasPorPaginaDestino();
+    return this.destinosFiltrados().slice(desde, desde + this.filasPorPaginaDestino());
+  });
+  buscarDestino(texto: string): void {
+    this.busquedaDestino.set(texto);
+    this.paginaDestino.set(1);
+  }
 
   /** El total supera el saldo disponible del origen. */
   /**
@@ -681,7 +703,7 @@ Esta acción no se puede deshacer.`;
     };
     const tercero = this.estado() === 'OBSERVADO' || this.devueltoPorObservacion()
       ? quien('OBSERVADO', 'Observado por')
-      : this.estado() === 'RECHAZADO' ? quien('RECHAZADO', 'Rechazado por') : quien('APROBADO', 'Aprobado por');
+      : this.estado() === 'RECHAZADO' ? quien('RECHAZADO', 'Rechazado por') : quien('APROBADO', 'Autorizado por');
     // Formato de una entidad: la firma del validador va entre la verificación y la evaluación de la DGTP.
     const validado = this.requiereValidacion() ? [quien('VALIDADO', 'Validado por')] : [];
     return [quien('ELABORADO', 'Elaborado por'), quien('VERIFICADO', 'Verificado por'), ...validado, tercero];
@@ -732,16 +754,11 @@ Esta acción no se puede deshacer.`;
   }
 
   // ── Periodicidad ──────────────────────────────────────────────────
-  private periodicidadAnterior = '';
   elegirPeriodicidad(evento: string | number | string[]): void {
     const valor = String(Array.isArray(evento) ? evento[0] ?? '' : evento);
     if (valor === this.tipoPeriodicidad()) return;
     // El mes y el semestre elegidos se conservan aunque se oculten: solo se graban si el tipo los pide.
     this.tipoPeriodicidad.set(valor as TipoPeriodicidad);
-    // Mensual: el año es el de trabajo (fijo). Al salir de Mensual, el usuario elige el año.
-    if (valor === 'mensual') this.anio.set(ANIO_ACTUAL);
-    else if (this.anio() === ANIO_ACTUAL && this.periodicidadAnterior === 'mensual') this.anio.set(null);
-    this.periodicidadAnterior = valor;
   }
 
   numero(valor: string | number | string[]): number | null {
@@ -866,11 +883,55 @@ Esta acción no se puede deshacer.`;
    * Quitar con confirmación (Figma 23997:111454, «¿Borrar item(s)?»): el origen cuando ya hay destinos, que se van con
    * él, y un destino cuando ya tiene importe. Sin nada que perder, se quita directo.
    */
-  readonly quitarPendiente = signal<{ tipo: 'origen' } | { tipo: 'destino'; id: string } | null>(null);
+  readonly quitarPendiente = signal<{ tipo: 'origen' } | { tipo: 'destino'; id: string } | { tipo: 'seleccion' } | null>(null);
+
+  // ── Quitar destinos en bloque: casillas por fila; la de la cabecera marca todas las filtradas (todas las páginas) ──
+  private readonly marcadosDestino = signal<ReadonlySet<string>>(new Set());
+  /** Marcadas que siguen en la tabla (una quitada de a una sale sola de la selección). */
+  readonly destinosMarcados = computed(() => this.filasDestino().map((f) => f.id).filter((id) => this.marcadosDestino().has(id)));
+  // Patrón Gmail: la casilla de la cabecera marca la página; un aviso ofrece marcar todas las filtradas (todas las páginas).
+  readonly paginaMarcada = computed(() => {
+    const pagina = this.destinosPagina();
+    return pagina.length > 0 && pagina.every((f) => this.marcadosDestino().has(f.id));
+  });
+  readonly algunaDePaginaMarcada = computed(() => this.destinosPagina().some((f) => this.marcadosDestino().has(f.id)));
+  readonly todasFiltradasMarcadas = computed(() => {
+    const filtradas = this.destinosFiltrados();
+    return filtradas.length > 0 && filtradas.every((f) => this.marcadosDestino().has(f.id));
+  });
+  /** Aviso «Seleccionar las N»: la página entera está marcada y hay más filtradas en otras páginas. */
+  readonly ofrecerSeleccionarTodas = computed(() =>
+    this.paginaMarcada() && this.destinosFiltrados().length > this.destinosPagina().length);
+  destinoMarcado(id: string): boolean {
+    return this.marcadosDestino().has(id);
+  }
+  marcarDestino(id: string, marcado: boolean): void {
+    this.marcadosDestino.update((s) => { const n = new Set(s); if (marcado) n.add(id); else n.delete(id); return n; });
+  }
+  /** Casilla de la cabecera: marca o desmarca solo las filas de la página visible. */
+  marcarPaginaDestinos(marcado: boolean): void {
+    const ids = this.destinosPagina().map((f) => f.id);
+    this.marcadosDestino.update((s) => { const n = new Set(s); ids.forEach((id) => (marcado ? n.add(id) : n.delete(id))); return n; });
+  }
+  /** Desde el aviso: marca todas las filtradas por el buscador, en todas las páginas. */
+  marcarTodosLosDestinosFiltrados(): void {
+    const ids = this.destinosFiltrados().map((f) => f.id);
+    this.marcadosDestino.update((s) => new Set([...s, ...ids]));
+  }
+  limpiarMarcadosDestino(): void {
+    this.marcadosDestino.set(new Set());
+  }
+  /** Siempre con confirmación: es una acción masiva. */
+  quitarDestinosMarcados(): void {
+    if (this.destinosMarcados().length) this.quitarPendiente.set({ tipo: 'seleccion' });
+  }
   readonly descripcionQuitar = computed(() => {
     const q = this.quitarPendiente();
     if (q?.tipo === 'origen') {
       return `Se quitará la cuenta de origen y con ella ${this.cantidadDestinos(this.asignaciones().length)} con sus importes.`;
+    }
+    if (q?.tipo === 'seleccion') {
+      return `Se quitarán ${this.cantidadDestinos(this.destinosMarcados().length)} con sus importes.`;
     }
     return 'Perderá todos los datos ingresados en los ítem(s) seleccionados.';
   });
@@ -894,6 +955,10 @@ Esta acción no se puede deshacer.`;
       this.asignaciones.set([]);
     } else if (q?.tipo === 'destino') {
       this.asignaciones.update((a) => a.filter((x) => x.destino !== q.id));
+    } else if (q?.tipo === 'seleccion') {
+      const quitar = new Set(this.destinosMarcados());
+      this.asignaciones.update((a) => a.filter((x) => !quitar.has(x.destino)));
+      this.limpiarMarcadosDestino();
     }
   }
 
@@ -1009,15 +1074,21 @@ Esta acción no se puede deshacer.`;
     this.modalRechazar.set(false);
   }
 
-  /** Textos del botón y del modal de aprobar: el validador de la entidad «Valida». */
-  readonly etiquetaAprobar = computed(() => (this.esValidador() ? 'Validar' : 'Aprobar'));
-  readonly tituloAprobar = computed(() => (this.esValidador() ? '¿Validar formato?' : ''));
+  /**
+   * Textos del botón y del modal: el Validador de la entidad «Valida» y el Autorizador DGTP «Autoriza» (actividad 09,
+   * RN-2010): la DGTP solo autoriza la solicitud; el documento queda en estado Aprobado (2026-12-10). Traslado sigue
+   * con «Aprobar».
+   */
+  readonly etiquetaAprobar = computed(() => (this.esValidador() ? 'Validar' : 'Autorizar'));
+  readonly tituloAprobar = computed(() => (this.esValidador() ? '¿Validar formato?' : '¿Autorizar asignación?'));
   readonly descripcionAprobar = computed(() =>
-    this.esValidador() ? 'El formato será validado y remitido a la DGTP para su aprobación.' : '',
+    this.esValidador()
+      ? 'El formato será validado y remitido a la DGTP para su autorización.'
+      : 'Se revalidará el saldo y la asignación quedará en estado Aprobado.',
   );
 
   /**
-   * Aprobar: el sistema revalida el saldo y mueve el importe; el documento queda Aprobado. El validador de la entidad,
+   * Autorizar: el sistema revalida el saldo y mueve el importe; el documento queda Aprobado. El validador de la entidad,
    * en cambio, valida: el formato queda Validado y pasa a la DGTP (MSG-101).
    */
   onConfirmarAprobar(): void {
@@ -1029,7 +1100,10 @@ Esta acción no se puede deshacer.`;
       );
       return;
     }
-    this.accion((id) => this.solicitudesFacade.aprobar(id), 'creation-approved');
+    const numero = this.numeroDocumento();
+    this.accion((id) => this.solicitudesFacade.aprobar(id), 'custom', () =>
+      this.avisoMensaje.set(`La Asignación Financiera N° ${numero} ha sido autorizada y quedó en estado Aprobado.`),
+    );
   }
 
   onConfirmarObservar(): void {
@@ -1109,7 +1183,6 @@ Esta acción no se puede deshacer.`;
     this.cuentaBancaria.set(cuenta);
     const p = d?.periodicidad;
     this.tipoPeriodicidad.set(p?.tipo ?? '');
-    this.periodicidadAnterior = p?.tipo ?? '';
     this.anio.set(p?.anio || null);
     // Documento nuevo: el mes actual; uno grabado conserva el suyo.
     this.mesAsignacion.set(p?.mesAsignacion ?? null);

@@ -32,20 +32,30 @@ const documentColumns: DocumentsRecordsColumn[] = [
   { key: 'approvalUser', label: 'Usuario de aprobación', visibility: 'hidden', group: 'more', widthClass: 'w-[220px]' },
 ];
 
+/**
+ * Registros: igual que el traslado, empiezan por F. Operación y la cuenta de origen (sin Entidad, 2026-12-11). Sec. y Denominación
+ * van en «más columnas»; el importe asignado, fijo a la derecha.
+ */
+/** Acción de fila de Registros: abre el panel con el origen y sus destinos. */
+export const ACCION_VER_DESTINOS = 'ver-destinos';
+
 const recordColumns: DocumentsRecordsColumn[] = [
-  { key: 'secuencia', label: ABREVIATURAS.secuencia.abreviatura, tooltip: ABREVIATURAS.secuencia.termino, visibility: 'visible', group: 'default', widthClass: 'w-[100px]' },
-  { key: 'entity', label: 'Entidad', visibility: 'visible', group: 'default', widthClass: 'w-[160px]' },
-  { key: 'cuentaBancaria', label: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[210px]' },
-  { key: 'denominacion', label: 'Denominación', visibility: 'visible', group: 'default', widthClass: 'w-[240px]' },
-  { key: 'periodo', label: 'Periodicidad', visibility: 'visible', group: 'default', widthClass: 'w-[260px]' },
-  { key: 'origenes', label: 'Origen', visibility: 'visible', group: 'default', widthClass: 'w-[120px]' },
+  { key: 'fechaOperacion', label: ABREVIATURAS.fechaOperacion.abreviatura, tooltip: ABREVIATURAS.fechaOperacion.termino, visibility: 'visible', group: 'default', widthClass: 'w-[130px]' },
+  { key: 'origenId', label: ABREVIATURAS.idCorrelativo.abreviatura, tooltip: ABREVIATURAS.idCorrelativo.termino, headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[120px]' },
+  { key: 'origenDescripcion', label: 'Descripción', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[380px] min-w-[380px]' },
+  { key: 'origenNumero', label: 'Número', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'min-w-[200px]', sinCorte: true },
   // Pueden ser cientos (carga masiva): el ID si es uno o la cantidad; tooltip con los primeros 10; el Excel, todos.
-  { key: 'destinos', label: 'Cuentas de destino', visibility: 'visible', group: 'default', widthClass: 'w-[180px]', cellTooltipKey: 'destinosTooltip', exportKey: 'destinosLista' },
-  { key: 'moneda', label: 'Moneda', visibility: 'visible', group: 'default', widthClass: 'w-[110px]' },
-  { key: 'total', label: 'Importe asignado', visibility: 'visible', group: 'default', widthClass: 'w-[170px]', align: 'right' },
-  { key: 'number', label: 'N° documento', visibility: 'visible', group: 'default', widthClass: 'w-[280px]' },
-  { key: 'fechaRegistro', label: 'Fecha de registro', visibility: 'visible', group: 'default', widthClass: 'w-[160px]' },
-  { key: 'status', label: 'Estado', visibility: 'visible', group: 'default', widthClass: 'w-[120px]', kind: 'record-status' },
+  { key: 'destinos', label: 'Destinos', visibility: 'visible', group: 'default', widthClass: 'w-[100px]', align: 'right', cellTooltipKey: 'destinosTooltip', exportKey: 'destinosLista' },
+  { key: 'periodo', label: 'Periodicidad', visibility: 'visible', group: 'default', widthClass: 'min-w-[280px]', sinCorte: true },
+  { key: 'cuentaBancaria', label: 'Número', headerGroup: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[220px]' },
+  { key: 'moneda', label: 'Moneda', headerGroup: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[100px]' },
+  { key: 'status', label: 'Estado de registro', visibility: 'visible', group: 'default', widthClass: 'w-[120px]', kind: 'record-status' },
+  { key: 'number', label: 'Número', headerGroup: 'Documentos', visibility: 'visible', group: 'default', widthClass: 'min-w-[240px]', kind: 'document-link', sinCorte: true },
+  { key: 'descripcionDocumento', label: 'Descripción', headerGroup: 'Documentos', visibility: 'visible', group: 'default', widthClass: 'w-[320px] min-w-[320px]' },
+  { key: 'secuencia', label: ABREVIATURAS.secuencia.abreviatura, tooltip: ABREVIATURAS.secuencia.termino, visibility: 'hidden', group: 'more', widthClass: 'w-[100px]' },
+  { key: 'denominacion', label: 'Denominación', visibility: 'hidden', group: 'more', widthClass: 'w-[240px]' },
+  // Fija a la derecha, junto a las acciones, al desplazar la tabla.
+  { key: 'total', label: 'Importe asignado', visibility: 'visible', group: 'default', widthClass: 'w-[170px]', align: 'right', stickyRight: true },
 ];
 
 const fieldsMenuOptions: DocumentsRecordsMenuOption[] = [
@@ -84,6 +94,7 @@ export const ASIGNACION_DOCUMENTS_CONFIG: DocumentsRecordsConfig = {
   recordRows: [],
   documentColumns,
   recordColumns,
+  recordRowActions: [{ id: ACCION_VER_DESTINOS, icon: 'account_tree', label: 'Ver detalle de la asignación' }],
   documentTableMinWidthClass: 'min-w-[1700px]',
   recordTableMinWidthClass: 'min-w-[1900px]',
   recordTrackKey: 'recordId',

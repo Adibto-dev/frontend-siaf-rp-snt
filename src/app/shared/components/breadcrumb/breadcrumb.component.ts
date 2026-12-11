@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, Input, inject, signal } from '@angular/core';
 
 import { FocoDirective } from '../../ui/foco/foco.directive';
 import { IconComponent } from '../../ui/icon/icon.component';
@@ -22,6 +22,8 @@ let siguienteId = 0;
  * - Arriba de toda pantalla del shell, sobre el título. Ya lo traen `siaf-documents-records-page` (bandejas),
  *   `siaf-solicitude-page-layout` (solicitudes) y `siaf-page-shell`; las listas de Admin (Gestor de Usuarios,
  *   Entidades, Perfiles funcionales) y la configuración de Apertura contable lo usan directo.
+ * - `[ocultarAlDesplazar]="true"` en una cabecera fija (las tres plantillas lo traen): al desplazar el contenido las
+ *   migas se pliegan para ganar alto y vuelven al regresar al inicio; plegadas quedan `inert`.
  * - Con los niveles armados por `buildProcessBreadcrumbs` (`shared/utils/breadcrumbs.util.ts`), que los toma del árbol
  *   de procesos y avisa en desarrollo si el proceso no existe.
  * - En las páginas públicas del landing (noticia, servicio, sistema), con `homeHref="/landing"`.
@@ -62,7 +64,14 @@ let siguienteId = 0;
   selector: 'siaf-breadcrumb',
   standalone: true,
   imports: [FocoDirective, IconComponent, TooltipDirective],
+  host: {
+    // Se pliega con transición de alto (filas de la grilla de 1fr a 0fr) y, plegada, sale del orden del foco.
+    class: 'grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none',
+    '[style.grid-template-rows]': "oculta() ? '0fr' : '1fr'",
+    '[attr.data-oculta]': "oculta() ? '' : null",
+  },
   template: `
+    <div class="min-h-0 overflow-hidden" [attr.inert]="oculta() ? '' : null" [attr.aria-hidden]="oculta() ? 'true' : null">
     <nav class="flex h-10 w-full min-w-0 items-center bg-surface px-siaf-md py-siaf-xxs" aria-label="Ruta de navegación">
       <ol class="siaf-text-caption-1 flex w-full min-w-0 items-center gap-siaf-xxs overflow-visible leading-none">
         <li class="flex shrink-0 items-center gap-siaf-xxs">
@@ -181,12 +190,47 @@ let siguienteId = 0;
         }
       </ol>
     </nav>
+    </div>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class BreadcrumbComponent {
   @Input() items: BreadcrumbItem[] = [];
   @Input() homeHref = '#';
+
+  /**
+   * Cabecera fija de las páginas: al desplazar el contenido, las migas se ocultan para dar más alto a la pantalla y
+   * vuelven al regresar al inicio. Ignora el scroll de paneles, modales y menús flotantes.
+   */
+  @Input() set ocultarAlDesplazar(valor: boolean) {
+    this.ocultable = valor;
+    if (!valor) this.oculta.set(false);
+  }
+  readonly oculta = signal(false);
+  private ocultable = false;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  constructor() {
+    const alDesplazar = (evento: Event) => this.alDesplazar(evento);
+    window.addEventListener('scroll', alDesplazar, true);
+    inject(DestroyRef).onDestroy(() => window.removeEventListener('scroll', alDesplazar, true));
+  }
+
+  private alDesplazar(evento: Event): void {
+    if (!this.ocultable) return;
+    const objetivo = evento.target;
+    let arriba: number;
+    if (!(objetivo instanceof Element) || objetivo === document.documentElement || objetivo === document.body) {
+      arriba = window.scrollY;
+    } else {
+      // Solo el scroll del contenido de la página: no el de un panel lateral, modal, menú o el de la propia cabecera.
+      if (objetivo.closest('.fixed, [role="dialog"], [role="menu"], [role="listbox"]') || this.host.nativeElement.parentElement?.contains(objetivo)) return;
+      if (objetivo.scrollHeight <= objetivo.clientHeight) return;
+      arriba = objetivo.scrollTop;
+    }
+    const ocultar = arriba > 0;
+    if (ocultar !== this.oculta()) this.oculta.set(ocultar);
+  }
 
   collapsedMenuOpen = false;
 

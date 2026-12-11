@@ -112,7 +112,7 @@ export type UploadedFileInfo = File | { name: string; size?: number };
               aria-label="Quitar archivo"
               (click)="removed.emit()"
             >
-              <siaf-icon name="cancel" [size]="24" [class.text-text-muted]="!fallido" [class.text-[var(--sys-color-text-feedback-danger)]]="fallido" />
+              <siaf-icon name="delete" [size]="24" [class.text-text-muted]="!fallido" [class.text-[var(--sys-color-text-feedback-danger)]]="fallido" />
             </button>
             }
           </div>

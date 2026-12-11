@@ -184,7 +184,7 @@ type DocumentsRecordsRoleMode = 'creator' | 'approver' | 'readOnly';
             (z-20). La barra de la grilla scrollea normal, a propósito.
           -->
           <section class="bg-surface lg:sticky lg:top-14 lg:z-10">
-            <siaf-breadcrumb class="block" [items]="effectiveConfig.breadcrumbs" />
+            <siaf-breadcrumb [items]="effectiveConfig.breadcrumbs" [ocultarAlDesplazar]="true" />
 
             <header class="flex min-h-[72px] flex-col gap-siaf-sm px-siaf-md py-siaf-sm md:flex-row md:items-center md:justify-between">
               <!-- Sin texto secundario: el título queda centrado en vertical junto a «Crear documento». -->
@@ -801,6 +801,8 @@ export class DocumentsRecordsPageComponent implements OnChanges {
     }
 
     if (role === 'creator') {
+      // Traslado y Saldos iniciales: los registra solo la DGTP; el creador de una entidad solo consulta.
+      if (this.config.soloDgtpCrea && this.currentUser.user()?.entidadId !== ENTIDAD_DGTP_ID) return 'readOnly';
       return 'creator';
     }
 

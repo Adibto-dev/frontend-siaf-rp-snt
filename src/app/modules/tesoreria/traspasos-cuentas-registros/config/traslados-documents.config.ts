@@ -34,15 +34,14 @@ const documentColumns: DocumentsRecordsColumn[] = [
 ];
 
 /**
- * Registros (Figma 2.10.6.6, nodo 1040:32141): una fila por cuenta de origen (débito) del traslado aprobado, con la
+ * Registros (Figma 2.10.6.6, nodo 1040:32141; sin Entidad; empieza por F. Operación y la cuenta de origen, 2026-12-11): una fila por cuenta de origen (débito) del traslado aprobado, con la
  * cantidad de destinos, la cuenta bancaria, el documento que lo creó y el importe trasladado (fijo a la derecha).
  */
 const recordColumns: DocumentsRecordsColumn[] = [
-  { key: 'entity', label: 'Entidad', visibility: 'visible', group: 'default', widthClass: 'w-[160px]' },
   { key: 'fechaOperacion', label: ABREVIATURAS.fechaOperacion.abreviatura, tooltip: ABREVIATURAS.fechaOperacion.termino, visibility: 'visible', group: 'default', widthClass: 'w-[130px]' },
   { key: 'origenId', label: ABREVIATURAS.idCorrelativo.abreviatura, tooltip: ABREVIATURAS.idCorrelativo.termino, headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[120px]' },
-  { key: 'origenDescripcion', label: 'Descripción', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[220px]' },
-  { key: 'origenNumero', label: 'Número', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[280px]' },
+  { key: 'origenDescripcion', label: 'Descripción', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[380px] min-w-[380px]' },
+  { key: 'origenNumero', label: 'Número', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'min-w-[200px]', sinCorte: true },
   // Pueden ser cientos: la celda muestra la cantidad; el tooltip, los primeros 10 IDs; el Excel, la lista completa.
   { key: 'destinos', label: 'Destinos', visibility: 'visible', group: 'default', widthClass: 'w-[100px]', align: 'right', cellTooltipKey: 'destinosTooltip', exportKey: 'destinosLista' },
   { key: 'procesamiento', label: 'Estado de procesamiento', visibility: 'visible', group: 'default', widthClass: 'w-[160px]', kind: 'status-tag',
@@ -50,8 +49,8 @@ const recordColumns: DocumentsRecordsColumn[] = [
   { key: 'cuentaBancaria', label: 'Número', headerGroup: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[220px]' },
   { key: 'moneda', label: 'Moneda', headerGroup: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[100px]' },
   { key: 'status', label: 'Estado de registro', visibility: 'visible', group: 'default', widthClass: 'w-[120px]', kind: 'record-status' },
-  { key: 'number', label: 'Número', headerGroup: 'Documentos', visibility: 'visible', group: 'default', widthClass: 'w-[280px]' },
-  { key: 'descripcionDocumento', label: 'Descripción', headerGroup: 'Documentos', visibility: 'visible', group: 'default', widthClass: 'w-[260px]' },
+  { key: 'number', label: 'Número', headerGroup: 'Documentos', visibility: 'visible', group: 'default', widthClass: 'min-w-[240px]', kind: 'document-link', sinCorte: true },
+  { key: 'descripcionDocumento', label: 'Descripción', headerGroup: 'Documentos', visibility: 'visible', group: 'default', widthClass: 'w-[320px] min-w-[320px]' },
   { key: 'secuencia', label: ABREVIATURAS.secuencia.abreviatura, tooltip: ABREVIATURAS.secuencia.termino, visibility: 'hidden', group: 'more', widthClass: 'w-[100px]' },
   { key: 'tipoTraslado', label: 'Tipo de traslado', visibility: 'hidden', group: 'more', widthClass: 'w-[260px]' },
   { key: 'denominacion', label: 'Denominación', visibility: 'hidden', group: 'more', widthClass: 'w-[260px]' },
@@ -88,6 +87,7 @@ const filterValorOptions: DocumentsRecordsFilterOption[] = [
 export const ACCION_VER_CUENTAS = 'ver-cuentas';
 
 export const TRASLADOS_DOCUMENTS_CONFIG: DocumentsRecordsConfig = {
+  soloDgtpCrea: true,
   // Título = nombre del MFD en el menú de procesos.
   title: nombreDeProceso(PROCESS_ID, 'Traslado de recursos entre cuentas de registros'),
   processId: PROCESS_ID,

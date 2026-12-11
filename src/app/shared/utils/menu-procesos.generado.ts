@@ -12,7 +12,7 @@ export const MENU_PROCESOS_FILAS: FilaMenuProcesos[] = [
   { id: 'traspasos-cuentas-registros', nombre: 'Traspasos entre cuentas de registros', padre: 'conciliacion-bancaria', orden: 40, estado: 'activo', tipo: 'subproceso' },
   { id: 'traslado-recursos-cuentas-registros', nombre: 'Traslado de recursos entre cuentas de registros', padre: 'traspasos-cuentas-registros', orden: 50, estado: 'activo', tipo: 'subproceso' },
   { id: 'doc-traslado-cta-registros', nombre: 'Documentos de Traslados entre Cuentas de Registros', padre: 'traslado-recursos-cuentas-registros', orden: 60, estado: 'activo', tipo: 'mfd', ruta: '/procesos/traspasos-cuentas-registros' },
-  { id: 'cons-traslado-cta-registros', nombre: 'Consultas y reportes de traslado entre cuentas de registros', padre: 'traslado-recursos-cuentas-registros', orden: 60, estado: 'oculto', tipo: 'mfd', ruta: '/procesos/traspasos-cuentas-registros/consultas' },
+  { id: 'cons-traslado-cta-registros', nombre: 'Consultas y reportes de Traslado de Recursos entre Cuentas de Registro', padre: 'traslado-recursos-cuentas-registros', orden: 60, estado: 'activo', tipo: 'mfd', ruta: '/procesos/traspasos-cuentas-registros/consultas' },
   { id: 'asigna-financiera', nombre: 'Asignación financiera', padre: 'traspasos-cuentas-registros', orden: 50, estado: 'activo', tipo: 'subproceso' },
   { id: 'doc-asigna-financiera', nombre: 'Documentos de asignación financiera', padre: 'asigna-financiera', orden: 60, estado: 'activo', tipo: 'mfd', ruta: '/procesos/asignacion-financiera' },
   { id: 'clasificadores-catalogos', nombre: 'Clasificadores y catálogos', padre: null, orden: 10, estado: 'proximamente', tipo: 'proceso' },

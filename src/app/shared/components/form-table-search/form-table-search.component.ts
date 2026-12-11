@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, signal } from '@angular/core';
 
 import { IconComponent } from '../../ui/icon/icon.component';
 import { TextFieldComponent } from '../../ui/text-field/text-field.component';
@@ -78,11 +78,6 @@ import { TextFieldComponent } from '../../ui/text-field/text-field.component';
             (keydown.enter)="$event.preventDefault()"
             (trailingAction)="limpiar()"
           />
-          <div role="status" aria-live="polite">
-            @if (faltanLetras()) {
-              <p class="siaf-text-caption-1 m-0 px-siaf-md pt-siaf-xxs text-[var(--sys-color-text-neutral-medium)]">Escribe al menos {{ minLetras }} letras para buscar</p>
-            }
-          </div>
         </div>
       } @else {
       <siaf-input
@@ -160,18 +155,15 @@ export class FormTableSearchComponent implements OnChanges {
   /** Muestra el segundo botón (Más opciones o Columnas). */
   @Input() showMore = true;
   /**
-   * Búsqueda en vivo (paneles laterales): lupa al inicio, «Limpiar búsqueda» al final con texto, y `valueChange` a cada
-   * tecla desde `minLetras` letras (o vacío). Enter y la lupa no hacen falta.
+   * Búsqueda en vivo (por defecto, en tablas y paneles laterales): lupa al inicio, «Limpiar búsqueda» al final con
+   * texto, y `valueChange` a cada tecla desde `minLetras` letras (o vacío). `false`: la variante anterior, con la lupa
+   * al final y búsqueda con Enter.
    */
-  @Input() live = false;
+  @Input() live = true;
   /** Letras mínimas para buscar en vivo, como el buscador del menú de procesos. */
   @Input() minLetras = 3;
 
   readonly texto = signal('');
-  readonly faltanLetras = computed(() => {
-    const largo = this.texto().trim().length;
-    return largo > 0 && largo < this.minLetras;
-  });
 
   @Output() valueChange = new EventEmitter<string>();
   @Output() filter = new EventEmitter<void>();
