@@ -43,8 +43,10 @@ import { BreadcrumbComponent, BreadcrumbItem } from '../breadcrumb/breadcrumb.co
   standalone: true,
   imports: [BreadcrumbComponent],
   template: `
-    <div class="flex h-[calc(100vh-56px)] min-h-0 w-full flex-col bg-[var(--sys-color-bg-surfaces-surface-lowest)] text-text">
-      <div class="border-b border-[var(--sys-color-divider-default)] bg-surface">
+    <!-- Alto mínimo (no fijo): la ventana desplaza el contenido y la cabecera queda sticky bajo el navbar (top-14), como en
+         las solicitudes; con alto fijo el contenido se desbordaba y la cabecera se iba con él. -->
+    <div class="flex min-h-[calc(100vh-56px)] w-full flex-col bg-[var(--sys-color-bg-surfaces-surface-lowest)] text-text">
+      <div class="border-b border-[var(--sys-color-divider-default)] bg-surface lg:sticky lg:top-14 lg:z-10">
         <siaf-breadcrumb [items]="breadcrumbs" [homeHref]="homeHref" [ocultarAlDesplazar]="true" />
         <ng-content select="[pageHeader]" />
       </div>

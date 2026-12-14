@@ -16,12 +16,13 @@ import { AmbitoUsuario, CONTRASENA_DEMO, USUARIOS_DEMO } from '../../mock/usuari
 
 type LoginTab = 'entidades' | 'proveedores';
 
-/** Último grupo elegido en las cuentas guardadas (DGTP o Entidad): se recuerda entre visitas. */
+/** Último grupo elegido en las cuentas guardadas (DGTP, Entidad o UE): se recuerda entre visitas. */
 const CLAVE_AMBITO = 'taller-siaf-rp:login-ambito';
 
 function leerAmbito(): AmbitoUsuario {
   try {
-    return localStorage.getItem(CLAVE_AMBITO) === 'ENTIDAD' ? 'ENTIDAD' : 'DGTP';
+    const guardado = localStorage.getItem(CLAVE_AMBITO);
+    return guardado === 'ENTIDAD' || guardado === 'UE' ? guardado : 'DGTP';
   } catch {
     return 'DGTP';
   }
@@ -325,6 +326,7 @@ export class LoginComponent {
   readonly gruposCuentas: { id: AmbitoUsuario; label: string }[] = [
     { id: 'DGTP', label: 'DGTP' },
     { id: 'ENTIDAD', label: 'Entidad' },
+    { id: 'UE', label: 'UE' },
   ];
   /** Grupo de cuentas que se ve: DGTP la primera vez, luego el último elegido. */
   readonly ambitoCuentas = signal<AmbitoUsuario>(leerAmbito());

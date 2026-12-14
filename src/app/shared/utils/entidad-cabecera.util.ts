@@ -5,16 +5,22 @@ export const ENTIDAD_DGTP_ID = 'ent-mef';
 
 /**
  * Campo «Entidad» de la cabecera de una solicitud: la entidad del documento grabado o, al crearlo, la del usuario.
- * Vacío cuando es la DGTP (MEF): ahí la cabecera solo lleva Fecha y Ente rector.
+ * Vacío cuando es la DGTP (MEF): ahí la cabecera solo lleva Fecha y Ente rector. Si el documento es de una unidad
+ * ejecutora, debajo va «UE» (la del documento grabado o, al crearlo, la del usuario).
  */
 export function entidadDeCabecera(
   creadora: { id: string; nombre: string } | null | undefined,
-  usuario: { entidadId?: string | null; entidad?: string | null },
+  usuario: { entidadId?: string | null; entidad?: string | null; ue?: string | null },
+  ueCreadora?: { nombre: string } | null,
 ): SolicitudeInfoField[] {
   const id = creadora?.id ?? usuario.entidadId;
   const nombre = creadora?.nombre ?? usuario.entidad;
   if (!nombre || id === ENTIDAD_DGTP_ID) return [];
-  return [{ label: 'Entidad', value: nombre.toUpperCase() }];
+  const ue = creadora ? ueCreadora?.nombre : usuario.ue;
+  return [
+    { label: 'Entidad', value: nombre.toUpperCase() },
+    ...(ue ? [{ label: 'UE', value: ue.toUpperCase() }] : []),
+  ];
 }
 
 /** Etiqueta de la columna «Entidad» de las listas: la DGTP como «DGTP» (no «MEF»); una entidad, con su nombre o siglas. */

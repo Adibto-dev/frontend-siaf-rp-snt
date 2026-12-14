@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, computed, inject, signal } from '@angular/core';
 import { OrdenTabla, ordenarFilas } from '../../utils/orden-tabla.util';
 
 import type {
@@ -25,13 +25,17 @@ import { ReportSummaryCardComponent } from '../../ui/report-summary-card/report-
 import { ReportTableColumn, ReportTableComponent } from '../../ui/report-table/report-table.component';
 import { TableSkeletonComponent } from '../../ui/table-skeleton/table-skeleton.component';
 import { TabsComponent } from '../../ui/tabs/tabs.component';
+import { FavoritoConsulta, FavoritosApiService } from '../../../core/api/favoritos-api.service';
+import { AdvancedFiltersPanelComponent } from '../advanced-filters-panel/advanced-filters-panel.component';
+import { FILTRO_AVANZADO_VACIO, FiltroAvanzado, OPERADOR_TEXTO, condicionCompleta, cumpleCondiciones, nombreColumna, filasAgrupadas, filtroActivo, resultadoAgregado } from './query-report-filtros';
+import { FavoritosPanelComponent, FiltroAplicado } from '../favoritos-panel/favoritos-panel.component';
 import { FilterPillComponent } from '../filter-pill/filter-pill.component';
 import { FormTableSearchComponent } from '../form-table-search/form-table-search.component';
 import { PageHeaderComponent } from '../page-header/page-header.component';
 import { PageShellComponent } from '../page-shell/page-shell.component';
 import { PaginationComponent, FILAS_POR_PAGINA_OPCIONES } from '../pagination/pagination.component';
 import { ParametroAplicado, ParametrosAplicadosComponent } from '../parametros-aplicados/parametros-aplicados.component';
-import { QueryParametersPanelComponent, tieneValor } from '../query-parameters-panel/query-parameters-panel.component';
+import { QueryParametersPanelComponent, esVisible, tieneValor } from '../query-parameters-panel/query-parameters-panel.component';
 import { GraficoCalculado, calcularGrafico, calcularKpis } from './query-report-charts';
 
 /** Lo que recibe la pantalla al elegir un formato en «Exportar»: los parámetros y las filas que quedaron tras buscar y filtrar. */
@@ -96,6 +100,10 @@ let siguienteId = 0;
  *   (`index`) o variación respecto de ella (`change`). `width: 'narrow'` pone un gráfico en la columna de 336 px a la
  *   derecha del anterior, como en el Figma.
  * - `exported` para generar el archivo: trae el formato elegido y las filas que quedaron tras buscar y filtrar.
+ * - Varias consultas en una pantalla: un parámetro `select` «Opción» y, en los demás, `visibleWhen` con la opción a la que
+ *   pertenecen; la pantalla cambia `columns` según la opción consultada.
+ * - En el resultado, `title` para un título con el período consultado, `totals` para la fila de total al pie (se oculta
+ *   mientras hay búsqueda o filtros, porque suma todo el resultado) y `footnote` para la base del cálculo.
  * - `favoritesRequested`, `advancedFiltersRequested` y `columnsRequested` para lo que la pantalla resuelve por su cuenta
  *   mientras la plantilla no traiga esos paneles.
  * @evitar
@@ -148,6 +156,8 @@ let siguienteId = 0;
     PageHeaderComponent,
     PageShellComponent,
     PaginationComponent,
+    AdvancedFiltersPanelComponent,
+    FavoritosPanelComponent,
     ParametrosAplicadosComponent,
     QueryParametersPanelComponent,
     ReportSummaryCardComponent,
@@ -159,7 +169,7 @@ let siguienteId = 0;
     <siaf-page-shell [breadcrumbs]="configuracion().breadcrumbs">
       <siaf-page-header pageHeader [title]="configuracion().title">
         <div actions class="flex flex-wrap items-center justify-end gap-siaf-sm">
-          <siaf-button variant="outline" icon="bookmark_border" [disabled]="!parametros()" (click)="favoritesRequested.emit()">Favoritos</siaf-button>
+          <siaf-button variant="outline" icon="bookmark_border" [disabled]="!parametros() && !favoritos().length" (click)="abrirFavoritos()">Favoritos</siaf-button>
           <siaf-button variant="filled" icon="manage_search" (click)="panelAbierto.set(true)">Parámetros</siaf-button>
         </div>
       </siaf-page-header>
@@ -182,7 +192,7 @@ let siguienteId = 0;
             <!-- Figma «Content head» (22715:21316): título, selector de vista y «Exportar», con 16 px entre ellos. -->
             <header class="flex min-h-14 flex-wrap items-center gap-siaf-md px-siaf-lg pt-siaf-md">
               <h2 class="siaf-text-heading-6-bold-caps m-0 min-w-0 flex-1 text-[var(--sys-color-text-neutral-high)]" [id]="idTitulo">
-                {{ configuracion().resultTitle ?? 'Resultado de reporte' }}
+                {{ resultado()?.title || configuracion().resultTitle || 'Resultado de reporte' }}
               </h2>
               <div class="flex flex-wrap items-center gap-siaf-md">
                 @if (configuracion().charts) {
@@ -325,9 +335,31 @@ let siguienteId = 0;
                   [value]="busqueda()"
                   ariaLabel="Buscar en el resultado"
                   (valueChange)="buscar($event)"
-                  (filter)="advancedFiltersRequested.emit()"
+                  filterLabel="Filtros avanzados"
+                  [filterActive]="filtroAplicado()"
+                  (filter)="abrirFiltros()"
                   (columns)="columnsRequested.emit()"
                 />
+
+                @if (controlesVisibles().length) {
+                  <div class="flex flex-wrap items-center gap-siaf-lg" data-controles-tabla>
+                    @for (control of controlesVisibles(); track control.key) {
+                      <div class="flex items-center gap-siaf-sm">
+                        <span class="siaf-text-body-2 text-[var(--sys-color-text-neutral-medium)]" [id]="idTitulo + '-' + control.key">{{ control.label }}</span>
+                        <siaf-buttons-group
+                          [items]="control.options"
+                          [value]="controles()[control.key]"
+                          [ariaLabel]="control.label"
+                          (valueChange)="cambiarControl(control.key, $event)"
+                        />
+                      </div>
+                    }
+                  </div>
+                }
+
+                @if (resultado()?.intro; as intro) {
+                  <p class="siaf-text-body-2 m-0 text-[var(--sys-color-text-neutral-medium)]" data-como-leer><span class="font-bold">Cómo leer:</span> {{ intro }}</p>
+                }
 
                 @if (configuracion().presetFilters?.length) {
                   <div class="flex flex-wrap items-center gap-siaf-sm" data-filtros-predeterminados>
@@ -343,12 +375,14 @@ let siguienteId = 0;
                 }
 
                 <siaf-report-table
-                  [columns]="configuracion().columns"
+                  [columns]="vistaTabla().columnas"
                   [rows]="filasPagina()"
+                  (groupToggled)="alternarGrupo($event)"
                   [orden]="orden()"
                   (ordenChange)="orden.set($event); pagina.set(1)"
                   [rowKey]="configuracion().rowKey"
                   [ariaLabel]="configuracion().tableLabel ?? configuracion().title"
+                  [totals]="hayBusquedaOFiltros() ? null : (resultado()?.totals ?? null)"
                   (linkClicked)="linkClicked.emit($event)"
                 />
 
@@ -360,12 +394,16 @@ let siguienteId = 0;
                   [pageSize]="tamanoPagina()"
                   [rowsPerPage]="tamanoPagina()"
                   [rowsPerPageOptions]="opcionesTamano"
-                  [totalItems]="filasFiltradas().length"
+                  [totalItems]="vistaTabla().filas.length"
                   [totalPages]="totalPaginas()"
                   (previous)="pagina.set(pagina() - 1)"
                   (next)="pagina.set(pagina() + 1)"
                   (rowsPerPageChange)="cambiarTamano($event)"
                 />
+
+                @if (resultado()?.footnote; as nota) {
+                  <p class="siaf-text-caption m-0 text-[var(--sys-color-text-neutral-medium)]" data-nota-resultado>{{ nota }}</p>
+                }
 
                 <p class="sr-only" aria-live="polite" data-anuncio-filas>{{ anuncio() }}</p>
               }
@@ -382,12 +420,37 @@ let siguienteId = 0;
       (closed)="panelAbierto.set(false)"
       (applied)="aplicar($event)"
     />
+
+    <siaf-advanced-filters-panel
+      [open]="filtrosAbierto()"
+      [columns]="configuracion().columns"
+      [value]="filtroAvanzado()"
+      (closed)="filtrosAbierto.set(false)"
+      (applied)="aplicarFiltroAvanzado($event)"
+    />
+
+    <siaf-favoritos-panel
+      [open]="favoritosAbierto()"
+      [reporte]="claveFavoritos()"
+      [favoritos]="favoritos()"
+      [activoId]="favoritoActivo()"
+      [valores]="parametros()"
+      [valoresFiltros]="filtrosElegidos()"
+      [parametros]="parametrosAplicados()"
+      [filtros]="filtrosAplicados()"
+      [avanzado]="filtroAplicado() ? filtroAvanzado() : null"
+      [resumenAvanzado]="resumenAvanzado()"
+      (closed)="favoritosAbierto.set(false)"
+      (selected)="aplicarFavorito($event)"
+      (favoritosChange)="favoritos.set($event)"
+    />
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class QueryReportPageComponent {
   @Input({ required: true }) set config(valor: QueryReportConfig) {
     this.configuracion.set(valor);
+    this.cargarFavoritos(valor.favoritesKey ?? '');
     if (!this.pestana() && valor.tabs?.length) this.pestana.set(valor.tabs[0].id);
   }
   /** Resultado de la consulta (o de la pestaña) para los parámetros aplicados. */
@@ -413,6 +476,14 @@ export class QueryReportPageComponent {
   /** «Columnas» del buscador (Columnas visibles). */
   @Output() columnsRequested = new EventEmitter<void>();
   @Output() linkClicked = new EventEmitter<{ row: QueryReportRow; column: ReportTableColumn }>();
+  /** Cambió un control de `tableControls`: la pantalla entrega el resultado con esa presentación. */
+  @Output() controlChanged = new EventEmitter<{ key: string; value: string; controls: Record<string, string> }>();
+
+  /** Valor de cada control sobre la tabla. */
+  readonly controles = signal<Record<string, string>>({});
+  readonly controlesVisibles = computed(() =>
+    (this.configuracion().tableControls ?? []).filter((c) => !c.hiddenWhen || !c.hiddenWhen.values.includes(this.controles()[c.hiddenWhen.key] ?? '')),
+  );
 
   readonly configuracion = signal<QueryReportConfig>({ title: '', breadcrumbs: [], parameterFields: [], columns: [], rowKey: '' });
   readonly resultado = signal<QueryReportResult | null>(null);
@@ -422,6 +493,25 @@ export class QueryReportPageComponent {
   readonly vista = signal<QueryReportView>('datos');
   readonly busqueda = signal('');
   readonly filtros = signal<Record<string, string>>({});
+  private readonly favoritosApi = inject(FavoritosApiService);
+  readonly favoritos = signal<FavoritoConsulta[]>([]);
+  readonly filtroAvanzado = signal<FiltroAvanzado>(FILTRO_AVANZADO_VACIO);
+  readonly filtroAplicado = computed(() => filtroActivo(this.filtroAvanzado()));
+  readonly filtrosAbierto = signal(false);
+  /** Condiciones y niveles del filtro avanzado, como líneas de la sección «Filtros» al guardar un favorito. */
+  readonly resumenAvanzado = computed<FiltroAplicado[]>(() => {
+    const f = this.filtroAvanzado();
+    const columnas = this.configuracion().columns;
+    const nombre = (k: string) => { const c = columnas.find((x) => x.key === k); return c ? nombreColumna(c) : k; };
+    return [
+      ...f.condiciones.filter(condicionCompleta).map((c) => ({ label: nombre(c.campo), value: `${OPERADOR_TEXTO[c.operador] ?? c.operador} ${c.valor}${c.operador === 'entre' ? ' y ' + (c.valorHasta ?? '') : ''}` })),
+      ...(f.niveles.filter(Boolean).length ? [{ label: f.tipo === 'agregado' ? 'Agregado por' : 'Agrupado por', value: f.niveles.filter(Boolean).map(nombre).join(' › ') }] : []),
+    ];
+  });
+  readonly gruposAbiertos = signal<ReadonlySet<string>>(new Set());
+  readonly favoritoActivo = signal<string | null>(null);
+  readonly favoritosAbierto = signal(false);
+  readonly claveFavoritos = signal('');
   readonly pagina = signal(1);
   readonly tamanoPagina = signal(25);
   readonly opcionesTamano = FILAS_POR_PAGINA_OPCIONES;
@@ -449,7 +539,7 @@ export class QueryReportPageComponent {
   readonly parametrosAplicados = computed<ParametroAplicado[]>(() => {
     const valores = this.parametros() ?? {};
     return this.configuracion()
-      .parameterFields.filter((campo) => tieneValor(valores[campo.key]))
+      .parameterFields.filter((campo) => esVisible(campo, valores) && tieneValor(valores[campo.key]))
       .map((campo) => {
         const valor = valores[campo.key];
         const etiqueta = (v: string): string => campo.options?.find((o) => o.value === v)?.label ?? v;
@@ -470,6 +560,7 @@ export class QueryReportPageComponent {
     const filtradas = filas.filter(
       (fila) =>
         filtros.every(([clave, valor]) => fila[clave] === valor) &&
+        cumpleCondiciones(fila, this.filtroAvanzado(), columnas) &&
         (!termino || columnas.some((c) => normalizar(fila[c.key] ?? '').includes(termino))),
     );
     // El orden de la cabecera vale para la tabla, la paginación y el archivo exportado.
@@ -479,14 +570,29 @@ export class QueryReportPageComponent {
   /** Columna ordenada desde la cabecera de la tabla. */
   readonly orden = signal<OrdenTabla | null>(null);
 
-  readonly hayBusquedaOFiltros = computed(() => !!this.busqueda().trim() || Object.values(this.filtros()).some((valor) => !!valor));
+  readonly hayBusquedaOFiltros = computed(() => !!this.busqueda().trim() || Object.values(this.filtros()).some((valor) => !!valor) || this.filtroAplicado());
 
-  readonly totalPaginas = computed(() => Math.max(1, Math.ceil(this.filasFiltradas().length / this.tamanoPagina())));
+  /** Lo que muestra la tabla: el detalle, los grupos plegables (agrupado) o una fila por combinación (agregado). */
+  readonly vistaTabla = computed<{ columnas: readonly ReportTableColumn[]; filas: QueryReportRow[] }>(() => {
+    const columnas = this.configuracion().columns;
+    const filas = this.filasFiltradas();
+    const f = this.filtroAvanzado();
+    const propios = f.niveles.filter(Boolean);
+    const r = this.resultado();
+    // La agrupación de «Filtros avanzados» manda; si no hay, la que fija la pantalla.
+    const niveles = propios.length ? propios : (r?.groupBy ?? []);
+    if (!niveles.length) return { columnas, filas };
+    if (propios.length && f.tipo === 'agregado') return resultadoAgregado(filas, niveles, columnas);
+    const opciones = propios.length ? { suma: r?.sumWhen } : { etiqueta: r?.groupLabel, extra: r?.groupExtra, suma: r?.sumWhen };
+    return { columnas, filas: filasAgrupadas(filas, niveles, columnas, this.gruposAbiertos(), opciones) };
+  });
+
+  readonly totalPaginas = computed(() => Math.max(1, Math.ceil(this.vistaTabla().filas.length / this.tamanoPagina())));
 
   readonly filasPagina = computed(() => {
     const pagina = Math.min(this.pagina(), this.totalPaginas());
     const inicio = (pagina - 1) * this.tamanoPagina();
-    return this.filasFiltradas().slice(inicio, inicio + this.tamanoPagina());
+    return this.vistaTabla().filas.slice(inicio, inicio + this.tamanoPagina());
   });
 
   readonly anuncio = computed(() => {
@@ -531,10 +637,85 @@ export class QueryReportPageComponent {
       : `Las gráficas usan las ${total} filas que quedaron tras buscar o filtrar en la vista de datos.`;
   });
 
+  /** Filtros rápidos con valor: los que guarda un favorito. */
+  readonly filtrosElegidos = computed(() => Object.fromEntries(Object.entries(this.filtros()).filter(([, v]) => !!v)));
+
+  readonly filtrosAplicados = computed<FiltroAplicado[]>(() =>
+    (this.configuracion().presetFilters ?? [])
+      .filter((f) => this.filtrosElegidos()[f.key])
+      .map((f) => ({ label: f.label, value: f.options.find((o) => o.value === this.filtros()[f.key])?.label ?? this.filtros()[f.key] })),
+  );
+
+  /** Carga los favoritos de la consulta una vez por clave; el predeterminado se aplica solo al entrar. */
+  private cargarFavoritos(clave: string): void {
+    if (!clave || clave === this.claveFavoritos()) return;
+    this.claveFavoritos.set(clave);
+    this.favoritosApi.listar(clave).subscribe({
+      next: (lista) => {
+        this.favoritos.set(lista);
+        const predeterminado = lista.find((f) => f.predeterminado);
+        if (predeterminado && !this.parametros()) this.aplicarFavorito(predeterminado);
+      },
+      error: () => this.favoritos.set([]),
+    });
+  }
+
+  abrirFiltros(): void {
+    this.filtrosAbierto.set(true);
+    this.advancedFiltersRequested.emit();
+  }
+
+  aplicarFiltroAvanzado(f: FiltroAvanzado): void {
+    this.filtroAvanzado.set(f);
+    this.gruposAbiertos.set(new Set());
+    this.pagina.set(1);
+    this.filtrosAbierto.set(false);
+  }
+
+  alternarGrupo(clave: string): void {
+    this.gruposAbiertos.update((actual) => {
+      const nuevo = new Set(actual);
+      if (nuevo.has(clave)) nuevo.delete(clave);
+      else nuevo.add(clave);
+      return nuevo;
+    });
+  }
+
+  abrirFavoritos(): void {
+    this.favoritosAbierto.set(true);
+    this.favoritesRequested.emit();
+  }
+
+  /** Aplica los parámetros del favorito (consulta) y después sus filtros rápidos. */
+  aplicarFavorito(f: FavoritoConsulta): void {
+    this.aplicar(f.parametros);
+    this.filtros.set({ ...f.filtros });
+    if (f.avanzado) this.filtroAvanzado.set(f.avanzado as FiltroAvanzado);
+    this.favoritoActivo.set(f.id);
+    this.favoritosAbierto.set(false);
+  }
+
+  /** Valores iniciales de los controles sobre la tabla. */
+  private controlesIniciales(): Record<string, string> {
+    return Object.fromEntries((this.configuracion().tableControls ?? []).map((c) => [c.key, c.defaultValue ?? c.options[0]?.value ?? '']));
+  }
+
+  cambiarControl(clave: string, valor: string): void {
+    const controles = { ...this.controles(), [clave]: valor };
+    this.controles.set(controles);
+    this.gruposAbiertos.set(new Set());
+    this.pagina.set(1);
+    this.controlChanged.emit({ key: clave, value: valor, controls: controles });
+  }
+
   aplicar(valores: QueryReportParameters): void {
+    this.controles.set(this.controlesIniciales());
+    this.favoritoActivo.set(null);
     this.parametros.set(valores);
     this.busqueda.set('');
     this.filtros.set({});
+    this.filtroAvanzado.set(FILTRO_AVANZADO_VACIO);
+    this.gruposAbiertos.set(new Set());
     this.pagina.set(1);
     this.panelAbierto.set(false);
     this.queried.emit(valores);

@@ -151,6 +151,8 @@ export const CATEGORIA_POR_SELECTOR: Readonly<Record<string, CategoriaId>> = {
   'siaf-timeline-detail-panel': 'overlays',
   'siaf-column-visibility-panel': 'overlays',
   'siaf-query-parameters-panel': 'overlays',
+  'siaf-favoritos-panel': 'overlays',
+  'siaf-advanced-filters-panel': 'overlays',
   '[siafFoco]': 'overlays',
   '[siafAlAparecer]': 'overlays',
   // Layouts de página

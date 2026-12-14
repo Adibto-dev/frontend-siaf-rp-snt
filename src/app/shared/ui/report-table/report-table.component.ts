@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { SortHeaderComponent } from '../sort-header/sort-header.component';
 import { TooltipDirective } from '../tooltip/tooltip.directive';
+import { IconComponent } from '../icon/icon.component';
+import { StatusTagComponent, type StatusTagTone } from '../status-tag/status-tag.component';
 import type { OrdenTabla } from '../../utils/orden-tabla.util';
 
 export interface ReportTableColumn {
@@ -15,11 +17,19 @@ export interface ReportTableColumn {
   /** Queda fija a la derecha al desplazar la tabla (Figma «Fixed»). Solo la última columna. */
   fixed?: boolean;
   /** `link` pinta el valor como enlace y emite `linkClicked` al pulsarlo. */
-  kind?: 'text' | 'link';
+  kind?: 'text' | 'link' | 'tag';
+  /** Con `kind: 'tag'`: tono de `siaf-status-tag` por valor (p. ej. Procesado → success); sin tono, el texto tal cual. */
+  tagTones?: Record<string, StatusTagTone>;
   /** Término completo de una cabecera abreviada (glosario `ABREVIATURAS`): se muestra como tooltip. */
   tooltip?: string;
+  /** Importe con signo: negativo en el color de error y positivo en el de éxito (p. ej. «Importe neto»). */
+  toneBySign?: boolean;
+  /** El texto respeta los saltos de línea («\n»): varias cuentas, una por línea. */
+  multiline?: boolean;
   /** Término completo del grupo abreviado (lo toma la primera columna del grupo). */
   groupTooltip?: string;
+  /** `false` en importes que no se suman en subtotales (tipo de cambio). */
+  summable?: boolean;
 }
 
 export type ReportTableRow = Record<string, string>;
@@ -77,7 +87,7 @@ interface CeldaCabecera {
 @Component({
   selector: 'siaf-report-table',
   standalone: true,
-  imports: [SortHeaderComponent, TooltipDirective],
+  imports: [IconComponent, SortHeaderComponent, TooltipDirective, StatusTagComponent],
   host: { class: 'block min-w-0' },
   template: `
     <div
@@ -136,12 +146,39 @@ interface CeldaCabecera {
         </thead>
         <tbody>
           @for (fila of rows; track trackBy(fila, $index)) {
+            @if (fila['__grupo']) {
+              <tr class="border-b border-[var(--sys-color-divider-default)] bg-[var(--sys-color-bg-surfaces-surface-high)]" data-fila-grupo [attr.aria-level]="+fila['__nivel'] + 1">
+                <td class="siaf-text-body-2 h-12 px-siaf-xs py-siaf-xxs align-middle" [attr.colspan]="columnasAntesDeImportes">
+                  <button
+                    class="flex items-center gap-siaf-xs rounded-siaf-sm py-siaf-xxs pr-siaf-xs text-left text-text focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sys-color-border-states-focus)]"
+                    type="button"
+                    [style.padding-left.px]="+fila['__nivel'] * 24"
+                    [attr.aria-expanded]="!!fila['__abierto']"
+                    (click)="groupToggled.emit(fila['__clave'])"
+                  >
+                    <siaf-icon [name]="fila['__abierto'] ? 'expand_more' : 'chevron_right'" [size]="20" />
+                    <span class="font-bold">{{ fila['__etiqueta'] }}</span>
+                    @if (fila['__cantidad']) {
+                      <span class="text-[var(--sys-color-text-neutral-medium)]">· {{ fila['__cantidad'] }}</span>
+                    }
+                  </button>
+                </td>
+                @for (columna of columnasImporte; track columna.key) {
+                  <td
+                    class="siaf-text-body-2 h-12 whitespace-nowrap px-siaf-md py-siaf-sm text-right align-middle font-bold text-text"
+                    [class]="columna.fixed ? claseFija + ' z-[1] bg-[var(--sys-color-bg-surfaces-surface-high)]' : ''"
+                  ><span [class]="columna.toneBySign ? claseSigno(fila[columna.key]) : ''">{{ fila[columna.key] }}</span></td>
+                }
+              </tr>
+            } @else {
             <tr class="border-b border-[var(--sys-color-divider-default)] bg-surface">
               @for (columna of columns; track columna.key) {
                 <td
                   class="siaf-text-body-2 h-12 px-siaf-md py-siaf-sm align-middle text-[var(--sys-color-text-neutral-medium)]"
                   [class.text-right]="columna.align === 'right'"
-                  [class.whitespace-nowrap]="columna.align === 'right'"
+                  [class.whitespace-nowrap]="columna.align === 'right' && !columna.multiline"
+                  [class.whitespace-pre-line]="!!columna.multiline"
+                  [class.text-[var(--sys-color-text-neutral-disabled)]]="!!fila['__atenuada'] && columna.align === 'right'"
                   [class]="columna.fixed ? claseFija + ' z-[1] bg-surface' : ''"
                   [style.width.px]="columna.width ?? null"
                   [style.min-width.px]="columna.width ?? null"
@@ -154,12 +191,17 @@ interface CeldaCabecera {
                     >
                       {{ fila[columna.key] }}
                     </button>
+                  } @else if (columna.kind === 'tag' && columna.tagTones?.[fila[columna.key]]) {
+                    <siaf-status-tag appearance="solid" [tone]="columna.tagTones![fila[columna.key]]">{{ fila[columna.key] }}</siaf-status-tag>
+                  } @else if (columna.toneBySign) {
+                    <span [class]="claseSigno(fila[columna.key])">{{ fila[columna.key] }}</span>
                   } @else {
                     {{ fila[columna.key] }}
                   }
                 </td>
               }
             </tr>
+            }
           } @empty {
             <tr>
               <td class="siaf-text-body-2 px-siaf-md py-siaf-xl text-center text-[var(--sys-color-text-neutral-medium)]" [attr.colspan]="columns.length || 1" role="status">
@@ -168,6 +210,22 @@ interface CeldaCabecera {
             </tr>
           }
         </tbody>
+        @if (totals && rows.length) {
+          <tfoot>
+            <tr class="bg-[var(--sys-color-bg-feedback-light-default)]" data-fila-total>
+              @for (columna of columns; track columna.key) {
+                <td
+                  class="siaf-text-body-2 h-12 px-siaf-md py-siaf-sm align-middle font-bold text-[var(--sys-color-text-neutral-high)]"
+                  [class.text-right]="columna.align === 'right'"
+                  [class.whitespace-nowrap]="columna.align === 'right'"
+                  [class]="columna.fixed ? claseFija + ' z-[1] bg-[var(--sys-color-bg-feedback-light-default)]' : ''"
+                >
+                  <span [class]="columna.toneBySign ? claseSigno(totals[columna.key]) : ''">{{ totals[columna.key] }}</span>
+                </td>
+              }
+            </tr>
+          </tfoot>
+        }
       </table>
     </div>
   `,
@@ -182,16 +240,28 @@ export class ReportTableComponent {
   /** Nombre de la tabla y de su zona desplazable. */
   @Input() ariaLabel = 'Resultado del reporte';
   @Input() emptyMessage = 'No se encontraron resultados con los filtros aplicados.';
+  /** Fila de total al pie (`tfoot`), con las mismas claves que las columnas. */
+  @Input() totals: ReportTableRow | null = null;
 
   /** Columna ordenada (cabeceras `th[siafOrdenable]`); el padre ordena las filas antes de paginar. */
   @Input() orden: OrdenTabla | null = null;
   @Output() ordenChange = new EventEmitter<OrdenTabla | null>();
+  /** Una fila de grupo (`__grupo`) se abrió o cerró: emite su `__clave`. */
+  @Output() groupToggled = new EventEmitter<string>();
   @Output() linkClicked = new EventEmitter<{ row: ReportTableRow; column: ReportTableColumn }>();
 
   /**
    * Columna fija a la derecha: sticky con la sombra de elevación 6 del Figma recortada a su borde izquierdo, para que no
    * oscurezca las filas de arriba y de abajo.
    */
+  claseSigno(valor: string | undefined): string {
+    // Lee el número del inicio: «-1,500.00», «+X entró» o «−X salió».
+    const coincide = String(valor ?? '').replace(/,/g, '').replace('−', '-').match(/^[+-]?\d+(\.\d+)?/);
+    const n = coincide ? Number(coincide[0]) : NaN;
+    if (!valor || Number.isNaN(n) || n === 0) return '';
+    return n < 0 ? 'text-[var(--sys-color-text-feedback-danger)]' : 'text-[var(--sys-color-text-feedback-success)]';
+  }
+
   readonly claseFija = 'sticky right-0 shadow-siaf-elevation-6 [clip-path:inset(0_0_0_-16px)]';
 
   /**
@@ -206,6 +276,17 @@ export class ReportTableComponent {
   }
 
   /** Grupos contiguos en una celda; con grupos, las columnas sueltas ocupan las dos filas. */
+  /** Columnas de texto antes del primer importe: las ocupa la etiqueta de una fila de grupo. */
+  get columnasAntesDeImportes(): number {
+    const i = this.columns.findIndex((c) => c.align === 'right');
+    return i < 0 ? this.columns.length : Math.max(1, i);
+  }
+
+  /** Columnas desde el primer importe: en una fila de grupo llevan su subtotal. */
+  get columnasImporte(): readonly ReportTableColumn[] {
+    return this.columns.slice(this.columnasAntesDeImportes);
+  }
+
   get filaSuperior(): CeldaCabecera[] {
     if (!this.hayGrupos) {
       return this.columns.map((c) => ({ key: c.key, label: c.label, colspan: 1, rowspan: 1, align: c.align ?? 'left', width: c.width ?? null, fixed: !!c.fixed, tooltip: c.tooltip }));

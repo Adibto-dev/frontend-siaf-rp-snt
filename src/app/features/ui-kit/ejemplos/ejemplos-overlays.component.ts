@@ -1,5 +1,9 @@
 import { ChangeDetectionStrategy, Component, Input, computed, signal } from '@angular/core';
 
+import { AdvancedFiltersPanelComponent } from '../../../shared/components/advanced-filters-panel/advanced-filters-panel.component';
+import type { FiltroAvanzado } from '../../../shared/components/query-report-page/query-report-filtros';
+import { FavoritosPanelComponent } from '../../../shared/components/favoritos-panel/favoritos-panel.component';
+import type { FavoritoConsulta } from '../../../core/api/favoritos-api.service';
 import { QueryParametersPanelComponent } from '../../../shared/components/query-parameters-panel/query-parameters-panel.component';
 import type { QueryReportParameters } from '../../../shared/types/query-report.types';
 import { CAMPOS_PARAMETROS_DE_MUESTRA } from './reporte-de-muestra';
@@ -32,7 +36,7 @@ interface CuentaEjemplo {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    AlAparecerDirective, AnnulmentModalComponent, ButtonComponent, ColumnVisibilityPanelComponent, FocoDirective, ModalComponent, PdfViewerComponent, QueryParametersPanelComponent,
+    AlAparecerDirective, AnnulmentModalComponent, ButtonComponent, ColumnVisibilityPanelComponent, FocoDirective, ModalComponent, PdfViewerComponent, QueryParametersPanelComponent, FavoritosPanelComponent, AdvancedFiltersPanelComponent,
     RequestApprovalModalsComponent, SelectionSideNavComponent, SideNavComponent, SidePanelComponent, TextFieldComponent, TimelineDetailPanelComponent,
     UploadSideNavComponent,
   ],
@@ -217,6 +221,31 @@ interface CuentaEjemplo {
           Las dos fechas son obligatorias.@if (parametrosAplicados()) { Emitió «applied» con {{ resumenParametros() }}. }
         </p>
       }
+      @case ('siaf-advanced-filters-panel') {
+        <siaf-button variant="secondary" icon="filter_list" (click)="filtrosAbierto.set(true)">Filtros avanzados</siaf-button>
+        <siaf-advanced-filters-panel
+          [open]="filtrosAbierto()"
+          [columns]="[{ key: 'entidad', label: 'Entidad' }, { key: 'ue', label: 'Unidad ejecutora' }, { key: 'importe', label: 'Importe', align: 'right' }]"
+          [value]="filtroAvanzado()"
+          (closed)="filtrosAbierto.set(false)"
+          (applied)="filtroAvanzado.set($event); filtrosAbierto.set(false)"
+        />
+        <p class="mt-2 text-xs text-text-muted" aria-live="polite">@if (filtroAvanzado()) { Emitió «applied» con {{ filtroAvanzado()!.condiciones.length }} condiciones y {{ filtroAvanzado()!.niveles.length }} niveles ({{ filtroAvanzado()!.tipo }}). }</p>
+      }
+      @case ('siaf-favoritos-panel') {
+        <siaf-button variant="secondary" icon="bookmark_border" (click)="favoritosAbierto.set(true)">Favoritos</siaf-button>
+        <siaf-favoritos-panel
+          reporte="ui-kit/ejemplo"
+          [open]="favoritosAbierto()"
+          [favoritos]="favoritosEjemplo()"
+          [valores]="{ desde: '2026-06-28', hasta: '2026-06-29' }"
+          [parametros]="[{ label: 'Fecha desde', value: '28/06/2026', icon: 'calendar_today' }, { label: 'Fecha hasta', value: '29/06/2026', icon: 'event' }]"
+          (closed)="favoritosAbierto.set(false)"
+          (selected)="favoritosAbierto.set(false)"
+          (favoritosChange)="favoritosEjemplo.set($event)"
+        />
+        <p class="mt-2 text-xs text-text-muted">Guarda en el backend simulado (por usuario y por consulta).</p>
+      }
     }
   `,
 })
@@ -224,11 +253,18 @@ export class EjemplosOverlaysComponent {
   static readonly selectores = [
     'siaf-modal', 'siaf-request-approval-modals', 'siaf-annulment-modal', 'siaf-side-nav', 'siaf-side-panel', 'siaf-pdf-viewer',
     'siaf-selection-side-nav', 'siaf-upload-side-nav', 'siaf-timeline-detail-panel', 'siaf-column-visibility-panel',
-    'siaf-query-parameters-panel', '[siafFoco]', '[siafAlAparecer]',
+    'siaf-query-parameters-panel', 'siaf-favoritos-panel', 'siaf-advanced-filters-panel', '[siafFoco]', '[siafAlAparecer]',
   ];
 
   readonly camposParametros = CAMPOS_PARAMETROS_DE_MUESTRA;
   readonly parametrosAbierto = signal(false);
+  readonly favoritosAbierto = signal(false);
+  readonly filtrosAbierto = signal(false);
+  readonly filtroAvanzado = signal<FiltroAvanzado | null>(null);
+  readonly favoritosEjemplo = signal<FavoritoConsulta[]>([
+    { id: 'fav-ej-1', reporte: 'ui-kit/ejemplo', descripcion: 'Operaciones MINCETUR', predeterminado: true, parametros: { desde: '2026-06-28', hasta: '2026-06-29' }, filtros: { entidad: 'MEF' }, createdAt: '2026-06-29T10:00:00Z' },
+    { id: 'fav-ej-2', reporte: 'ui-kit/ejemplo', descripcion: 'Recaudación diaria', predeterminado: false, parametros: { desde: '2026-06-28' }, filtros: {}, createdAt: '2026-06-29T10:00:00Z' },
+  ]);
   readonly parametrosAplicados = signal<QueryReportParameters | null>(null);
   readonly resumenParametros = computed(() =>
     Object.entries(this.parametrosAplicados() ?? {})

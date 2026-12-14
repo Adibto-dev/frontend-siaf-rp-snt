@@ -13,6 +13,13 @@ export function tieneValor(valor: string | string[] | undefined): boolean {
   return Array.isArray(valor) ? valor.length > 0 : !!valor;
 }
 
+/** Un campo con `visibleWhen` se muestra solo si el parámetro del que depende tiene uno de sus valores. */
+export function esVisible(campo: QueryReportParameterField, valores: QueryReportParameters): boolean {
+  if (!campo.visibleWhen) return true;
+  const valor = valores[campo.visibleWhen.key];
+  return typeof valor === 'string' && campo.visibleWhen.values.includes(valor);
+}
+
 let siguienteId = 0;
 
 /**
@@ -86,7 +93,7 @@ let siguienteId = 0;
 
           <div class="min-h-0 flex-1 overflow-y-auto px-siaf-md pb-siaf-md pt-siaf-sm">
             <div class="flex flex-col gap-siaf-lg">
-              @for (campo of fields; track campo.key) {
+              @for (campo of visibles(); track campo.key) {
                 @switch (campo.type) {
                   @case ('date') {
                     <siaf-date-time-picker
@@ -107,6 +114,16 @@ let siguienteId = 0;
                       [required]="!!campo.required"
                       [autoSuccess]="false"
                       [options]="campo.options ?? []"
+                      [value]="texto(campo.key)"
+                      (valueChange)="cambiar(campo.key, $event)"
+                    />
+                  }
+                  @case ('text') {
+                    <siaf-input
+                      [attr.data-parametro]="campo.key"
+                      [label]="campo.label"
+                      [required]="!!campo.required"
+                      [autoSuccess]="false"
                       [value]="texto(campo.key)"
                       (valueChange)="cambiar(campo.key, $event)"
                     />
@@ -156,13 +173,16 @@ export class QueryParametersPanelComponent implements OnChanges {
   private readonly borrador = signal<QueryReportParameters>({});
   private readonly campos = signal<readonly QueryReportParameterField[]>([]);
 
+  /** Campos que corresponden a los valores elegidos (`visibleWhen`). */
+  readonly visibles = computed(() => this.campos().filter((c) => esVisible(c, this.borrador())));
+
   readonly hayValores = computed(() => Object.values(this.borrador()).some((v) => tieneValor(v)));
-  readonly completo = computed(() => this.hayValores() && this.campos().every((c) => !c.required || tieneValor(this.borrador()[c.key])));
+  readonly completo = computed(() => this.hayValores() && this.visibles().every((c) => !c.required || tieneValor(this.borrador()[c.key])));
 
   ngOnChanges(changes: SimpleChanges): void {
     if ('fields' in changes) this.campos.set(this.fields);
     if ('open' in changes) {
-      if (this.open) this.borrador.set({ ...(this.values ?? {}) });
+      if (this.open) this.borrador.set(this.conValoresIniciales({ ...(this.values ?? {}) }));
       this.anim.actualizar(this.open);
     }
   }
@@ -178,16 +198,35 @@ export class QueryParametersPanelComponent implements OnChanges {
   }
 
   cambiar(clave: string, valor: string | number | string[]): void {
-    this.borrador.update((actual) => ({ ...actual, [clave]: Array.isArray(valor) ? valor : String(valor) }));
+    const siguiente: QueryReportParameters = { ...this.borrador(), [clave]: Array.isArray(valor) ? valor : String(valor) };
+    // Cambiar la opción limpia los parámetros de la otra y deja los valores iniciales de la nueva.
+    const dependientes = this.campos().filter((c) => c.visibleWhen?.key === clave);
+    if (dependientes.length && this.borrador()[clave] !== siguiente[clave]) {
+      for (const c of dependientes) delete siguiente[c.key];
+      this.borrador.set(this.conValoresIniciales(siguiente));
+      return;
+    }
+    this.borrador.set(siguiente);
   }
 
   limpiar(): void {
-    this.borrador.set({});
+    // Conserva la opción elegida (el campo del que dependen otros) y vuelve a los valores iniciales.
+    const opciones = new Set(this.campos().map((c) => c.visibleWhen?.key).filter((k): k is string => !!k));
+    const base = Object.fromEntries(Object.entries(this.borrador()).filter(([k]) => opciones.has(k)));
+    this.borrador.set(this.conValoresIniciales(base));
+  }
+
+  private conValoresIniciales(valores: QueryReportParameters): QueryReportParameters {
+    for (const c of this.campos()) {
+      if (c.defaultValue && !tieneValor(valores[c.key]) && esVisible(c, valores)) valores[c.key] = c.defaultValue;
+    }
+    return valores;
   }
 
   aplicar(): void {
     if (!this.completo()) return;
-    const valores = Object.fromEntries(Object.entries(this.borrador()).filter(([, v]) => tieneValor(v)));
+    const visibles = new Set(this.visibles().map((c) => c.key));
+    const valores = Object.fromEntries(Object.entries(this.borrador()).filter(([k, v]) => visibles.has(k) && tieneValor(v)));
     this.applied.emit(valores);
   }
 

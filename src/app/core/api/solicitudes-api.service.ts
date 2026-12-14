@@ -258,6 +258,8 @@ export interface SolicitudResponse {
   esInterno?: boolean;
   entidadCreadora: { id: string; codMef: string; siglas: string; nombre: string } | null;
   unidadCreadora: { id: string; sigla?: string; nombre: string } | null;
+  /** Unidad ejecutora que crea el documento (solo usuarios de una UE). */
+  ueCreadora?: { id: string; nombre: string } | null;
   creador: {
     id: string;
     nombres: string;

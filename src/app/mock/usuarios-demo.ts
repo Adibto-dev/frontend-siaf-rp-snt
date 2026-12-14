@@ -9,12 +9,14 @@ import type { PerfilItem } from '../core/api/auth-api.service';
  * - Valentina (visualizador de documentos) solo consulta: ve los documentos y registros, sin ninguna acción.
  * - Lucía (creador de entidad) y Diego (validador) son de una entidad (Presidencia del Consejo de Ministros): registran y
  *   validan el formato de asignación financiera antes de remitirlo a la DGTP (Diego lo deja Validado).
+ * - Camila (creador) y Andrés (validador) son de una unidad ejecutora, la UE MINCETUR: mismo flujo que la entidad; la
+ *   DGTP (Mateo, aprobador) autoriza. Sus cuentas de registro son las de MINCETUR en el poblado (hoja «Cuentas SUNAT»).
  *
  * Son datos de ejemplo: no hay contraseñas reales ni se validan contra un servidor.
  */
 export const CONTRASENA_DEMO = 'Demo-DGTP2026';
 
-export type AmbitoUsuario = 'DGTP' | 'ENTIDAD';
+export type AmbitoUsuario = 'DGTP' | 'ENTIDAD' | 'UE';
 
 export interface UsuarioDemo {
   id: string;
@@ -73,12 +75,34 @@ const ENTIDAD_PCM = {
   entidadAmbitoCodigo: 'GN',
 };
 
+/**
+ * Unidad ejecutora de los usuarios de UE: Ministerio de Comercio Exterior y Turismo (pliego 0035, UE SIAF-SP 1070),
+ * con las cuentas de registro de MINCETUR del poblado (hoja «Cuentas SUNAT»: casinos y tragamonedas, VUCE).
+ */
+const UE_MINCETUR = {
+  entidad: 'Ministerio de Comercio Exterior y Turismo',
+  entidadId: 'ent-mincetur',
+  entidadCodigo: '0035',
+  entidadSiglas: 'MINCETUR',
+  ue: '1070 - Dirección General de Administración',
+  ueId: 'ue-mincetur-1070',
+  ueSiglas: 'UE 1070',
+  unidad: 'Oficina General de Administración',
+  unidadSigla: 'OGA',
+  unidadId: 'uo-mincetur-oga',
+  procedimiento: 'Asignación financiera',
+  procedimientoCodigo: 'AF',
+  nivelAmbito: 'UE' as const,
+  entidadAmbitoId: 'amb-gn',
+  entidadAmbitoCodigo: 'GN',
+};
+
 function perfil(
   id: string,
   rolCodigo: 'CREADOR' | 'APROBADOR' | 'VISUALIZADOR',
   rol: string,
   perfilFuncional: string,
-  contexto: typeof ENTIDAD | typeof ENTIDAD_PCM = ENTIDAD,
+  contexto: typeof ENTIDAD | typeof ENTIDAD_PCM | typeof UE_MINCETUR = ENTIDAD,
 ): PerfilItem {
   return { id, ...contexto, rol, rolCodigo, perfilFuncional };
 }
@@ -187,6 +211,37 @@ export const USUARIOS_DEMO: UsuarioDemo[] = [
       {
         ...perfil('perfil-diego-validador', 'APROBADOR', 'Validador', 'Validador de entidad', ENTIDAD_PCM),
         // Valida, observa o rechaza los formatos de Asignación financiera de su entidad (ve todos los demás).
+        permisos: ['document.validate', 'document.observe', 'document.reject', 'document.read', 'chart_account.read'],
+      },
+    ],
+  },
+  {
+    id: 'usr-camila',
+    dni: '44926317',
+    email: 'ue-creador@mef.gob.pe',
+    nombres: 'Camila',
+    apellidoPaterno: 'Rojas',
+    apellidoMaterno: 'Medina',
+    rol: 'Creador',
+    ambito: 'UE',
+    entidadCorta: 'MINCETUR',
+    descripcion: 'Creador de UE: registra el formato de asignación financiera',
+    perfiles: [perfil('perfil-camila-creador', 'CREADOR', 'Creador', 'Creador de UE', UE_MINCETUR)],
+  },
+  {
+    id: 'usr-andres',
+    dni: '46581702',
+    email: 'ue-validador@mef.gob.pe',
+    nombres: 'Andrés',
+    apellidoPaterno: 'Chávez',
+    apellidoMaterno: 'Torres',
+    rol: 'Validador',
+    ambito: 'UE',
+    entidadCorta: 'MINCETUR',
+    descripcion: 'Validador de UE: revisa y remite el formato a la DGTP',
+    perfiles: [
+      {
+        ...perfil('perfil-andres-validador', 'APROBADOR', 'Validador', 'Validador de UE', UE_MINCETUR),
         permisos: ['document.validate', 'document.observe', 'document.reject', 'document.read', 'chart_account.read'],
       },
     ],

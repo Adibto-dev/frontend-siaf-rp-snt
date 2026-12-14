@@ -426,7 +426,7 @@ export class SaldosInicialesRequestComponent implements OnInit, ConSalidaProtegi
     { label: 'Fecha', value: fechaElaboracion(this.solicitud()?.historialEstados) },
     { label: 'Ente rector', value: ENTE_RECTOR.toUpperCase() },
     // Entidad: solo si la crea una entidad; en los documentos de la DGTP basta el ente rector.
-    ...entidadDeCabecera(this.solicitud()?.entidadCreadora, this.currentUser.user()),
+    ...entidadDeCabecera(this.solicitud()?.entidadCreadora, this.currentUser.user(), this.solicitud()?.ueCreadora),
   ]);
 
   // ── Entidad financiera ────────────────────────────────────────────

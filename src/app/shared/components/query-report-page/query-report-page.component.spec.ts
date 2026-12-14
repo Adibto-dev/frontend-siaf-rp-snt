@@ -1,3 +1,5 @@
+import { of } from 'rxjs';
+import { FavoritosApiService } from '../../../core/api/favoritos-api.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
@@ -69,7 +71,7 @@ describe('QueryReportPageComponent', () => {
   };
 
   beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [QueryReportPageComponent], providers: [provideRouter([])] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [QueryReportPageComponent], providers: [provideRouter([]), { provide: FavoritosApiService, useValue: { listar: () => of([]) } }] }).compileComponents();
     fixture = TestBed.createComponent(QueryReportPageComponent);
     pagina = fixture.componentInstance;
     fixture.componentRef.setInput('config', CONFIG);

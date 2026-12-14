@@ -990,6 +990,165 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "sinUso": false
   },
   {
+    "selector": "siaf-advanced-filters-panel",
+    "clase": "AdvancedFiltersPanelComponent",
+    "tipo": "componente",
+    "capa": "components",
+    "importacion": "@siaf/shared/components/advanced-filters-panel/advanced-filters-panel.component",
+    "archivo": "src/app/shared/components/advanced-filters-panel/advanced-filters-panel.component.ts",
+    "descripcion": "Panel lateral «Filtros avanzados» de las consultas (Figma 1172:51233, 1172:51326, 2435:49242, 2435:49302,\n2435:49212 y 4741:62115): condiciones sobre las columnas (todas se cumplen a la vez) y el tipo de resultado,\nagrupado (grupos plegables con el detalle) o agregado (una fila por combinación con totales), con hasta 3 niveles\nque se reordenan arrastrando el ⠿ o con las flechas.",
+    "usaSesion": false,
+    "proyectaContenido": false,
+    "entradas": [
+      {
+        "nombre": "columns",
+        "tipo": "readonly ReportTableColumn[]",
+        "porDefecto": null,
+        "requerida": false,
+        "descripcion": "Columnas del resultado: dan los campos de condiciones y niveles."
+      },
+      {
+        "nombre": "open",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": null
+      },
+      {
+        "nombre": "value",
+        "tipo": "FiltroAvanzado | null",
+        "porDefecto": "null",
+        "requerida": false,
+        "descripcion": "Filtro aplicado: el borrador parte de él cada vez que se abre."
+      }
+    ],
+    "eventos": [
+      {
+        "nombre": "applied",
+        "tipo": "FiltroAvanzado",
+        "descripcion": null
+      },
+      {
+        "nombre": "closed",
+        "tipo": "void",
+        "descripcion": null
+      }
+    ],
+    "usar": "- Dentro de `siaf-query-report-page`, que lo abre con el botón de filtros de su buscador.",
+    "evitar": "- Para los parámetros de la consulta (los que van al backend): usar `siaf-query-parameters-panel`.\n- Para un filtro rápido de un valor: usar las píldoras `presetFilters` de la consulta.",
+    "teclado": "- **Tab**: recorre «Agregar condición», cada condición (campo, operador, valor y papelera), el tipo de resultado,\n  cada nivel (⠿, campo y papelera), «Agregar nivel», «Limpiar todo» y «Aplicar».\n- **↑ / ↓** en el ⠿ de un nivel: lo suben o bajan de orden. **Escape**: cierra el panel.",
+    "accesibilidad": "- **2.5.7 Movimientos de arrastre (AA)**: el orden de los niveles también cambia con las flechas en el ⠿, sin arrastrar.\n- **4.1.2 Nombre, función y valor (A)**: el ⠿ se llama «Mover nivel N» y anuncia su posición; las papeleras,\n  «Quitar condición N» y «Quitar nivel N».",
+    "figma": [],
+    "aria": {
+      "roles": [
+        "dialog"
+      ],
+      "atributos": [
+        "aria-label",
+        "aria-labelledby",
+        "aria-modal"
+      ]
+    },
+    "tokens": [
+      {
+        "token": "--sys-color-bg-states-light-pressed",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-bg-surfaces-surface",
+        "via": [
+          "bg-surface"
+        ]
+      },
+      {
+        "token": "--sys-color-bg-surfaces-surface-high",
+        "via": [
+          "bg-surface-muted"
+        ]
+      },
+      {
+        "token": "--sys-color-border-states-focus",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-divider-default",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-text-neutral-high",
+        "via": [
+          "text-text"
+        ]
+      },
+      {
+        "token": "--sys-color-text-neutral-medium",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-gap-base-lg",
+        "via": [
+          "gap-siaf-lg"
+        ]
+      },
+      {
+        "token": "--sys-gap-base-md",
+        "via": [
+          "gap-siaf-md",
+          "p-siaf-md",
+          "pb-siaf-md",
+          "px-siaf-md"
+        ]
+      },
+      {
+        "token": "--sys-gap-base-sm",
+        "via": [
+          "pt-siaf-sm",
+          "py-siaf-sm"
+        ]
+      },
+      {
+        "token": "--sys-gap-base-xs",
+        "via": [
+          "gap-siaf-xs"
+        ]
+      },
+      {
+        "token": "--sys-radius-md",
+        "via": [
+          "rounded-siaf-md"
+        ]
+      },
+      {
+        "token": "--sys-radius-sm",
+        "via": [
+          "rounded-siaf-sm"
+        ]
+      },
+      {
+        "token": "--sys-shadow-elevation-8",
+        "via": [
+          "shadow-siaf-elevation-8"
+        ]
+      }
+    ],
+    "usa": [
+      "[siafFoco]",
+      "siaf-button",
+      "siaf-icon",
+      "siaf-input",
+      "siaf-radio-group"
+    ],
+    "sinUso": false
+  },
+  {
     "selector": "siaf-alert",
     "clase": "AlertComponent",
     "tipo": "componente",
@@ -5697,6 +5856,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": "Ancho del menú ⋮ en px."
       },
       {
+        "nombre": "subtitle",
+        "tipo": "string",
+        "porDefecto": "''",
+        "requerida": false,
+        "descripcion": "Línea de apoyo bajo el título («7 campos»)."
+      },
+      {
         "nombre": "title",
         "tipo": "string",
         "porDefecto": "''",
@@ -5810,6 +5976,249 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "usa": [
       "siaf-icon",
       "siaf-icon-dropdown-menu"
+    ],
+    "sinUso": false
+  },
+  {
+    "selector": "siaf-favoritos-panel",
+    "clase": "FavoritosPanelComponent",
+    "tipo": "componente",
+    "capa": "components",
+    "importacion": "@siaf/shared/components/favoritos-panel/favoritos-panel.component",
+    "archivo": "src/app/shared/components/favoritos-panel/favoritos-panel.component.ts",
+    "descripcion": "Panel lateral «Favoritos» de las consultas (Figma 5326:72389, 5651:70562, 5651:70248 y 4152:41872): lista los\nfavoritos del usuario para la consulta, permite marcar el predeterminado (★), eliminarlos y guardar la configuración\naplicada (parámetros y filtros rápidos) como uno nuevo. Guarda en el backend con `FavoritosApiService`.",
+    "usaSesion": true,
+    "proyectaContenido": false,
+    "entradas": [
+      {
+        "nombre": "activoId",
+        "tipo": "string | null",
+        "porDefecto": "null",
+        "requerida": false,
+        "descripcion": "Favorito aplicado ahora (se resalta)."
+      },
+      {
+        "nombre": "avanzado",
+        "tipo": "{ condiciones: { campo: string; operador: string; valor: string; valorHasta?: string | undefined; }[]; tipo: 'agrupado' | 'agregado'; niveles: string[]; } | null | undefined",
+        "porDefecto": "null",
+        "requerida": false,
+        "descripcion": "Filtros avanzados aplicados: se guardan con el favorito."
+      },
+      {
+        "nombre": "favoritos",
+        "tipo": "FavoritoConsulta[]",
+        "porDefecto": "[]",
+        "requerida": false,
+        "descripcion": null
+      },
+      {
+        "nombre": "filtros",
+        "tipo": "FiltroAplicado[]",
+        "porDefecto": "[]",
+        "requerida": false,
+        "descripcion": "Los filtros rápidos elegidos, con su etiqueta."
+      },
+      {
+        "nombre": "open",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": null
+      },
+      {
+        "nombre": "parametros",
+        "tipo": "ParametroAplicado[]",
+        "porDefecto": "[]",
+        "requerida": false,
+        "descripcion": "Los parámetros aplicados, como se ven en sus tarjetas."
+      },
+      {
+        "nombre": "reporte",
+        "tipo": "string",
+        "porDefecto": "''",
+        "requerida": false,
+        "descripcion": "Clave de la consulta: separa los favoritos de cada pantalla."
+      },
+      {
+        "nombre": "resumenAvanzado",
+        "tipo": "FiltroAplicado[]",
+        "porDefecto": "[]",
+        "requerida": false,
+        "descripcion": "Resumen de los filtros avanzados («2 condiciones · 3 agrupados») para la sección «Filtros»."
+      },
+      {
+        "nombre": "valores",
+        "tipo": "Record<string, string | string[]> | null",
+        "porDefecto": "null",
+        "requerida": false,
+        "descripcion": "Parámetros aplicados: los que se guardan. Sin ellos, «Agregar favorito» queda deshabilitado."
+      },
+      {
+        "nombre": "valoresFiltros",
+        "tipo": "Record<string, string>",
+        "porDefecto": "{}",
+        "requerida": false,
+        "descripcion": "Filtros rápidos elegidos: los que se guardan."
+      }
+    ],
+    "eventos": [
+      {
+        "nombre": "closed",
+        "tipo": "void",
+        "descripcion": null
+      },
+      {
+        "nombre": "favoritosChange",
+        "tipo": "FavoritoConsulta[]",
+        "descripcion": "La lista cambió (al agregar, eliminar o cambiar el predeterminado)."
+      },
+      {
+        "nombre": "selected",
+        "tipo": "FavoritoConsulta",
+        "descripcion": null
+      }
+    ],
+    "usar": "- Dentro de `siaf-query-report-page`, que lo abre con su botón «Favoritos» y aplica el favorito elegido.",
+    "evitar": "- Para elegir parámetros: usar `siaf-query-parameters-panel`.",
+    "teclado": "- **Tab**: recorre los favoritos (y su ★ y papelera), «Agregar favorito» y, al agregar, la descripción, la casilla,\n  los paneles «Parámetros» y «Filtros», «Cancelar» y «Guardar».\n- **Enter / Espacio** en un favorito: lo aplica. **Escape**: cierra el panel.",
+    "accesibilidad": "- **4.1.2 Nombre, función y valor (A)**: la ★ es un `button` con `aria-pressed` y nombre «Marcar … como\n  predeterminado»; la papelera, «Eliminar favorito …».\n- **2.4.3 Orden del foco (A)**: el foco queda atrapado en el panel mientras está abierto (`siafFoco`).",
+    "figma": [],
+    "aria": {
+      "roles": [
+        "dialog"
+      ],
+      "atributos": [
+        "aria-label",
+        "aria-labelledby",
+        "aria-modal",
+        "aria-pressed"
+      ]
+    },
+    "tokens": [
+      {
+        "token": "--sys-color-bg-states-light-pressed",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-bg-states-light-selected",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-bg-surfaces-surface",
+        "via": [
+          "bg-surface"
+        ]
+      },
+      {
+        "token": "--sys-color-bg-surfaces-surface-high",
+        "via": [
+          "bg-surface-muted"
+        ]
+      },
+      {
+        "token": "--sys-color-border-states-active",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-border-states-focus",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-divider-default",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-divider-strong",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-text-neutral-activated",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-text-neutral-high",
+        "via": [
+          "text-text"
+        ]
+      },
+      {
+        "token": "--sys-color-text-neutral-medium",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-gap-base-md",
+        "via": [
+          "gap-siaf-md",
+          "p-siaf-md",
+          "pb-siaf-md",
+          "px-siaf-md"
+        ]
+      },
+      {
+        "token": "--sys-gap-base-sm",
+        "via": [
+          "pt-siaf-sm",
+          "py-siaf-sm"
+        ]
+      },
+      {
+        "token": "--sys-gap-base-xs",
+        "via": [
+          "gap-siaf-xs",
+          "px-siaf-xs",
+          "py-siaf-xs"
+        ]
+      },
+      {
+        "token": "--sys-gap-base-xxs",
+        "via": [
+          "gap-siaf-xxs",
+          "py-siaf-xxs"
+        ]
+      },
+      {
+        "token": "--sys-radius-md",
+        "via": [
+          "rounded-siaf-md"
+        ]
+      },
+      {
+        "token": "--sys-radius-sm",
+        "via": [
+          "rounded-siaf-sm"
+        ]
+      },
+      {
+        "token": "--sys-shadow-elevation-8",
+        "via": [
+          "shadow-siaf-elevation-8"
+        ]
+      }
+    ],
+    "usa": [
+      "[siafFoco]",
+      "siaf-button",
+      "siaf-checkbox",
+      "siaf-expansion-panel",
+      "siaf-icon",
+      "siaf-input",
+      "siaf-modal"
     ],
     "sinUso": false
   },
@@ -9901,7 +10310,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "importacion": "@siaf/shared/components/query-report-page/query-report-page.component",
     "archivo": "src/app/shared/components/query-report-page/query-report-page.component.ts",
     "descripcion": "Plantilla de pantalla «Consultas y reportes» (Guía de Estructura de Pantallas, nodo 9455:107865): la nueva versión de\nlas consultas, armada desde un `QueryReportConfig`. Antes de consultar muestra el estado vacío; «Parámetros» abre\n`siaf-query-parameters-panel` y, al aplicar, emite `queried` para que la pantalla traiga el resultado. Con resultado\npinta «Parámetros aplicados», y en «Resultado de reporte» las pestañas, la card resumen, el buscador (Filtrar y\nColumnas), los filtros predeterminados, la tabla de datos detallada y la paginación. Buscar, filtrar y paginar\nocurren sobre las filas recibidas.\n\nCon `charts` en la configuración, el encabezado del resultado suma el selector «Vista de datos | Vista de gráficas»\n(nodo 22715:21316) y la vista de gráficas (nodo 22402:16766): tarjetas KPI y gráficos calculados con las mismas filas\nque muestra la tabla, es decir, después de buscar y filtrar; un gráfico que se queda sin datos muestra un aviso en vez\nde ejes vacíos. Esa vista se carga con `@defer` al abrirla, así Chart.js\nno pesa en la pantalla hasta que alguien la usa. «Exportar» abre el menú Excel, CSV y PDF y emite `exported` con el\nformato.\n\nNo llama a la API: la pantalla consulta y entrega `result` (con `loading` mientras tanto).",
-    "usaSesion": false,
+    "usaSesion": true,
     "proyectaContenido": false,
     "entradas": [
       {
@@ -9945,6 +10354,11 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": "«Columnas» del buscador (Columnas visibles)."
       },
       {
+        "nombre": "controlChanged",
+        "tipo": "{ key: string; value: string; controls: Record<string, string>; }",
+        "descripcion": "Cambió un control de `tableControls`: la pantalla entrega el resultado con esa presentación."
+      },
+      {
         "nombre": "exported",
         "tipo": "QueryReportExportEvent",
         "descripcion": "Un formato de «Exportar»: la pantalla genera el archivo con las filas recibidas."
@@ -9970,7 +10384,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       }
     ],
-    "usar": "- Para una pantalla «Consultas y reportes» de un proceso: título, migas, campos de parámetros, columnas (con grupos y\n  la última fija), pestañas y filtros predeterminados en la configuración.\n- `tabs` cuando el reporte tiene varias vistas del mismo resultado: la pantalla recibe `tabChanged` y entrega el\n  resultado de esa pestaña.\n- `charts` para la vista de gráficas: cada KPI suma una columna (o cuenta filas), con un filtro opcional por valor, y\n  cada gráfico agrupa por una columna (o por mes, con una fecha), en valores, índice respecto de la primera categoría\n  (`index`) o variación respecto de ella (`change`). `width: 'narrow'` pone un gráfico en la columna de 336 px a la\n  derecha del anterior, como en el Figma.\n- `exported` para generar el archivo: trae el formato elegido y las filas que quedaron tras buscar y filtrar.\n- `favoritesRequested`, `advancedFiltersRequested` y `columnsRequested` para lo que la pantalla resuelve por su cuenta\n  mientras la plantilla no traiga esos paneles.",
+    "usar": "- Para una pantalla «Consultas y reportes» de un proceso: título, migas, campos de parámetros, columnas (con grupos y\n  la última fija), pestañas y filtros predeterminados en la configuración.\n- `tabs` cuando el reporte tiene varias vistas del mismo resultado: la pantalla recibe `tabChanged` y entrega el\n  resultado de esa pestaña.\n- `charts` para la vista de gráficas: cada KPI suma una columna (o cuenta filas), con un filtro opcional por valor, y\n  cada gráfico agrupa por una columna (o por mes, con una fecha), en valores, índice respecto de la primera categoría\n  (`index`) o variación respecto de ella (`change`). `width: 'narrow'` pone un gráfico en la columna de 336 px a la\n  derecha del anterior, como en el Figma.\n- `exported` para generar el archivo: trae el formato elegido y las filas que quedaron tras buscar y filtrar.\n- Varias consultas en una pantalla: un parámetro `select` «Opción» y, en los demás, `visibleWhen` con la opción a la que\n  pertenecen; la pantalla cambia `columns` según la opción consultada.\n- En el resultado, `title` para un título con el período consultado, `totals` para la fila de total al pie (se oculta\n  mientras hay búsqueda o filtros, porque suma todo el resultado) y `footnote` para la base del cálculo.\n- `favoritesRequested`, `advancedFiltersRequested` y `columnsRequested` para lo que la pantalla resuelve por su cuenta\n  mientras la plantilla no traiga esos paneles.",
     "evitar": "- Para la bandeja de documentos y registros de un proceso: usar `siaf-documents-records-page`.\n- Para una vista de solo lectura que no es un reporte: usar `siaf-page-shell` con `siaf-page-header`.\n- Maquetar otra consulta con estado vacío, panel de búsqueda y tabla a mano: pasar su configuración a esta\n  plantilla.\n- Calcular los KPI o los gráficos en la pantalla y pintarlos aparte: declararlos en `charts`, así siguen a la búsqueda\n  y a los filtros de la tabla.",
     "teclado": "- **Tab**: recorre las migas, «Favoritos» y «Parámetros», las tarjetas de parámetros aplicados, el selector de vista,\n  «Exportar», las pestañas y, en la vista de datos, el buscador y sus botones, los filtros, la tabla y la paginación;\n  en la de gráficas, cada gráfico.\n- **Enter** en el buscador: busca en todas las columnas (sin distinguir mayúsculas ni tildes) y vuelve a la primera\n  página.\n- El panel de parámetros, el selector de vista, el menú «Exportar», las pestañas, las píldoras, la tabla y los\n  gráficos siguen su componente.",
     "accesibilidad": "- **1.3.1 Información y relaciones (A)**: el título de la pantalla es el `h1` de `siaf-page-header`; el de la tarjeta\n  del resultado, un `h2`, y el de cada gráfico, el `h3` de `siaf-chart-section`.\n- **4.1.2 Nombre, función y valor (A)**: el selector de vista es un grupo «Vista del resultado» con `aria-pressed` en\n  cada botón, nombrado como su tooltip; «Exportar» anuncia su menú con `aria-haspopup` y `aria-expanded`.\n- **4.1.3 Mensajes de estado (AA)**: el total de filas tras buscar o filtrar se anuncia en una región\n  `aria-live=\"polite\"` que no se ve.\n- **2.4.3 Orden del foco (A)**: al cerrar el panel de parámetros el foco vuelve a «Parámetros».\n- **3.2.2 Al introducir datos (A)**: escribir en el buscador no cambia la tabla hasta pulsar Enter; elegir un filtro\n  predeterminado sí filtra al momento, y se anuncia.\n- **1.1.1 Contenido no textual (A)**: cada gráfico se llama como su título y lleva su tabla de datos oculta; con una\n  búsqueda o un filtro activos, una nota avisa con cuántas filas se calcularon.\n- **1.4.10 Reajuste del contenido (AA)**: en pantallas angostas las acciones del encabezado bajan, las tarjetas KPI\n  y los gráficos pasan a una columna y la tabla se desplaza dentro de su zona, sin desplazar la página.",
@@ -10004,6 +10418,12 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       },
       {
         "token": "--sys-color-text-neutral-high",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-text-neutral-medium",
         "via": [
           "var()"
         ]
@@ -10045,6 +10465,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     ],
     "usa": [
       "message-box",
+      "siaf-advanced-filters-panel",
       "siaf-bar-chart",
       "siaf-button",
       "siaf-buttons-group",
@@ -10052,6 +10473,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       "siaf-diverging-chart",
       "siaf-donut-chart",
       "siaf-empty-state",
+      "siaf-favoritos-panel",
       "siaf-filter-pill",
       "siaf-form-table-search",
       "siaf-icon-dropdown-menu",
@@ -10686,9 +11108,21 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "porDefecto": "[]",
         "requerida": false,
         "descripcion": "Filas de la página visible: cada clave de columna con su texto ya formateado."
+      },
+      {
+        "nombre": "totals",
+        "tipo": "ReportTableRow | null",
+        "porDefecto": "null",
+        "requerida": false,
+        "descripcion": "Fila de total al pie (`tfoot`), con las mismas claves que las columnas."
       }
     ],
     "eventos": [
+      {
+        "nombre": "groupToggled",
+        "tipo": "string",
+        "descripcion": "Una fila de grupo (`__grupo`) se abrió o cerró: emite su `__clave`."
+      },
       {
         "nombre": "linkClicked",
         "tipo": "{ row: ReportTableRow; column: ReportTableColumn; }",
@@ -10716,14 +11150,28 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "status"
       ],
       "atributos": [
-        "aria-label"
+        "aria-expanded",
+        "aria-label",
+        "aria-level"
       ]
     },
     "tokens": [
       {
+        "token": "--sys-color-bg-feedback-light-default",
+        "via": [
+          "var()"
+        ]
+      },
+      {
         "token": "--sys-color-bg-surfaces-surface",
         "via": [
           "bg-surface"
+        ]
+      },
+      {
+        "token": "--sys-color-bg-surfaces-surface-high",
+        "via": [
+          "var()"
         ]
       },
       {
@@ -10751,8 +11199,27 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         ]
       },
       {
+        "token": "--sys-color-text-feedback-danger",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-text-feedback-success",
+        "via": [
+          "var()"
+        ]
+      },
+      {
+        "token": "--sys-color-text-neutral-disabled",
+        "via": [
+          "var()"
+        ]
+      },
+      {
         "token": "--sys-color-text-neutral-high",
         "via": [
+          "text-text",
           "var()"
         ]
       },
@@ -10781,6 +11248,20 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         ]
       },
       {
+        "token": "--sys-gap-base-xs",
+        "via": [
+          "gap-siaf-xs",
+          "pr-siaf-xs",
+          "px-siaf-xs"
+        ]
+      },
+      {
+        "token": "--sys-gap-base-xxs",
+        "via": [
+          "py-siaf-xxs"
+        ]
+      },
+      {
         "token": "--sys-radius-sm",
         "via": [
           "rounded-siaf-sm"
@@ -10795,7 +11276,9 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       }
     ],
     "usa": [
-      "[siafTooltip]"
+      "[siafTooltip]",
+      "siaf-icon",
+      "siaf-status-tag"
     ],
     "sinUso": false
   },

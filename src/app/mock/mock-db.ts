@@ -1,4 +1,5 @@
 import type { NotificacionResponse } from '../core/api/notificaciones-api.service';
+import type { FavoritoConsulta } from '../core/api/favoritos-api.service';
 import type { HistorialItem, SolicitudResponse } from '../core/api/solicitudes-api.service';
 import { borrarArchivos } from './archivos-demo';
 import type { EstadoDocumento } from '../core/models/documento.model';
@@ -59,7 +60,7 @@ import { NOMBRES_ANTERIORES, USUARIOS_DEMO, UsuarioDemo } from './usuarios-demo'
  */
 
 const CLAVE = 'taller-siaf-rp:datos';
-const VERSION = 56;
+const VERSION = 58;
 
 export interface NotificacionMock extends NotificacionResponse {
   /** Destinatario: un usuario puntual o, si no hay, todos los perfiles con este rol. */
@@ -67,6 +68,11 @@ export interface NotificacionMock extends NotificacionResponse {
   paraRolCodigo?: 'CREADOR' | 'APROBADOR';
   /** Con rol: solo los perfiles de esta entidad (el validador de la entidad o la DGTP). */
   paraEntidadId?: string;
+}
+
+/** Favorito de una consulta con su dueño. */
+export interface FavoritoMock extends FavoritoConsulta {
+  usuarioId: string;
 }
 
 export interface DatosTaller {
@@ -81,6 +87,8 @@ export interface DatosTaller {
   /** Autorizaciones aprobadas (documentos RAUT). */
   registrosAutorizacion: AutorizacionRegistro[];
   notificaciones: NotificacionMock[];
+  /** Favoritos de las consultas, por usuario. Opcional: los datos guardados antes no lo traen (no obliga a subir VERSION). */
+  favoritos?: FavoritoMock[];
   /** Correlativo del número de documento, por código de documento (RTCR, RSIN). */
   correlativos: Record<string, number>;
   /** Secuencia que se asigna a cada saldo inicial al aprobarse. */
@@ -832,6 +840,22 @@ const CUT = CUENTA_SOLES;
 const RO = CUENTA_SOLES;
 
 const SEMILLAS_TRASLADO: SemillaTraslado[] = [
+  // Ene–mar 2026, procesados: reproducen el ejemplo del reporte consolidado del MFD v1.12 para FONCOMUN
+  // (créditos 2 160 000.00, débitos 30 000.00, neto 2 130 000.00).
+  { creada: '2026-02-16', estado: 'APROBADO', cuenta: CUT, justificacion: 'Trasladar a FONCOMUN lo recaudado en enero.', procesamiento: 'Procesado',
+    movimientos: [['0000004344', 'Débito', 1200000], ['0000007996', 'Crédito', 1200000]] },
+  { creada: '2026-03-03', estado: 'APROBADO', cuenta: CUT, justificacion: 'Trasladar a FONCOMUN lo recaudado en febrero.', procesamiento: 'Procesado',
+    movimientos: [['0000018204', 'Débito', 960000], ['0000007996', 'Crédito', 960000]] },
+  { creada: '2026-03-20', estado: 'APROBADO', cuenta: CUT, justificacion: 'Devolver a Impuestos Municipales un exceso trasladado a FONCOMUN.', procesamiento: 'Procesado',
+    movimientos: [['0000007996', 'Débito', 30000], ['0000090245', 'Crédito', 30000]] },
+  // Abr 2026, procesados: un traslado 1 a varias (FONCOMUN reparte a cinco municipalidades) y uno varias a 1 (tres
+  // cuentas se consolidan en FONCOMUN), para la Consulta de Documentos de Traslado. Van en abril para no alterar el
+  // ejemplo de enero a marzo.
+  { creada: '2026-04-15', estado: 'APROBADO', cuenta: CUT, justificacion: 'Repartir FONCOMUN entre cinco municipalidades.', procesamiento: 'Procesado',
+    movimientos: [['0000007996', 'Débito', 500000], ['0000004344', 'Crédito', 120000], ['0000018204', 'Crédito', 110000],
+      ['0000002793', 'Crédito', 100000], ['0000004025', 'Crédito', 90000], ['0000008062', 'Crédito', 80000]] },
+  { creada: '2026-04-28', estado: 'APROBADO', cuenta: CUT, justificacion: 'Consolidar en FONCOMUN lo recaudado por impuestos municipales y canon.', procesamiento: 'Procesado',
+    movimientos: [['0000090233', 'Débito', 40000], ['0000090245', 'Débito', 25000], ['0000017715', 'Débito', 35000], ['0000007996', 'Crédito', 100000]] },
   { creada: '2026-09-14', estado: 'APROBADO', cuenta: CUT, justificacion: 'Consolidar lo recaudado por IPM e Impuesto al Rodaje en FONCOMUN.',
     procesamiento: 'Procesado',
     movimientos: [['0000017715', 'Débito', 100000], ['0000090233', 'Débito', 50000], ['0000017729', 'Crédito', 150000]] },

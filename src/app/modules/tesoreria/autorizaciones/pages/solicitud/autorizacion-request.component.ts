@@ -240,7 +240,7 @@ export class AutorizacionRequestComponent implements OnInit, ConSalidaProtegida 
       { label: 'Fecha', value: fechaElaboracion(this.solicitud()?.historialEstados) },
       { label: 'Ente rector', value: 'DIRECCIÓN GENERAL DEL TESORO PÚBLICO' },
       // Entidad: solo si la crea una entidad; en los documentos de la DGTP basta el ente rector.
-      ...entidadDeCabecera(this.solicitud()?.entidadCreadora, this.currentUser.user()),
+      ...entidadDeCabecera(this.solicitud()?.entidadCreadora, this.currentUser.user(), this.solicitud()?.ueCreadora),
     ];
   });
 

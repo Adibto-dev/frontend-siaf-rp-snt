@@ -1,4 +1,5 @@
 import { HttpErrorResponse, HttpEvent, HttpInterceptorFn, HttpRequest, HttpResponse } from '@angular/common/http';
+import type { FavoritoConsulta, NuevoFavorito } from '../core/api/favoritos-api.service';
 import { Observable, of, throwError, timer } from 'rxjs';
 import { delay, mergeMap } from 'rxjs/operators';
 
@@ -12,6 +13,7 @@ import { AutorizacionDatos, AutorizacionVigente, CODIGO_DOCUMENTO as CODIGO_AUTO
 import { CODIGO_DOCUMENTO as CODIGO_SALDOS, SaldoInicial, SaldosInicialesDatos, calcularAjuste, calcularSaldo, cuentaPorNumero, entidadPorCodigo, erroresSaldoSuficiente, saldoOrigen, saldoVigente } from '../modules/tesoreria/saldos-iniciales/models/saldo-inicial.model';
 import {
   DatosTaller,
+  FavoritoMock,
   ENTIDAD_CREADORA,
   NotificacionMock,
   TIPO_DOCUMENTO,
@@ -98,11 +100,12 @@ function rolDe(perfil: PerfilItem): { codigo: string; nombre: string } {
 }
 
 /** Entidad y unidad que crean el documento: las del perfil (la DGTP o la entidad del usuario). */
-function creadoraDelPerfil(p: PerfilItem): Pick<SolicitudResponse, 'entidadCreadora' | 'unidadCreadora'> {
+function creadoraDelPerfil(p: PerfilItem): Pick<SolicitudResponse, 'entidadCreadora' | 'unidadCreadora' | 'ueCreadora'> {
   if (p.entidadId === ENTIDAD_CREADORA.id || !p.entidadId) return { entidadCreadora: ENTIDAD_CREADORA, unidadCreadora: UNIDAD_CREADORA };
   return {
     entidadCreadora: { id: p.entidadId, codMef: p.entidadCodigo ?? '', siglas: p.entidadSiglas ?? '', nombre: p.entidad ?? '' },
     unidadCreadora: { id: p.unidadId ?? '', sigla: p.unidadSigla ?? '', nombre: p.unidad ?? '' },
+    ueCreadora: p.ueId && p.ue ? { id: p.ueId, nombre: p.ue } : null,
   };
 }
 
@@ -837,8 +840,16 @@ const registrosTraslado: Manejador = ({ datos, sesion }) =>
 const documentosTraslado: Manejador = ({ datos, sesion }) =>
   ok(sesion
     ? datos.solicitudes
-      .filter((s) => s.catDocumento?.codigo === CODIGO_TRASLADO && s.estado !== 'NUEVO' && s.estado !== 'ELIMINADO')
-      .map((s) => ({ solicitud: s, registro: datos.registrosTraslado.find((r) => r.documentoId === s.id) ?? null }))
+      .filter((s) => s.catDocumento?.codigo === CODIGO_TRASLADO && s.estado !== 'NUEVO')
+      .map((s) => {
+        const registro = datos.registrosTraslado.find((r) => r.documentoId === s.id) ?? null;
+        const d = s.detalleTraslado;
+        // Saldo de cada cuenta justo antes del traslado: el del registro o, sin registro, a la fecha de registro.
+        const saldosAntes = registro
+          ? saldosAntesDeTraslado(datos, registro)
+          : d ? saldosAntesDeTraslado(datos, { id: s.id, movimientos: d.movimientos, cuentaBancaria: d.cuentaBancaria, fechaRegistro: s.fechaRegistro ?? s.createdAt, secuencia: '999999' }) : [];
+        return { solicitud: s, registro, saldosAntes };
+      })
     : []);
 
 const saldosDeTraslado: Manejador = ({ datos, sesion, params }) => {
@@ -885,6 +896,61 @@ const autorizacionesVigentes: Manejador = ({ datos, sesion }) => {
 
 // ─── Enrutador ─────────────────────────────────────────────────────
 
+// ─── Favoritos de las consultas (por usuario y por consulta) ───────
+
+const favoritosDe = (datos: DatosTaller, usuarioId: string, reporte: string): FavoritoMock[] =>
+  (datos.favoritos ?? []).filter((f) => f.usuarioId === usuarioId && f.reporte === reporte);
+
+const sinDueno = ({ usuarioId: _u, ...f }: FavoritoMock): FavoritoConsulta => f;
+
+const listarFavoritos: Manejador = ({ datos, sesion, query }) => {
+  if (!sesion) return error(401, 'Sesión no válida.');
+  return ok(favoritosDe(datos, sesion.usuario.id, query.get('reporte') ?? '').map(sinDueno));
+};
+
+const crearFavorito: Manejador = ({ datos, sesion, req }) => {
+  if (!sesion) return error(401, 'Sesión no válida.');
+  const body = req.body as NuevoFavorito;
+  const descripcion = (body.descripcion ?? '').trim();
+  if (!descripcion) return error(400, 'Ingrese la descripción del favorito.');
+  const propios = favoritosDe(datos, sesion.usuario.id, body.reporte);
+  if (propios.some((f) => f.descripcion.toLowerCase() === descripcion.toLowerCase())) return error(409, 'Ya tiene un favorito con esa descripción.');
+  if (body.predeterminado) propios.forEach((f) => (f.predeterminado = false));
+  const favorito: FavoritoMock = {
+    id: nuevoId(datos, 'fav'),
+    usuarioId: sesion.usuario.id,
+    reporte: body.reporte,
+    descripcion,
+    predeterminado: !!body.predeterminado,
+    parametros: body.parametros ?? {},
+    filtros: body.filtros ?? {},
+    avanzado: body.avanzado,
+    createdAt: new Date().toISOString(),
+  };
+  datos.favoritos = [...(datos.favoritos ?? []), favorito];
+  guardarDatos(datos);
+  return ok(sinDueno(favorito), 201);
+};
+
+const cambiarFavorito: Manejador = ({ datos, sesion, params, req }) => {
+  if (!sesion) return error(401, 'Sesión no válida.');
+  const favorito = (datos.favoritos ?? []).find((f) => f.id === params[0] && f.usuarioId === sesion.usuario.id);
+  if (!favorito) return error(404, 'Favorito no encontrado.');
+  const predeterminado = !!(req.body as { predeterminado?: boolean }).predeterminado;
+  const propios = favoritosDe(datos, sesion.usuario.id, favorito.reporte);
+  if (predeterminado) propios.forEach((f) => (f.predeterminado = false));
+  favorito.predeterminado = predeterminado;
+  guardarDatos(datos);
+  return ok(propios.map(sinDueno));
+};
+
+const eliminarFavorito: Manejador = ({ datos, sesion, params }) => {
+  if (!sesion) return error(401, 'Sesión no válida.');
+  datos.favoritos = (datos.favoritos ?? []).filter((f) => !(f.id === params[0] && f.usuarioId === sesion.usuario.id));
+  guardarDatos(datos);
+  return ok(null, 204);
+};
+
 const RUTAS: [string, RegExp, Manejador][] = [
   ['POST', /^\/auth\/login$/, login],
   ['POST', /^\/auth\/logout$/, () => ok(null, 204)],
@@ -895,6 +961,10 @@ const RUTAS: [string, RegExp, Manejador][] = [
   ['POST', /^\/auth\/verificar-otp$/, verificarOtp],
   ['POST', /^\/auth\/reenviar-otp-whatsapp$/, () => ok(null, 204)],
   ['GET', /^\/tipos-documento$/, tiposDocumento],
+  ['GET', /^\/favoritos$/, listarFavoritos],
+  ['POST', /^\/favoritos$/, crearFavorito],
+  ['PATCH', /^\/favoritos\/([^/]+)$/, cambiarFavorito],
+  ['DELETE', /^\/favoritos\/([^/]+)$/, eliminarFavorito],
   ['GET', /^\/notificaciones$/, notificaciones],
   ['GET', /^\/notificaciones\/historial$/, historialNotificaciones],
   ['GET', /^\/notificaciones\/contador$/, contadorNotificaciones],

@@ -61,9 +61,12 @@ let siguienteId = 0;
         >
           <siaf-icon [name]="abierto() ? 'expand_less' : 'expand_more'" [size]="24" />
         </button>
-        <h3 class="siaf-text-body-2-medium m-0 flex min-h-10 min-w-0 flex-1 cursor-pointer items-center" [id]="idTitulo" (click)="alternar()">
-          {{ title }}
-        </h3>
+        <div class="flex min-h-10 min-w-0 flex-1 cursor-pointer flex-col justify-center" (click)="alternar()">
+          <h3 class="siaf-text-body-2-medium m-0" [id]="idTitulo">{{ title }}</h3>
+          @if (subtitle) {
+            <p class="siaf-text-caption-1 m-0 text-[var(--sys-color-text-neutral-medium)]">{{ subtitle }}</p>
+          }
+        </div>
         @if (actions.length) {
           <siaf-icon-dropdown-menu
             class="shrink-0"
@@ -90,6 +93,8 @@ let siguienteId = 0;
 })
 export class ExpansionPanelComponent {
   @Input() title = '';
+  /** Línea de apoyo bajo el título («7 campos»). */
+  @Input() subtitle = '';
   /** Opciones del menú ⋮. Sin opciones no se muestra el botón. */
   @Input() actions: IconDropdownMenuItem[] = [];
   /** Ancho del menú ⋮ en px. */

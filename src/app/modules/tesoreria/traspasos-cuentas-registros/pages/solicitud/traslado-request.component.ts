@@ -75,7 +75,6 @@ import {
   FormaSeleccion,
   MOVIMIENTO_INTERNO,
   NOMBRE_TIPO_TRASLADO,
-  PATRON_PERIODO,
   TipoTraslado,
   LibretaSaldo,
   NOMBRE_DOCUMENTO,
@@ -214,9 +213,8 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     { label: 'Sigla', value: MOVIMIENTO_INTERNO.sigla },
   ];
 
-  /** Período AAAA-MM (obligatorio; definición del usuario). Un documento nuevo viene con el mes actual. */
+  /** Período AAAA-MM: sin campo en el formulario; un documento nuevo toma el mes de registro y uno grabado conserva el suyo. */
   readonly periodo = signal(periodoActual());
-  readonly errorPeriodo = computed(() => (!this.periodo() || PATRON_PERIODO.test(this.periodo()) ? '' : 'Use el formato AAAA-MM.'));
   /** Tras grabar: «¿Desea continuar?» (RN-1043). Sí verifica; No deja el documento Elaborado (puede eliminarse). */
   readonly modalContinuar = signal(false);
 
@@ -285,7 +283,7 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     { label: 'Fecha', value: fechaElaboracion(this.solicitud()?.historialEstados) },
     { label: 'Ente rector', value: 'DIRECCIÓN GENERAL DEL TESORO PÚBLICO' },
     // Entidad: solo si la crea una entidad; en los documentos de la DGTP basta el ente rector.
-    ...entidadDeCabecera(this.solicitud()?.entidadCreadora, this.currentUser.user()),
+    ...entidadDeCabecera(this.solicitud()?.entidadCreadora, this.currentUser.user(), this.solicitud()?.ueCreadora),
   ]);
 
   // ── Cuenta bancaria ───────────────────────────────────────────────

@@ -4,3 +4,4 @@ export * from './notificaciones-api.service';
 export * from './planes-api.service';
 export * from './solicitudes-api.service';
 export * from './sustentos-api.service';
+export * from './favoritos-api.service';

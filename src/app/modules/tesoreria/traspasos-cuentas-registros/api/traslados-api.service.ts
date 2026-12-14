@@ -10,6 +10,13 @@ import { LibretaSaldo, TrasladoDatos, TrasladoRegistro } from '../models/traslad
  * Endpoints propios del traslado entre cuentas de registros. En el taller los responde el backend simulado
  * (`src/app/mock/mock-backend.interceptor.ts`); con un backend real serían las mismas URLs.
  */
+/** Un documento para la consulta: su registro, si lo tiene, y el saldo de cada cuenta justo antes del traslado. */
+export interface DocumentoTrasladoConsulta {
+  solicitud: SolicitudResponse;
+  registro: TrasladoRegistro | null;
+  saldosAntes?: { idCorrelativo: string; saldoAntes: number }[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class TrasladosApiService {
   private readonly http = inject(HttpClient);
@@ -41,8 +48,8 @@ export class TrasladosApiService {
   }
 
   /** Consulta de documentos (opción 01): cada documento de traslado con su registro, si fue aprobado. */
-  listarDocumentos(): Observable<{ solicitud: SolicitudResponse; registro: TrasladoRegistro | null }[]> {
-    return this.http.get<{ solicitud: SolicitudResponse; registro: TrasladoRegistro | null }[]>(`${this.base}/traslados/documentos`);
+  listarDocumentos(): Observable<DocumentoTrasladoConsulta[]> {
+    return this.http.get<DocumentoTrasladoConsulta[]>(`${this.base}/traslados/documentos`);
   }
 
   /** Saldo de cada cuenta de registro del traslado justo antes de él (el «después» se calcula con el importe). */

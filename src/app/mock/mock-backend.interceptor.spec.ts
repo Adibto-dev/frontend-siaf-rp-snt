@@ -1,4 +1,5 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders, provideHttpClient, withInterceptors } from '@angular/common/http';
+import type { FavoritoConsulta } from '../core/api/favoritos-api.service';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { Observable } from 'rxjs';
@@ -72,6 +73,26 @@ describe('mockBackendInterceptor', () => {
     expect(valor?.usuario).toEqual({ nombres: 'Victoria', apellidoPaterno: 'Mendoza', apellidoMaterno: 'Paredes', email: 'dgtp-creador@mef.gob.pe' });
   }));
 
+  it('favoritos: son de cada usuario y consulta, con un solo predeterminado y sin descripciones repetidas', fakeAsync(() => {
+    const headers = entrar('45872163');
+    const nuevo = (descripcion: string, predeterminado: boolean) =>
+      esperar(http.post<FavoritoConsulta>(`${API}/favoritos`, { reporte: 'consulta-a', descripcion, predeterminado, parametros: { desde: '2026-06-28' }, filtros: {} }, { headers }));
+
+    const primero = nuevo('Diario', true).valor!;
+    nuevo('Mensual', true);
+    expect(nuevo('diario', false).error?.status).toBe(409);
+
+    const lista = () => esperar(http.get<FavoritoConsulta[]>(`${API}/favoritos?reporte=consulta-a`, { headers })).valor!;
+    expect(lista().map((f) => [f.descripcion, f.predeterminado])).toEqual([['Diario', false], ['Mensual', true]]);
+    expect(esperar(http.get<FavoritoConsulta[]>(`${API}/favoritos?reporte=otra`, { headers })).valor).toEqual([]);
+
+    esperar(http.patch(`${API}/favoritos/${primero.id}`, { predeterminado: true }, { headers }));
+    expect(lista().find((f) => f.predeterminado)?.descripcion).toBe('Diario');
+
+    esperar(http.delete(`${API}/favoritos/${primero.id}`, { headers }));
+    expect(lista().map((f) => f.descripcion)).toEqual(['Mensual']);
+  }));
+
   it('la bandeja no muestra solicitudes en NUEVO y pagina si se pide', fakeAsync(() => {
     const headers = entrar('45872163');
     esperar(http.post(`${API}/solicitudes`, { tipoAccion: 'creacion', organoLinea: 'DGTP', justificacion: 'Borrador' }, { headers }));
@@ -79,7 +100,7 @@ describe('mockBackendInterceptor', () => {
     const { valor } = esperar(http.get<{ data: SolicitudResponse[]; total: number }>(`${API}/solicitudes/bandeja-creador?tipos=RTCR&page=1&limit=5`, { headers }));
 
     expect(valor?.data.length).toBe(5);
-    expect(valor?.total).toBe(8);
+    expect(valor?.total).toBe(13);
   }));
 
   describe('traslado entre cuentas de registros (RTCR)', () => {
@@ -169,7 +190,7 @@ describe('mockBackendInterceptor', () => {
 
       // Hay 6 traslados de ejemplo: el nuevo es el 7.
       const elaborada = esperar(http.patch<{ numero: string }>(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
-      expect(elaborada.valor?.numero).toMatch(/^TR-DTCR-00009-\d{4}-MEF-DGTP$/);
+      expect(elaborada.valor?.numero).toMatch(/^TR-DTCR-00014-\d{4}-MEF-DGTP$/);
       esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
 
       const luis = entrar('70318246');
@@ -185,7 +206,7 @@ describe('mockBackendInterceptor', () => {
 
       const registro = esperar(http.get<TrasladoRegistro[]>(`${API}/traslados`, { headers: ana })).valor!.find((r) => r.documentoId === id);
       expect(registro?.modalidad).toBe('1 a 1');
-      expect(registro?.secuencia).toBe('000005');
+      expect(registro?.secuencia).toBe('000010');
 
       const avisos = esperar(http.get<{ titulo: string; documento: { id: string } }[]>(`${API}/notificaciones`, { headers: ana })).valor!;
       expect(avisos.some((n) => n.documento.id === id && n.titulo === 'Solicitud aprobada')).toBeTrue();

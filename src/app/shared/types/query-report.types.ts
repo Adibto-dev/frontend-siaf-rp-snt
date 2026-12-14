@@ -10,10 +10,17 @@ import type { TextFieldOption } from '../ui/text-field/text-field.component';
 export interface QueryReportParameterField {
   key: string;
   label: string;
-  /** `date` usa el selector de fecha; `select-multiple`, la lista con casillas y «Seleccionar todo». */
-  type: 'date' | 'select' | 'select-multiple';
+  /** `date` usa el selector de fecha; `select-multiple`, la lista con casillas y «Seleccionar todo»; `text`, un campo libre. */
+  type: 'date' | 'select' | 'select-multiple' | 'text';
   options?: TextFieldOption[];
   required?: boolean;
+  /**
+   * Solo se muestra (y solo se exige) cuando otro parámetro tiene uno de esos valores: así un selector «Opción» cambia
+   * los parámetros del panel. Al aplicar, los campos ocultos no se envían.
+   */
+  visibleWhen?: { key: string; values: string[] };
+  /** Valor con el que el campo empieza vacío al abrir el panel (p. ej. el año actual). */
+  defaultValue?: string;
   /** Ícono de Material Icons de su tarjeta en «Parámetros aplicados». */
   icon: string;
 }
@@ -41,6 +48,36 @@ export interface QueryReportSummary {
 export interface QueryReportResult {
   rows: ReportTableRow[];
   summary?: QueryReportSummary | null;
+  /** Título de la tarjeta del resultado para esta consulta (p. ej. el período); por defecto, `resultTitle`. */
+  title?: string;
+  /** Fila de total al pie de la tabla, con las mismas claves que las columnas (calculada sobre todo el resultado). */
+  totals?: ReportTableRow | null;
+  /** Nota bajo la tabla (base del cálculo, alcance). */
+  footnote?: string;
+  /** Línea «Cómo leer» sobre la tabla: qué es cada fila y qué suma. */
+  intro?: string;
+  /**
+   * Agrupación que fija la pantalla (campos por nivel), con grupos plegables y contraídos al empezar. Vale mientras el
+   * usuario no agrupe desde «Filtros avanzados».
+   */
+  groupBy?: string[];
+  /** Texto de la fila de grupo; por defecto «Columna: valor · N registros». */
+  groupLabel?: (campo: string, valor: string, filas: ReportTableRow[]) => string;
+  /** Celdas extra de la fila de grupo (p. ej. una variación), con las claves de sus columnas. */
+  groupExtra?: (filas: ReportTableRow[]) => ReportTableRow;
+  /** Solo estas filas suman en los subtotales del grupo; las demás se muestran igual. */
+  sumWhen?: (fila: ReportTableRow) => boolean;
+}
+
+/** Control sobre la tabla («Agrupar por», «Rol de la cuenta»): la pantalla recibe `controlChanged` y entrega el resultado. */
+export interface QueryReportTableControl {
+  key: string;
+  label: string;
+  options: { value: string; label: string }[];
+  /** Valor al consultar; por defecto, la primera opción. */
+  defaultValue?: string;
+  /** Solo se muestra cuando otro control tiene uno de esos valores. */
+  hiddenWhen?: { key: string; values: string[] };
 }
 
 export type QueryReportColumn = ReportTableColumn;
@@ -117,6 +154,9 @@ export interface QueryReportConfig {
   columns: QueryReportColumn[];
   /** Clave que identifica cada fila del resultado. */
   rowKey: string;
+  /** Clave de la consulta para sus favoritos (p. ej. «traslados-cuentas-registros/consultas»). Sin ella no se cargan
+   *  favoritos guardados: el botón se habilita al consultar y el panel empieza vacío. */
+  favoritesKey?: string;
   /** Título de la tarjeta del resultado; por defecto «Resultado de reporte». */
   resultTitle?: string;
   /** Pestañas sobre el resultado; la pantalla recibe `tabChanged` y entrega el resultado de la pestaña. */
@@ -126,6 +166,8 @@ export interface QueryReportConfig {
   charts?: QueryReportChartsConfig;
   /** Nombre de la tabla para el lector de pantalla. */
   tableLabel?: string;
+  /** Controles sobre la tabla que cambian cómo se presenta el resultado. */
+  tableControls?: QueryReportTableControl[];
   emptyTitle?: string;
   emptyDescription?: string;
 }
