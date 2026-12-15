@@ -60,7 +60,7 @@ import { NOMBRES_ANTERIORES, USUARIOS_DEMO, UsuarioDemo } from './usuarios-demo'
  */
 
 const CLAVE = 'taller-siaf-rp:datos';
-const VERSION = 58;
+const VERSION = 59;
 
 export interface NotificacionMock extends NotificacionResponse {
   /** Destinatario: un usuario puntual o, si no hay, todos los perfiles con este rol. */
@@ -890,10 +890,6 @@ function crearTraslados(datos: DatosTaller): void {
     if (semilla.estado === 'OBSERVADO' || semilla.estado === 'RECHAZADO') {
       historial.push(filaHistorial(datos, 'VERIFICADO', semilla.estado, enFecha(semilla.creada, 11, 2), luis, ROL_APROBADOR, semilla.comentario ?? null));
     }
-    // MFD V2 v1.9: el traslado observado vuelve a Elaborado.
-    if (semilla.estado === 'OBSERVADO') {
-      historial.push(filaHistorial(datos, 'OBSERVADO', 'ELABORADO', enFecha(semilla.creada, 11, 2), USUARIO_SISTEMA, ROL_SISTEMA));
-    }
     // Flujo manual: termina en APROBADO (PROCESADO es solo de los documentos automáticos).
     if (semilla.estado === 'APROBADO') {
       historial.push(filaHistorial(datos, 'VERIFICADO', 'APROBADO', enFecha(semilla.creada, 11, 2), luis, ROL_APROBADOR));
@@ -905,7 +901,7 @@ function crearTraslados(datos: DatosTaller): void {
       numero: numeroDocumento(datos, CODIGO_DOCUMENTO, new Date(creada)),
       catDocumento: TIPO_DOCUMENTO,
       tipoAccion: 'creacion',
-      estado: semilla.estado === 'OBSERVADO' ? 'ELABORADO' : semilla.estado,
+      estado: semilla.estado,
       asuntoMotivo: `[OFICINA GENERAL DE ADMINISTRACIÓN] ${semilla.justificacion}`,
       entidadCreadora: ENTIDAD_CREADORA,
       unidadCreadora: UNIDAD_CREADORA,
@@ -1029,8 +1025,6 @@ function crearAsignaciones(datos: DatosTaller): void {
       historial.push(filaHistorial(datos, 'VERIFICADO', 'VALIDADO', enFecha(semilla.creada, 11, 2), ent.diego, ROL_VALIDADOR));
     } else if (semilla.estado !== 'ELABORADO' && semilla.estado !== 'VERIFICADO') {
       historial.push(filaHistorial(datos, 'VERIFICADO', semilla.estado, enFecha(semilla.creada, 11, 2), luis, ROL_APROBADOR, semilla.comentario ?? null));
-      // Observar devuelve el documento a Elaborado (no existe el estado Observado en el documento).
-      if (semilla.estado === 'OBSERVADO') historial.push(filaHistorial(datos, 'OBSERVADO', 'ELABORADO', enFecha(semilla.creada, 11, 2), USUARIO_SISTEMA, ROL_SISTEMA));
     }
     const ultima = historial[historial.length - 1].createdAt;
     const asignaciones = semilla.destinos.map(([destino, importe]) => ({ origen: semilla.origen, destino, importe }));
@@ -1041,7 +1035,7 @@ function crearAsignaciones(datos: DatosTaller): void {
         : numeroDocumento(datos, CODIGO_ASIGNACION, new Date(creada)),
       catDocumento: TIPO_ASIGNACION,
       tipoAccion: 'creacion',
-      estado: semilla.estado === 'OBSERVADO' ? 'ELABORADO' : semilla.estado,
+      estado: semilla.estado,
       asuntoMotivo: `[OFICINA GENERAL DE ADMINISTRACIÓN] ${semilla.justificacion}`,
       entidadCreadora: semilla.entidad ? ent.entidadCreadora : ENTIDAD_CREADORA,
       unidadCreadora: semilla.entidad ? ent.unidadCreadora : UNIDAD_CREADORA,

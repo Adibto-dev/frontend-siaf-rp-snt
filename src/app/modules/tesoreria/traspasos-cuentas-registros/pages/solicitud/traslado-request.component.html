@@ -334,7 +334,7 @@
   <siaf-selection-side-nav
     [open]="!!panelLibretas()"
     [title]="tituloPanelLibretas()"
-    mode="multiple"
+    [mode]="panelLibretas()?.para === 'principal' ? 'single' : 'multiple'"
     idKey="idCorrelativo"
     [rows]="libretasPagina()"
     [allIds]="idsLibretasFiltradas()"

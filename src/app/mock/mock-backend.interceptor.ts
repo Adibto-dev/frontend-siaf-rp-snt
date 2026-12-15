@@ -798,13 +798,8 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
   // Terminar la acción libera el documento (RN-1039).
   liberarBloqueo(datos, s.id, sesion);
   s.updatedAt = ahora;
-  // Traslado (MFD V2 v1.9, 4.6 C): al observar, el documento vuelve a Elaborado. La observación y su motivo quedan en
-  // el historial (VERIFICADO → OBSERVADO) y el sistema registra el retorno (OBSERVADO → ELABORADO).
-  // Asignación (Catálogo / MFD v1.12): igual, la observe el validador de la entidad o la DGTP; no queda en Observado.
-  if (nuevo === 'OBSERVADO' && (s.catDocumento?.codigo === CODIGO_TRASLADO || s.catDocumento?.codigo === CODIGO_ASIGNACION)) {
-    s.historialEstados = [...(s.historialEstados ?? []), filaHistorial(datos, 'OBSERVADO', 'ELABORADO', ahora, USUARIO_SISTEMA, ROL_SISTEMA)];
-    s.estado = 'ELABORADO';
-  }
+  // Traslado y Asignación (definición del usuario, 2026-12-15; reemplaza el retorno automático a Elaborado del MFD v1.9):
+  // al observar, el documento queda en Observado; el creador lo corrige y lo vuelve a verificar.
   if (nuevo === 'VERIFICADO') s.fechaEvaluacion = ahora;
   if (nuevo === 'APROBADO') s.fechaAprobacion = ahora;
 

@@ -212,7 +212,7 @@ describe('mockBackendInterceptor', () => {
       expect(avisos.some((n) => n.documento.id === id && n.titulo === 'Solicitud aprobada')).toBeTrue();
     }));
 
-    it('observar devuelve el traslado a Elaborado con el motivo en el historial (MFD V2 v1.9)', fakeAsync(() => {
+    it('observar deja el traslado en Observado con el motivo en el historial', fakeAsync(() => {
       const ana = entrar('45872163');
       const [origen, destino] = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!;
       const id = crearTraslado(ana, { cuentaBancaria: CUT, movimientos: [{ idCorrelativo: origen.idCorrelativo, naturaleza: 'Débito', importe: 100 }, { idCorrelativo: destino.idCorrelativo, naturaleza: 'Crédito', importe: 100 }] });
@@ -223,8 +223,8 @@ describe('mockBackendInterceptor', () => {
       esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'OBSERVADO', comentario: 'Precise el destino.' }, { headers: luis }));
 
       const detalle = esperar(http.get<SolicitudResponse>(`${API}/solicitudes/${id}`, { headers: ana })).valor!;
-      expect(detalle.estado).toBe('ELABORADO');
-      expect(detalle.historialEstados?.map((h) => h.estadoNuevo)).toEqual(['NUEVO', 'ELABORADO', 'VERIFICADO', 'OBSERVADO', 'ELABORADO']);
+      expect(detalle.estado).toBe('OBSERVADO');
+      expect(detalle.historialEstados?.map((h) => h.estadoNuevo)).toEqual(['NUEVO', 'ELABORADO', 'VERIFICADO', 'OBSERVADO']);
       expect(detalle.historialEstados?.find((h) => h.estadoNuevo === 'OBSERVADO')?.comentario).toBe('Precise el destino.');
 
       // Desde Elaborado el Creador vuelve a verificar o elimina.
@@ -359,9 +359,9 @@ describe('mockBackendInterceptor', () => {
       expect(enBandeja(diego)).toBeTrue();
       expect(cambiar(luis, 'APROBADO').error?.status).toBe(409);
 
-      // Observar del validador: vuelve a Elaborado para que la entidad lo corrija.
+      // Observar del validador: queda Observado y la entidad lo corrige y lo vuelve a verificar.
       cambiar(diego, 'OBSERVADO', 'Revise el importe.');
-      expect(estado().estado).toBe('ELABORADO');
+      expect(estado().estado).toBe('OBSERVADO');
       cambiar(lucia, 'VERIFICADO');
 
       // Validar: queda Validado, deja su fila en el historial y avisa a la DGTP.

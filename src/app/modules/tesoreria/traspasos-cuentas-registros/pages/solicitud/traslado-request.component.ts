@@ -146,7 +146,8 @@ const TEXTOS: Record<FormaSeleccion, TextosForma> = {
  * 1. Cuenta bancaria: se elige en un panel (una sola).
  * 2. Modalidad: «Por cuenta de origen» (elige orígenes y a cada uno le asigna destinos) o «Por cuenta de destino» (al
  *    revés). Cada cuenta principal es una tarjeta desplegable con sus cuentas asignadas y el importe de cada par.
- * 3. Los indicadores (orígenes, destinos y total) se arman mientras se escribe. Se admiten 1 a 1, 1 a N, N a 1 y N a N.
+ * 3. Los indicadores (orígenes, destinos y total) se arman mientras se escribe. La cuenta principal es una sola (RN-1045):
+ *    por origen, 1 a 1 o 1 a N; por destino, 1 a 1 o N a 1. Varias a varias (N a N) no existe (duda 64).
  * 4. Motivo del traslado.
  *
  * Se graban los pares origen → destino y su resumen por cuenta (`movimientos`, lo que mueve el saldo). Verificar

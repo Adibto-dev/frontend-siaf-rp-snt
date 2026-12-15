@@ -30,8 +30,7 @@ const MONEDAS: TextFieldOption[] = [{ value: 'PEN', label: 'PEN – Soles' }, { 
 const SIMBOLO: Record<MonedaSaldo, string> = { PEN: 'S/', USD: 'US$' };
 const EN_MONEDA: Record<MonedaSaldo, string> = { PEN: 'en soles', USD: 'en dólares' };
 const NOMBRE_MONEDA: Record<MonedaSaldo, string> = { PEN: 'Soles (PEN)', USD: 'Dólares (USD)' };
-/** El traslado no tiene estado Observado (el observado vuelve a Elaborado). */
-const ESTADOS_DOCUMENTO = ['ELABORADO', 'VERIFICADO', 'APROBADO', 'RECHAZADO', 'ELIMINADO'];
+const ESTADOS_DOCUMENTO = ['ELABORADO', 'VERIFICADO', 'OBSERVADO', 'APROBADO', 'RECHAZADO', 'ELIMINADO'];
 const ESTADOS_PROCESAMIENTO = ['Pendiente', 'Registrado', 'Procesado', 'Rechazado'];
 /** Colores del UI Kit, como en el detalle del registro: Pendiente amarillo, Registrado gris, Procesado verde, Rechazado rojo. */
 const TONO_PROCESAMIENTO: Record<string, StatusTagTone> = { Pendiente: 'warning', Registrado: 'default', Procesado: 'success', Rechazado: 'danger' };

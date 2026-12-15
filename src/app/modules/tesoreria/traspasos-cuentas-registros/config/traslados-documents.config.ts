@@ -106,8 +106,8 @@ export const TRASLADOS_DOCUMENTS_CONFIG: DocumentsRecordsConfig = {
   recordHistoryDocumentLabel: NOMBRE_DOCUMENTO,
   // El historial de un registro es el del documento que lo creó.
   recordHistoryKind: 'propio',
-  // MFD V2 v1.9: el traslado no queda en Observado (observar devuelve a Elaborado).
-  statusFilterOptions: [ESTADO.ELABORADO, ESTADO.VERIFICADO, ESTADO.APROBADO, ESTADO.RECHAZADO],
+  // Observar deja el documento en Observado (definición del usuario, 2026-12-15).
+  statusFilterOptions: [ESTADO.ELABORADO, ESTADO.VERIFICADO, ESTADO.OBSERVADO, ESTADO.APROBADO, ESTADO.RECHAZADO],
   actionTypeFilterOptions: ['Creación'],
   filterCampoOptions,
   filterValorOptions,
