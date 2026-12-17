@@ -664,9 +664,8 @@ export class SaldosInicialesRequestComponent implements OnInit, ConSalidaProtegi
       const nombre = h?.creador ? `${h.creador.nombres} ${h.creador.apellidoPaterno} ${h.creador.apellidoMaterno}` : '';
       return { label, actionBy: nombre.toUpperCase(), date: h ? new Date(h.createdAt).toLocaleString('es-PE') : '' };
     };
-    const tercero = this.estado() === 'OBSERVADO'
-      ? quien('OBSERVADO', 'Observado por')
-      : this.estado() === 'RECHAZADO' ? quien('RECHAZADO', 'Rechazado por') : quien('APROBADO', 'Aprobado por');
+    // Observar no es una firma (queda en el historial): el último paso es la aprobación, salvo un rechazo.
+    const tercero = this.estado() === 'RECHAZADO' ? quien('RECHAZADO', 'Rechazado por') : quien('APROBADO', 'Aprobado por');
     return [quien('ELABORADO', 'Elaborado por'), quien('VERIFICADO', 'Verificado por'), tercero];
   });
 

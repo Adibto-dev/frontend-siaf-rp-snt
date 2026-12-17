@@ -196,6 +196,7 @@ export type SelectionMode = 'single' | 'multiple';
               [ariaLabel]="searchPlaceholder"
               [showFilter]="showFilters"
               [filterActive]="filtrosVisibles()"
+              [filterCount]="filterCount ?? filterChips.length"
               [showMore]="false"
               [live]="true"
               (valueChange)="searchChange.emit($event)"
@@ -458,6 +459,8 @@ export class SelectionSideNavComponent<T = Record<string, unknown>> implements O
   @Output() filtersCleared = new EventEmitter<void>();
   /** Filtros aplicados: bajo el buscador, como etiquetas con su × y «Limpiar todos» (`siaf-consultas-filtros-chips`). */
   @Input() filterChips: FiltroChip[] = [];
+  /** Contador del ícono del embudo; por defecto, la cantidad de etiquetas de filtros aplicados. */
+  @Input() filterCount: number | null = null;
   /** × de una etiqueta: el `key` del filtro que se quita. */
   @Output() filterRemoved = new EventEmitter<string>();
   /** «Limpiar todos» de las etiquetas: quita los filtros aplicados (no el texto del buscador). */

@@ -340,8 +340,19 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
    * Cuentas por ID con el saldo a mostrar y validar. En un documento Aprobado el saldo ya se movió: se muestra el de
    * antes de aplicarlo (si no, el débito se restaría dos veces y saldría un «Saldo insuficiente» falso).
    */
+  /**
+   * Estado del documento cuando se cargaron los saldos. Solo si ya estaba Aprobado traen el movimiento aplicado; si se
+   * aprobó con la pantalla abierta, los saldos son de antes y no hay que descontarlo (2026-12-16: el destino salía
+   * restado y el origen sumado). Al aprobar se vuelven a pedir.
+   */
+  private readonly estadoLibretas = signal<string | null>(null);
+  private readonly recargarAlAprobar = effect(() => {
+    const estado = this.estado();
+    const cargado = this.estadoLibretas();
+    if (estado === 'APROBADO' && cargado && cargado !== 'APROBADO') untracked(() => this.cargarLibretas(this.cuentaBancaria()));
+  });
   private readonly libretaPorId = computed(() => {
-    const movimientos = this.estado() === 'APROBADO' ? this.solicitud()?.detalleTraslado?.movimientos ?? [] : [];
+    const movimientos = this.estado() === 'APROBADO' && this.estadoLibretas() === 'APROBADO' ? this.solicitud()?.detalleTraslado?.movimientos ?? [] : [];
     const libretas = movimientos.length ? conSaldoPrevio(this.libretas(), movimientos) : this.libretas();
     return new Map(libretas.map((l) => [l.idCorrelativo, l]));
   });
@@ -379,8 +390,8 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
       tooltip: (l) => textoFuenteSubfuente(l.idCorrelativo),
     },
     { key: 'concepto', label: 'Concepto', widthClass: 'w-[220px]', group: 'Cuenta de registro', render: (l) => nombreConcepto(l.idCorrelativo) },
-    // Saldo contable en la moneda de la cuenta; si no se obtiene, «no disponible» (nunca 0).
-    { key: 'saldoDisponible', label: ABREVIATURAS.importeCuenta.abreviatura, widthClass: 'w-[170px]', cellClass: 'text-right', group: 'Saldo contable', render: (l) => (Number.isFinite(l.saldoDisponible) ? formatoImporte(l.saldoDisponible) : 'no disponible') },
+    // Saldo en la moneda de la cuenta; si no se obtiene, «no disponible» (nunca 0).
+    { key: 'saldoDisponible', label: ABREVIATURAS.importeCuenta.abreviatura, widthClass: 'w-[170px]', cellClass: 'text-right', group: 'Saldo', render: (l) => (Number.isFinite(l.saldoDisponible) ? formatoImporte(l.saldoDisponible) : 'no disponible') },
   ]).filter((c) => this.mostrarFuenteFinanciamiento || (c.key !== 'fuenteFinanciamiento' && c.key !== 'concepto'));
   /** Destino: las mismas columnas que el origen, sin el Clasificador Institucional (solo se usa para filtrar). */
   private readonly columnasDestino: SelectionColumn<LibretaSaldo>[] = this.columnasOrigen.map((c) =>
@@ -554,9 +565,9 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
       const nombre = h?.creador ? `${h.creador.nombres} ${h.creador.apellidoPaterno} ${h.creador.apellidoMaterno}`.trim() : '';
       return { label, actionBy: nombre.toUpperCase(), date: h ? new Date(h.createdAt).toLocaleString('es-PE') : '' };
     };
-    const tercero = this.estado() === 'OBSERVADO' || this.devueltoPorObservacion()
-      ? quien('OBSERVADO', 'Observado por')
-      : this.estado() === 'RECHAZADO' ? quien('RECHAZADO', 'Rechazado por') : quien('APROBADO', 'Aprobado por');
+    // La trazabilidad muestra las firmas del flujo: observar no es una firma (queda en el historial), así que el último
+    // paso es siempre la aprobación, vacía hasta que ocurra; solo un rechazo la reemplaza.
+    const tercero = this.estado() === 'RECHAZADO' ? quien('RECHAZADO', 'Rechazado por') : quien('APROBADO', 'Aprobado por');
     return [quien('ELABORADO', 'Elaborado por'), quien('VERIFICADO', 'Verificado por'), tercero];
   });
 
@@ -1150,8 +1161,9 @@ Esta acción no se puede deshacer.`;
   private cargarLibretas(numero: string): void {
     if (!numero) { this.libretas.set([]); return; }
     this.cargandoLibretas.set(true);
+    const estadoAlPedir = this.estado();
     this.trasladosApi.listarLibretas(numero).subscribe({
-      next: (libretas) => { this.libretas.set(libretas); this.cargandoLibretas.set(false); },
+      next: (libretas) => { this.libretas.set(libretas); this.estadoLibretas.set(estadoAlPedir); this.cargandoLibretas.set(false); },
       error: () => this.cargandoLibretas.set(false),
     });
   }

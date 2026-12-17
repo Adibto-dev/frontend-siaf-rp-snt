@@ -42,3 +42,14 @@ export function soloConsulta(
   if (creadoraId && creadoraId !== usuario.entidadId) return true;
   return rol === 'approver' && usuario.entidadId !== ENTIDAD_DGTP_ID;
 }
+
+/** El usuario es de la DGTP (MEF): ve las cuentas bancarias completas. */
+export function esUsuarioDgtp(usuario: { entidadId?: string | null }): boolean {
+  return usuario.entidadId === ENTIDAD_DGTP_ID;
+}
+
+/** Número de cuenta bancaria oculto para entidades y UE: solo los últimos 4 dígitos («•••• 0003»). */
+export function cuentaOculta(numero: string | null | undefined): string {
+  const digitos = (numero ?? '').replace(/\D/g, '');
+  return digitos ? `•••• ${digitos.slice(-4)}` : '—';
+}

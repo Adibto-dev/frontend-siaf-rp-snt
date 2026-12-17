@@ -60,7 +60,7 @@ import { NOMBRES_ANTERIORES, USUARIOS_DEMO, UsuarioDemo } from './usuarios-demo'
  */
 
 const CLAVE = 'taller-siaf-rp:datos';
-const VERSION = 59;
+const VERSION = 62;
 
 export interface NotificacionMock extends NotificacionResponse {
   /** Destinatario: un usuario puntual o, si no hay, todos los perfiles con este rol. */
@@ -961,7 +961,7 @@ export function registrarAsignacion(datos: DatosTaller, s: SolicitudResponse, fe
 interface SemillaAsignacion {
   creada: string;
   estado: 'ELABORADO' | 'VERIFICADO' | 'VALIDADO' | 'OBSERVADO' | 'RECHAZADO' | 'APROBADO';
-  /** Formato de la entidad (PCM): lo crea Lucía y lo valida Diego antes de la DGTP. */
+  /** Formato de la entidad (PCM): lo crea Lucía y lo valida Renato (DGTP) antes del aprobador. */
   entidad?: boolean;
   cuenta: string;
   periodicidad: Periodicidad;
@@ -988,21 +988,22 @@ const SEMILLAS_ASIGNACION: SemillaAsignacion[] = [
     origen: '0000090233', destinos: [['0000004026', 10000], ['0000017725', 5000], ['0000000317', 5000]], justificacion: 'Asignar lo recaudado en octubre a tres cuentas de registro.' },
   { creada: '2026-11-12', estado: 'ELABORADO', cuenta: CUT, periodicidad: { tipo: 'semestral', anio: 2026, semestre: 2 },
     origen: '0000017729', destinos: [['0000017715', 12000]], justificacion: 'Asignación del segundo semestre de donaciones y transferencias.' },
-  // PCM: uno verificado que espera la validación de Diego y uno validado que espera a la DGTP.
+  // PCM: uno verificado que espera la validación de Renato (sin origen: lo completa él, 2026-12-16) y uno validado
+  // con el origen ya completado que espera al aprobador.
   { creada: '2026-11-20', estado: 'VERIFICADO', entidad: true, cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
-    origen: '0000090233', destinos: [['0000017725', 3000]], justificacion: 'Asignar lo recaudado por la entidad en octubre a su cuenta de registro.' },
+    origen: '', destinos: [['0000017725', 3000]], justificacion: 'Asignar lo recaudado por la entidad en octubre a su cuenta de registro.' },
   { creada: '2026-11-24', estado: 'VALIDADO', entidad: true, cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
     origen: '0000017715', destinos: [['0000004026', 2500]], justificacion: 'Asignar lo recaudado por la entidad en noviembre a su cuenta de registro.' },
 ];
 
-/** Entidad, unidad, creador y validador de los formatos de entidad de ejemplo (perfiles de Lucía y Diego). */
+/** Entidad, unidad, creador y validador de los formatos de entidad de ejemplo (Lucía y Renato, de la DGTP). */
 function contextoEntidad() {
   const lucia = USUARIOS_DEMO.find((u) => u.id === 'usr-lucia')!;
-  const diego = USUARIOS_DEMO.find((u) => u.id === 'usr-diego')!;
+  const validador = USUARIOS_DEMO.find((u) => u.id === 'usr-renato')!;
   const p = lucia.perfiles[0];
   return {
     lucia,
-    diego,
+    validador,
     entidadCreadora: { id: p.entidadId ?? '', codMef: p.entidadCodigo ?? '', siglas: p.entidadSiglas ?? '', nombre: p.entidad ?? '' },
     unidadCreadora: { id: p.unidadId ?? '', sigla: p.unidadSigla ?? '', nombre: p.unidad ?? '' },
   };
@@ -1022,7 +1023,7 @@ function crearAsignaciones(datos: DatosTaller): void {
     ];
     if (semilla.estado !== 'ELABORADO') historial.push(filaHistorial(datos, 'ELABORADO', 'VERIFICADO', enFecha(semilla.creada, 10, 1), creador, ROL_CREADOR));
     if (semilla.estado === 'VALIDADO') {
-      historial.push(filaHistorial(datos, 'VERIFICADO', 'VALIDADO', enFecha(semilla.creada, 11, 2), ent.diego, ROL_VALIDADOR));
+      historial.push(filaHistorial(datos, 'VERIFICADO', 'VALIDADO', enFecha(semilla.creada, 11, 2), ent.validador, ROL_VALIDADOR));
     } else if (semilla.estado !== 'ELABORADO' && semilla.estado !== 'VERIFICADO') {
       historial.push(filaHistorial(datos, 'VERIFICADO', semilla.estado, enFecha(semilla.creada, 11, 2), luis, ROL_APROBADOR, semilla.comentario ?? null));
     }
@@ -1051,7 +1052,7 @@ function crearAsignaciones(datos: DatosTaller): void {
         movimientos: movimientosAsignacion(semilla.origen, asignaciones),
         asignaciones,
         // PROPUESTA: clasificador de ingresos de ejemplo según el recurso de la semilla.
-        clasificadorIngreso: /FONCOR/.test(semilla.justificacion) ? '1.4.1.4.2.1' : /FONCOMUN/.test(semilla.justificacion) ? '1.4.1.4.1.1' : '1.1.5.1.2.1',
+        clasificadoresIngreso: [/FONCOR/.test(semilla.justificacion) ? '1.4.1.4.2.1' : /FONCOMUN/.test(semilla.justificacion) ? '1.4.1.4.1.1' : '1.1.5.1.2.1'],
       },
       sustentos: [],
       historialEstados: historial,

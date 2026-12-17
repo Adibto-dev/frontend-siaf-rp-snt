@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, HostListe
 import { FocoDirective } from '../../ui/foco/foco.directive';
 import { MenuComponent, MenuItem } from '../../ui/menu/menu.component';
 import { TagComponent } from '../../ui/tag/tag.component';
+import { TooltipDirective } from '../../ui/tooltip/tooltip.directive';
 import { IconComponent } from '../../ui/icon/icon.component';
 
 /** Con más opciones que esto, la píldora muestra un buscador sobre el menú. */
@@ -42,8 +43,10 @@ export interface FilterPillOption {
  * - Cuando el valor elegido debe verse en la propia píldora («Estado: Aprobado») y limpiarse con su ×.
  * @evitar
  * - Para condiciones compuestas (campo, condición y valor): `siaf-custom-filter`.
- * - Para elegir varias opciones a la vez: la píldora guarda un solo valor; usar `siaf-input` con
- *   `type="select-multiple"`.
+ * - Para elegir varias opciones en un formulario: `siaf-input` con `type="select-multiple"`. En una barra de filtros
+ *   rápidos, la píldora con `multiple` (menú con casillas, «Concepto: 2 seleccionados»).
+ * - Para esconder un filtro que todavía no aplica: dejarlo visible con `disabled` y explicarlo con `disabledHint` (la
+ *   barra no cambia de tamaño).
  * - Como campo de formulario con etiqueta y error: `siaf-input` con `type="select"`.
  * @teclado
  * - **Tab**: enfoca la píldora; con un valor elegido, también su × («Quitar filtro …»).
@@ -69,19 +72,24 @@ export interface FilterPillOption {
 @Component({
   selector: 'siaf-filter-pill',
   standalone: true,
-  imports: [FocoDirective, IconComponent, MenuComponent, TagComponent],
+  imports: [FocoDirective, IconComponent, MenuComponent, TagComponent, TooltipDirective],
   template: `
     <div class="relative inline-flex">
+      <!-- Deshabilitada: el botón no recibe el cursor; una capa encima muestra por qué. -->
+      @if (disabled && disabledHint) {
+        <span class="absolute inset-0 z-10 cursor-not-allowed" [siafTooltip]="disabledHint" tooltipMode="always"></span>
+      }
       <!-- Figma «Filter tags»: siaf-tag filter. Con valor, la × (botón aparte) reemplaza a la flecha. -->
       <siaf-tag
         variant="filter"
-        [selected]="!!selectedValue"
+        [selected]="tieneValor"
+        [disabled]="disabled"
         [expanded]="menuOpen()"
-        [removable]="!!selectedValue"
+        [removable]="tieneValor && !disabled"
         [removeLabel]="'Quitar filtro ' + label"
         (clicked)="toggleMenu()"
         (removed)="clear($event)"
-      >{{ selectedValue ? label + ': ' + selectedLabel : label }}</siaf-tag>
+      >{{ tieneValor ? label + ': ' + selectedLabel : label }}</siaf-tag>
 
       @if (menuOpen()) {
         <button
@@ -117,14 +125,14 @@ export interface FilterPillOption {
               </div>
               @if (menuItems.length) {
                 <div>
-                  <siaf-menu density="compact" [integrado]="true" [width]="400" [maxHeight]="maxHeight" [ariaLabel]="label" [items]="menuItems" [selectedValue]="selectedValue || null" (selected)="select($event)" (closed)="closeMenu()" />
+                  <siaf-menu density="compact" [integrado]="true" [width]="400" [maxHeight]="maxHeight" [ariaLabel]="label" [items]="menuItems" [leading]="multiple ? 'checkbox' : 'none'" [selectedValue]="selectedValue || null" [selectedValues]="selectedValues" (selected)="select($event)" (closed)="closeMenu()" />
                 </div>
               } @else {
                 <p class="siaf-text-body-2 m-0 px-siaf-md py-siaf-sm text-[var(--sys-color-text-neutral-medium)]" role="status">Sin resultados</p>
               }
             </div>
           } @else {
-            <siaf-menu density="compact" [width]="320" [maxHeight]="maxHeight" [ariaLabel]="label" [items]="menuItems" [selectedValue]="selectedValue || null" (selected)="select($event)" (closed)="closeMenu()" />
+            <siaf-menu density="compact" [width]="320" [maxHeight]="maxHeight" [ariaLabel]="label" [items]="menuItems" [leading]="multiple ? 'checkbox' : 'none'" [selectedValue]="selectedValue || null" [selectedValues]="selectedValues" (selected)="select($event)" (closed)="closeMenu()" />
           }
         </div>
       }
@@ -150,6 +158,16 @@ export class FilterPillComponent {
    * Buscador sobre las opciones. `null` (por defecto): se muestra solo cuando hay más de `UMBRAL_BUSCADOR` opciones.
    */
   @Input() searchable: boolean | null = null;
+  /** Varias opciones a la vez: menú con casillas; el valor va en `selectedValues` y el menú sigue abierto al marcar. */
+  @Input() multiple = false;
+  /** Valores marcados con `multiple`. */
+  @Input() selectedValues: string[] = [];
+  /** Emite los valores marcados con `multiple` ([] al limpiar). */
+  @Output() selectedValuesChange = new EventEmitter<string[]>();
+  /** Deshabilitada pero visible: no abre el menú y muestra `disabledHint` al pasar el cursor. */
+  @Input() disabled = false;
+  /** Por qué está deshabilitada (tooltip). */
+  @Input() disabledHint = '';
   /** Alto máximo del menú en px: con más opciones, la lista se desplaza. */
   @Input() maxHeight = 280;
 
@@ -168,8 +186,17 @@ export class FilterPillComponent {
     return this.options.map(o => (typeof o === 'string' ? { label: o, value: o } : o));
   }
 
-  /** Devuelve la `label` de la opción seleccionada (o el value si no se encuentra). */
+  get tieneValor(): boolean {
+    return this.multiple ? this.selectedValues.length > 0 : !!this.selectedValue;
+  }
+
+  /** Devuelve la `label` de la opción seleccionada (o el value si no se encuentra). Con varias, «N seleccionados». */
   get selectedLabel(): string {
+    if (this.multiple) {
+      if (this.selectedValues.length !== 1) return this.selectedValues.length ? `${this.selectedValues.length} seleccionados` : '';
+      const uno = this.resolvedOptions.find(o => o.value === this.selectedValues[0]);
+      return uno?.label ?? this.selectedValues[0];
+    }
     if (!this.selectedValue) return '';
     const found = this.resolvedOptions.find(o => o.value === this.selectedValue);
     return found?.label ?? this.selectedValue;
@@ -185,6 +212,7 @@ export class FilterPillComponent {
 
   /** Abre o cierra. Al abrir, siafFoco lleva el foco a la primera opción; al cerrar, lo devuelve a la píldora. */
   toggleMenu(): void {
+    if (this.disabled) return;
     this.busqueda.set('');
     this.menuOpen.update(v => !v);
   }
@@ -195,6 +223,11 @@ export class FilterPillComponent {
   }
 
   select(value: string): void {
+    if (this.multiple) {
+      const marcados = this.selectedValues.includes(value) ? this.selectedValues.filter(v => v !== value) : [...this.selectedValues, value];
+      this.selectedValuesChange.emit(marcados);
+      return;
+    }
     this.selectedValueChange.emit(value);
     this.closeMenu();
     this.enfocarPildora();
@@ -203,7 +236,8 @@ export class FilterPillComponent {
   clear(event?: Event): void {
     event?.stopPropagation();
     event?.preventDefault();
-    this.selectedValueChange.emit('');
+    if (this.multiple) this.selectedValuesChange.emit([]);
+    else this.selectedValueChange.emit('');
     this.closeMenu();
     this.enfocarPildora();
   }

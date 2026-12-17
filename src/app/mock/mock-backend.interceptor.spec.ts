@@ -263,7 +263,7 @@ describe('mockBackendInterceptor', () => {
         cuentaBancaria: CUT,
         periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
         movimientos: movimientosAsignacion(origen, asignaciones),
-        clasificadorIngreso: '1.4.1.4.1.1',
+        clasificadoresIngreso: ['1.4.1.4.1.1'],
         asignaciones,
         ...extra,
       };
@@ -335,14 +335,17 @@ describe('mockBackendInterceptor', () => {
       expect(ajeno.error?.status).toBe(403);
       expect(esperar(http.post(`${API}/solicitudes/${deLaEntidad}/asignacion`, datos(origen.idCorrelativo, [[destino.idCorrelativo, 5]]), { headers: ana })).error?.status).toBe(403);
 
-      // El validador de la entidad no evalúa los formatos de la DGTP.
+      // El validador de la DGTP no evalúa los formatos de la DGTP: van directo del creador al aprobador.
+      const renato = entrar('42617385');
+      expect(esperar(http.patch(`${API}/solicitudes/${deLaDgtp}/estado`, { estadoNuevo: 'RECHAZADO', comentario: 'x' }, { headers: renato })).error?.status).toBe(403);
+      // El visualizador de la entidad solo consulta.
       const diego = entrar('47205319');
-      expect(esperar(http.patch(`${API}/solicitudes/${deLaDgtp}/estado`, { estadoNuevo: 'RECHAZADO', comentario: 'x' }, { headers: diego })).error?.status).toBe(403);
+      expect(esperar(http.patch(`${API}/solicitudes/${deLaEntidad}/estado`, { estadoNuevo: 'RECHAZADO', comentario: 'x' }, { headers: diego })).error).toBeDefined();
     }));
 
-    it('el formato de una entidad lo valida su validador antes de que la DGTP lo apruebe (MSG-101)', fakeAsync(() => {
+    it('el formato de una entidad lo valida el validador de la DGTP antes de que el aprobador lo apruebe (MSG-101)', fakeAsync(() => {
       const lucia = entrar('43718520');
-      const diego = entrar('47205319');
+      const diego = entrar('42617385');
       const luis = entrar('70318246');
       const [origen, destino] = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: lucia })).valor!;
       const id = crearAsignacion(lucia, datos(origen.idCorrelativo, [[destino.idCorrelativo, 10]]));
@@ -364,14 +367,19 @@ describe('mockBackendInterceptor', () => {
       expect(estado().estado).toBe('OBSERVADO');
       cambiar(lucia, 'VERIFICADO');
 
-      // Validar: queda Validado, deja su fila en el historial y avisa a la DGTP.
-      expect(cambiar(diego, 'VALIDADO').error).toBeUndefined();
+      // Validar exige la cuenta de origen, que completa el validador de la DGTP (2026-12-16).
+      expect(cambiar(diego, 'VALIDADO').error?.status).toBe(400);
+      const validar = esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VALIDADO', origenAsignacion: origen.idCorrelativo }, { headers: diego }));
+      expect(validar.error).toBeUndefined();
+      // Queda Validado con el origen grabado, deja su fila en el historial y avisa a la DGTP.
       expect(estado().estado).toBe('VALIDADO');
+      expect(estado().detalleAsignacion?.movimientos.find((m) => m.naturaleza === 'Débito')?.idCorrelativo).toBe(origen.idCorrelativo);
       expect(estado().historialEstados?.some((h) => h.estadoNuevo === 'VALIDADO')).toBeTrue();
       const avisos = esperar(http.get<{ mensaje: string }[]>(`${API}/notificaciones`, { headers: luis })).valor!;
-      expect(avisos.some((n) => n.mensaje.includes('ha sido validado y remitido correctamente a la DGTP'))).toBeTrue();
-      const avisosDiego = esperar(http.get<{ mensaje: string }[]>(`${API}/notificaciones`, { headers: diego })).valor!;
-      expect(avisosDiego.some((n) => n.mensaje.includes('ha sido validado y remitido'))).toBeFalse();
+      expect(avisos.some((n) => n.mensaje.includes('ha sido validado y espera su aprobación'))).toBeTrue();
+      const avisosValidador = esperar(http.get<{ mensaje: string }[]>(`${API}/notificaciones`, { headers: diego })).valor!;
+      expect(avisosValidador.some((n) => n.mensaje.includes('ha sido validado'))).toBeFalse();
+      expect(avisosValidador.some((n) => n.mensaje.includes('espera su validación'))).toBeTrue();
 
       // La DGTP aprueba el validado; el validador ya no actúa.
       expect(cambiar(diego, 'RECHAZADO', 'x').error?.status).toBe(409);

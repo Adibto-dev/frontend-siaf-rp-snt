@@ -264,13 +264,24 @@ const MODAL_PRESETS: Record<Exclude<ModalVariant, "custom">, ModalPreset> = {
               </h2>
             }
 
-            @if (resolvedDescription) {
-              <p
-                [id]="descriptionId"
-                class="siaf-text-body-2 w-full whitespace-pre-line text-[var(--sys-color-text-neutral-medium)]"
-              >
-                {{ resolvedDescription }}
-              </p>
+            <!-- Descripción y dato destacado (p. ej. la cuenta que se graba) van juntos, como una sola frase. -->
+            @if (resolvedDescription || descriptionHighlight) {
+              <div class="flex w-full flex-col items-center gap-siaf-xxs">
+                @if (resolvedDescription) {
+                  <p
+                    [id]="descriptionId"
+                    class="siaf-text-body-2 m-0 w-full whitespace-pre-line text-[var(--sys-color-text-neutral-medium)]"
+                  >
+                    {{ resolvedDescription }}
+                  </p>
+                }
+                @if (descriptionHighlight) {
+                  <p class="siaf-text-body-2-bold m-0 w-full text-text">{{ descriptionHighlight }}</p>
+                }
+              </div>
+            }
+            @if (descriptionNote) {
+              <p class="siaf-text-body-2 m-0 w-full whitespace-pre-line text-[var(--sys-color-text-neutral-medium)]">{{ descriptionNote }}</p>
             }
           </div>
 
@@ -326,6 +337,10 @@ export class ModalComponent implements OnChanges {
   @Input() variant: ModalVariant = "custom";
   @Input() title = "";
   @Input() description = "";
+  /** Dato que se destaca en negrita, en su propia línea debajo de la descripción. */
+  @Input() descriptionHighlight = "";
+  /** Texto que sigue al dato destacado. */
+  @Input() descriptionNote = "";
   @Input() icon = "";
   @Input() illustrationSrc = "";
   @Input() cancelLabel = "Cancelar";

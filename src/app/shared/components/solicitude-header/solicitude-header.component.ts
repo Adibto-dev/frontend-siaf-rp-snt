@@ -374,7 +374,7 @@ const MOBILE_PRIMARY_ACTION_CLASS =
             <siaf-button [variant]="resolvedEditVariant" size="md" icon="edit" (click)="edited.emit()">{{ editLabel }}</siaf-button>
           }
           @if (resolvedShowApprove) {
-            <siaf-button size="md" icon="inventory" (click)="approved.emit()">{{ approveLabel }}</siaf-button>
+            <siaf-button size="md" icon="inventory" [disabled]="approveDisabled" [disabledReason]="approveDisabled ? approveDisabledReason : ''" (click)="approved.emit()">{{ approveLabel }}</siaf-button>
           }
           @if (resolvedShowVerify) {
             <siaf-button size="md" icon="task_alt" [disabled]="verifyDisabled" [disabledReason]="motivoVerificar" (click)="verified.emit()">{{ verifyLabel }}</siaf-button>
@@ -460,6 +460,10 @@ export class SolicitudeHeaderComponent {
   @Input() editLabel = 'Editar';
   @Input() verifyLabel = 'Verificar';
   @Input() approveLabel = 'Aprobar';
+  /** Aprobar (o su variante, p. ej. «Validar») deshabilitado; Observar y Rechazar siguen disponibles. */
+  @Input() approveDisabled = false;
+  /** Motivo que explica el botón Aprobar deshabilitado (tooltip). */
+  @Input() approveDisabledReason = '';
   @Input() observeLabel = 'Observar';
   @Input() rejectLabel = 'Rechazar';
 
@@ -581,7 +585,7 @@ export class SolicitudeHeaderComponent {
     add(this.resolvedShowObserve, this.observeLabel, 'assignment_late', 'secondary', false, this.observed);
     add(this.resolvedShowDelete, this.deleteLabel, 'delete', 'secondary', this.resolvedDeleteDisabled, this.deleted);
     add(this.resolvedShowEdit, this.editLabel, 'edit', this.resolvedEditVariant, false, this.edited);
-    add(this.resolvedShowApprove, this.approveLabel, 'inventory', 'accent', false, this.approved);
+    add(this.resolvedShowApprove, this.approveLabel, 'inventory', 'accent', this.approveDisabled, this.approved, this.approveDisabled ? this.approveDisabledReason : '');
     add(this.resolvedShowVerify, this.verifyLabel, 'task_alt', 'accent', this.verifyDisabled, this.verified, this.motivoVerificar);
     return actions;
   }

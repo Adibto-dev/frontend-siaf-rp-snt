@@ -33,6 +33,8 @@ export type Permission =
   | 'document.verify'
   | 'document.review'
   | 'document.approve'
+  // Validar los formatos de Asignación financiera de entidades y UE (validador de la DGTP)
+  | 'document.validate'
   | 'document.observe'
   | 'document.reject'
   | 'document.annul'

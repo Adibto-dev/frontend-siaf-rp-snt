@@ -33,8 +33,11 @@ los datos iniciales.
 | Mateo Flores Gutiérrez | `dgtp-aprobador@mef.gob.pe` | DGTP | Aprobador | Aprobar, observar (con comentario) o rechazar lo verificado |
 | Valentina Espinoza Rojas | `dgtp-visualizador@mef.gob.pe` | DGTP | Visualizador de documentos | Solo consulta: ve documentos y registros de todos los procesos, sin ninguna acción ni notificaciones |
 | Santiago Castillo Vargas | `dgtp-autorizador@mef.gob.pe` | DGTP | Creador autorizador | Crea y autoriza (sin aprobador) los documentos de autorización excepcional (RAUT); los demás perfiles solo los consultan |
-| Lucía Huamán Quispe | `entidad-creador@mef.gob.pe` | Entidad (Presidencia del Consejo de Ministros) | Creador | Registra y verifica el formato de Asignación financiera de su entidad; lo valida Diego antes de la DGTP |
-| Diego Paredes Salazar | `entidad-validador@mef.gob.pe` | Entidad (Presidencia del Consejo de Ministros) | Validador | Valida, observa o rechaza los formatos de Asignación financiera Verificados de su entidad; los Validados pasan a la DGTP. Ve todos los demás en consulta |
+| Renato Salinas Cárdenas | `dgtp-validador@mef.gob.pe` | DGTP | Validador | Valida, observa o rechaza los formatos de Asignación financiera Verificados de las entidades y UE; los Validados los aprueba Mateo. Los formatos de la DGTP van directo del creador al aprobador |
+| Lucía Huamán Quispe | `entidad-creador@mef.gob.pe` | Entidad (Presidencia del Consejo de Ministros) | Creador | Registra y verifica el formato de Asignación financiera de su entidad; lo valida Renato (DGTP) |
+| Diego Paredes Salazar | `entidad-visualizador@mef.gob.pe` | Entidad (Presidencia del Consejo de Ministros) | Visualizador | Solo consulta |
+| Camila Rojas Medina | `ue-creador@mef.gob.pe` | UE (MINCETUR) | Creador | Registra y verifica el formato de Asignación financiera de su UE; lo valida Renato (DGTP) |
+| Andrés Chávez Torres | `ue-visualizador@mef.gob.pe` | UE (MINCETUR) | Visualizador | Solo consulta |
 
 «Olvidé mi contraseña» también funciona: con el correo de un usuario (por ejemplo `dgtp-creador@mef.gob.pe`) el código de
 verificación es `654321`.

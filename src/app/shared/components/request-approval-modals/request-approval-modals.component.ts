@@ -65,6 +65,7 @@ import { SnackbarComponent, SnackbarVariant } from '../../ui/snackbar/snackbar.c
     <siaf-modal
       variant="save"
       [open]="saveOpen"
+      [description]="requestNumber ? '' : 'Al confirmar, se asignará un número a la solicitud y su estado cambiará a Elaborado.'"
       confirmVariant="primary"
       confirmLabel="Aceptar"
       cancelLabel="Cancelar"
@@ -104,6 +105,8 @@ import { SnackbarComponent, SnackbarVariant } from '../../ui/snackbar/snackbar.c
       [open]="approveOpen"
       [title]="approveTitle"
       [description]="approveDescription"
+      [descriptionHighlight]="approveHighlight"
+      [descriptionNote]="approveNote"
       confirmVariant="primary"
       [showIllustration]="true"
       [confirmDisabled]="saving"
@@ -118,7 +121,7 @@ import { SnackbarComponent, SnackbarVariant } from '../../ui/snackbar/snackbar.c
       confirmVariant="primary"
       [showIllustration]="true"
       [reason]="reason"
-      reasonLabel="Descripción de la observación"
+      reasonLabel="Comentario de la observación"
       [reasonMaxLength]="200"
       [confirmDisabled]="saving || reason.trim().length === 0"
       (reasonChange)="reasonChange.emit($event)"
@@ -133,14 +136,10 @@ import { SnackbarComponent, SnackbarVariant } from '../../ui/snackbar/snackbar.c
       confirmVariant="primary"
       [showIllustration]="true"
       [reason]="reason"
-      [reasonType]="rejectReasonType"
-      reasonTypeLabel="Motivo de rechazo"
-      reasonLabel="Descripción del motivo de rechazo"
-      [reasonTypeOptions]="rejectReasonTypeOptions"
+      reasonLabel="Comentario del rechazo"
       [reasonMaxLength]="200"
       [confirmDisabled]="saving || reason.trim().length === 0"
       (reasonChange)="reasonChange.emit($event)"
-      (reasonTypeChange)="rejectReasonTypeChange.emit($event)"
       (canceled)="approvalClosed.emit()"
       (closed)="approvalClosed.emit()"
       (confirmed)="rejectConfirmed.emit()"
@@ -201,6 +200,10 @@ export class RequestApprovalModalsComponent {
   /** Título y texto del modal de aprobar; vacíos, los del preset («¿Aprobar solicitud?»). Para validar, «¿Validar formato?». */
   @Input() approveTitle = '';
   @Input() approveDescription = '';
+  /** Dato destacado del modal de aprobar (en negrita, en su propia línea). */
+  @Input() approveHighlight = '';
+  /** Texto que sigue al dato destacado. */
+  @Input() approveNote = '';
 
   // ── Confirmaciones ──
   @Output() saveConfirmed = new EventEmitter<void>();

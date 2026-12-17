@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, signal } from '@angular/core';
 
+import { BadgeComponent } from '../../ui/badge/badge.component';
 import { IconComponent } from '../../ui/icon/icon.component';
 import { TextFieldComponent } from '../../ui/text-field/text-field.component';
 
@@ -58,7 +59,7 @@ import { TextFieldComponent } from '../../ui/text-field/text-field.component';
 @Component({
   selector: 'siaf-form-table-search',
   standalone: true,
-  imports: [IconComponent, TextFieldComponent],
+  imports: [BadgeComponent, IconComponent, TextFieldComponent],
   template: `
     <div class="flex w-full items-start gap-siaf-md">
       <!-- Campo del design system: etiqueta flotante y borde de éxito, igual
@@ -96,16 +97,19 @@ import { TextFieldComponent } from '../../ui/text-field/text-field.component';
       <div class="flex shrink-0 items-start gap-siaf-xs">
         @if (showFilter) {
         <button
-          class="inline-flex size-10 items-center justify-center rounded-siaf-md text-text transition hover:bg-surface-muted active:bg-[var(--sys-color-bg-states-dark-pressed)] disabled:cursor-not-allowed disabled:text-[var(--sys-color-text-neutral-disabled)] disabled:hover:bg-transparent focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sys-color-border-states-focus)]"
+          class="relative inline-flex size-10 items-center justify-center rounded-siaf-md text-text transition hover:bg-surface-muted active:bg-[var(--sys-color-bg-states-dark-pressed)] disabled:cursor-not-allowed disabled:text-[var(--sys-color-text-neutral-disabled)] disabled:hover:bg-transparent focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sys-color-border-states-focus)]"
           type="button"
           [class.bg-[var(--sys-color-bg-states-light-selected)]]="filterActive"
           [class.text-brand-primary]="filterActive"
-          [attr.aria-label]="filterLabel"
+          [attr.aria-label]="filterCount ? filterLabel + ' (' + filterCount + ' activos)' : filterLabel"
           [attr.aria-pressed]="filterActive"
           [disabled]="disabled"
           (click)="filter.emit()"
         >
           <siaf-icon name="filter_list" [size]="24" />
+          @if (filterCount) {
+            <siaf-badge class="pointer-events-none absolute -right-1 -top-1" color="primary" [label]="filterCount" aria-hidden="true" />
+          }
         </button>
         }
         @if (showMore) {
@@ -152,6 +156,8 @@ export class FormTableSearchComponent implements OnChanges {
   @Input() showFilter = true;
   /** Botón Filtrar resaltado: su panel de filtros está abierto. */
   @Input() filterActive = false;
+  /** Filtros aplicados: el ícono del embudo los cuenta con un `siaf-badge` (0 = sin contador). */
+  @Input() filterCount = 0;
   /** Muestra el segundo botón (Más opciones o Columnas). */
   @Input() showMore = true;
   /**

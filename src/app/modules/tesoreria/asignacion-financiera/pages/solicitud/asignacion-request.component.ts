@@ -1,5 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
+import { RadioComponent, type RadioOption } from '../../../../../shared/ui/radio/radio.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Observable } from 'rxjs';
 import { map, switchMap } from 'rxjs/operators';
@@ -70,7 +72,7 @@ import { CLASIFICADORES_INGRESO, ClasificadorIngreso, clasificadorIngresoPorCodi
 import { FilterPillComponent, FilterPillOption } from '../../../../../shared/components/filter-pill/filter-pill.component';
 import { FILAS_POR_PAGINA, PaginationComponent } from '../../../../../shared/components/pagination/pagination.component';
 import { FormTableSearchComponent } from '../../../../../shared/components/form-table-search/form-table-search.component';
-import { ENTIDAD_DGTP_ID, entidadDeCabecera, soloConsulta } from '../../../../../shared/utils/entidad-cabecera.util';
+import { ENTIDAD_DGTP_ID, cuentaOculta, entidadDeCabecera, esUsuarioDgtp, soloConsulta } from '../../../../../shared/utils/entidad-cabecera.util';
 
 const SIMBOLO: Record<string, string> = { PEN: 'S/', USD: 'US$' };
 /** Año de trabajo del taller. */
@@ -103,6 +105,8 @@ interface FilaCuentaBancaria {
   selector: 'siaf-asignacion-request',
   standalone: true,
   imports: [
+    RadioComponent,
+    NgTemplateOutlet,
     ActionTrackerComponent,
     FilterPillComponent,
     FormTableSearchComponent,
@@ -178,10 +182,8 @@ export class AsignacionRequestComponent implements OnInit, ConSalidaProtegida {
   readonly saving = signal(false);
 
   readonly headerRole = computed<'creator' | 'approver'>(() => (this.permissions.currentRole() === 'approver' ? 'approver' : 'creator'));
-  /** Validador de entidad: aprobador que no es de la DGTP (valida los formatos de su entidad). */
-  readonly esValidador = computed(
-    () => this.permissions.currentRole() === 'approver' && this.currentUser.user()?.entidadId !== ENTIDAD_DGTP_ID,
-  );
+  /** Validador de la DGTP: valida los formatos de las entidades y UE (permiso «document.validate»). */
+  readonly esValidador = computed(() => this.permissions.can('document.validate'));
   /** Formato creado por una entidad: pasa por su validador antes de la DGTP. */
   readonly requiereValidacion = computed(() => {
     const creadora = this.solicitud()?.entidadCreadora?.id;
@@ -194,7 +196,7 @@ export class AsignacionRequestComponent implements OnInit, ConSalidaProtegida {
   readonly puedeEvaluar = computed(() => {
     if (this.permissions.currentRole() !== 'approver') return false;
     if (this.esValidador()) {
-      return this.estado() === 'VERIFICADO' && this.solicitud()?.entidadCreadora?.id === this.currentUser.user()?.entidadId;
+      return this.estado() === 'VERIFICADO' && this.requiereValidacion();
     }
     return this.estado() === (this.requiereValidacion() ? 'VALIDADO' : 'VERIFICADO');
   });
@@ -257,19 +259,71 @@ export class AsignacionRequestComponent implements OnInit, ConSalidaProtegida {
     const c = this.cuentaElegida();
     if (!c) return [];
     return [
-      { label: 'Número de cuenta', value: c.numero },
+      // Entidad y UE no ven el número completo: solo sus últimos dígitos.
+      { label: 'Número de cuenta', value: this.esUsuarioEntidad() ? cuentaOculta(c.numero) : c.numero },
       { label: 'Denominación', value: c.denominacion },
       { label: 'Moneda', value: c.moneda },
       { label: 'Entidad', value: entidadPorCodigo(c.entidadCodigo)?.denominacion ?? '--' },
     ];
   });
 
+  /**
+   * Entidad y UE no eligen la cuenta bancaria: solo la moneda (2026-12-15). Cada moneda tiene una sola cuenta de la
+   * DGTP. La tarjeta de la cuenta solo se ve con el documento aprobado, y con el número oculto.
+   */
+  readonly esUsuarioEntidad = computed(() => !esUsuarioDgtp(this.currentUser.user()));
+  readonly opcionesMoneda: RadioOption[] = [
+    { label: 'Soles', value: 'PEN' },
+    { label: 'Dólares', value: 'USD' },
+  ];
+  /** Lo que marca el radio; al cancelar el cambio de moneda vuelve a la de la cuenta. */
+  readonly monedaRadio = linkedSignal<string>(() => this.cuentaElegida()?.moneda ?? '');
+  /**
+   * Formato de entidad o UE (2026-12-15): solo cuentas de destino; el origen se agrega en otro flujo. Depende de quién
+   * creó el documento (así el validador y el aprobador de la DGTP lo ven igual) y, al crearlo, del usuario.
+   */
+  readonly sinOrigen = computed(() => {
+    // El Validador de la DGTP completa el origen; una vez completado, todos lo ven (2026-12-16).
+    if (this.completaOrigen() || this.origenGuardado()) return false;
+    const creadora = this.solicitud()?.entidadCreadora?.id;
+    return creadora ? creadora !== ENTIDAD_DGTP_ID : this.esUsuarioEntidad();
+  });
+  /**
+   * El Validador de la DGTP completa la cuenta de origen de un formato de entidad Verificado (2026-12-16). Solo edita el
+   * origen: destinos, importes y periodicidad siguen en solo lectura. Se graba al validar.
+   */
+  readonly completaOrigen = computed(() => this.puedeEvaluar() && this.esValidador());
+  /** El documento ya tiene su cuenta de origen grabada (lo completó el validador). */
+  private readonly origenGuardado = computed(() =>
+    !!this.solicitud()?.detalleAsignacion?.movimientos.some((m) => m.naturaleza === 'Débito'),
+  );
+  /** La sección de origen es de solo lectura salvo para el validador que la completa. */
+  readonly origenSoloLectura = computed(() => this.soloLectura() && !this.completaOrigen());
+  readonly verTarjetaCuenta = computed(() => !!this.cuentaElegida() && (!this.esUsuarioEntidad() || this.estado() === 'APROBADO'));
+  private cuentaPendiente: string | null = null;
+
+  elegirMoneda(moneda: string): void {
+    this.monedaRadio.set(moneda);
+    const numero = CUENTAS_BANCARIAS.find((c) => c.moneda === moneda)?.numero ?? '';
+    if (numero === this.cuentaBancaria()) return;
+    if (this.origen() || this.asignaciones().length) {
+      // Con el origen o los destinos cargados se confirma, porque se pierde lo armado.
+      this.cuentaPendiente = numero;
+      this.quitarCuentaPendiente.set(true);
+      return;
+    }
+    this.elegirCuenta(numero);
+  }
+
   // ── Clasificador de ingresos (PROPUESTA) ─────────────────────────
-  readonly clasificadorIngreso = signal('');
-  readonly clasificadorElegido = computed(() => clasificadorIngresoPorCodigo(this.clasificadorIngreso()) ?? null);
+  /** Varios clasificadores, sin importes (2026-12-15): al menos uno al verificar. Se ven en una tabla. */
+  readonly clasificadoresIngreso = signal<string[]>([]);
+  readonly clasificadoresElegidos = computed(() =>
+    this.clasificadoresIngreso().map((c) => clasificadorIngresoPorCodigo(c)).filter((c): c is ClasificadorIngreso => !!c),
+  );
   readonly panelClasificadorAbierto = signal(false);
   readonly busquedaClasificador = signal('');
-  readonly clasificadorTemporal = signal('');
+  readonly clasificadoresTemporales = signal<string[]>([]);
   readonly columnasClasificador: SelectionColumn<ClasificadorIngreso>[] = [
     { key: 'codigo', label: 'Código', widthClass: 'w-[140px]' },
     { key: 'descripcion', label: 'Descripción' },
@@ -278,12 +332,15 @@ export class AsignacionRequestComponent implements OnInit, ConSalidaProtegida {
   readonly clasificadoresFiltrados = computed(() => filtrar(CLASIFICADORES_INGRESO, this.busquedaClasificador()));
   abrirPanelClasificador(): void {
     this.busquedaClasificador.set('');
-    this.clasificadorTemporal.set(this.clasificadorIngreso());
+    this.clasificadoresTemporales.set(this.clasificadoresIngreso());
     this.panelClasificadorAbierto.set(true);
   }
   aceptarClasificador(ids: string[]): void {
     this.panelClasificadorAbierto.set(false);
-    this.clasificadorIngreso.set(ids[0] ?? '');
+    this.clasificadoresIngreso.set(ids);
+  }
+  quitarClasificador(codigo: string): void {
+    this.clasificadoresIngreso.update((cs) => cs.filter((c) => c !== codigo));
   }
 
   readonly panelCuentaAbierto = signal(false);
@@ -311,20 +368,33 @@ export class AsignacionRequestComponent implements OnInit, ConSalidaProtegida {
   /** X de la cuenta bancaria: con el origen cargado, primero se confirma porque se pierde. */
   readonly quitarCuentaPendiente = signal(false);
   pedirQuitarCuenta(): void {
-    if (this.origen()) this.quitarCuentaPendiente.set(true);
+    if (this.origen() || this.asignaciones().length) this.quitarCuentaPendiente.set(true);
     else this.elegirCuenta('');
   }
 
   readonly descripcionQuitarCuenta = computed(() => {
     const n = this.asignaciones().length;
+    if (this.sinOrigen()) {
+      return `Se quitarán ${n === 1 ? 'la cuenta de destino, con su importe' : `las ${n} cuentas de destino, con sus importes`}.
+Esta acción no se puede deshacer.`;
+    }
     const destinos = n === 0 ? '' : n === 1 ? ' y su cuenta de destino, con su importe' : ` y sus ${n} cuentas de destino, con sus importes`;
     return `Se quitarán la cuenta de origen${destinos}.
 Esta acción no se puede deshacer.`;
   });
 
+  readonly tituloQuitarCuenta = computed(() => (this.esUsuarioEntidad() ? '¿Cambiar la moneda?' : '¿Quitar la cuenta bancaria?'));
+
   confirmarQuitarCuenta(): void {
     this.quitarCuentaPendiente.set(false);
-    this.elegirCuenta('');
+    this.elegirCuenta(this.cuentaPendiente ?? '');
+    this.cuentaPendiente = null;
+  }
+
+  cancelarQuitarCuenta(): void {
+    this.quitarCuentaPendiente.set(false);
+    this.cuentaPendiente = null;
+    this.monedaRadio.set(this.cuentaElegida()?.moneda ?? '');
   }
 
   // ── Periodicidad ──────────────────────────────────────────────────
@@ -372,8 +442,19 @@ Esta acción no se puede deshacer.`;
    * Cuentas por ID con el saldo a mostrar y validar. En un documento Aprobado el saldo ya se movió: se muestra el de
    * antes de aplicarlo (si no, el débito se restaría dos veces y saldría un «Saldo insuficiente» falso).
    */
+  /**
+   * Estado del documento cuando se cargaron los saldos. Solo si ya estaba Aprobado traen el movimiento aplicado; si se
+   * aprobó con la pantalla abierta, los saldos son de antes y no hay que descontarlo (2026-12-16: el destino salía
+   * restado y el origen sumado). Al aprobar se vuelven a pedir.
+   */
+  private readonly estadoLibretas = signal<string | null>(null);
+  private readonly recargarAlAprobar = effect(() => {
+    const estado = this.estado();
+    const cargado = this.estadoLibretas();
+    if (estado === 'APROBADO' && cargado && cargado !== 'APROBADO') untracked(() => this.cargarLibretas(this.cuentaBancaria()));
+  });
   private readonly libretaPorId = computed(() => {
-    const movimientos = this.estado() === 'APROBADO' ? this.solicitud()?.detalleAsignacion?.movimientos ?? [] : [];
+    const movimientos = this.estado() === 'APROBADO' && this.estadoLibretas() === 'APROBADO' ? this.solicitud()?.detalleAsignacion?.movimientos ?? [] : [];
     const libretas = movimientos.length ? conSaldoPrevio(this.libretas(), movimientos) : this.libretas();
     return new Map(libretas.map((l) => [l.idCorrelativo, l]));
   });
@@ -452,7 +533,8 @@ Esta acción no se puede deshacer.`;
   readonly mostrarConceptoDestino = computed(() => this.libretasPanel().some((l) => !!clasificacionDe(l.idCorrelativo).concepto));
   /** Columnas del panel de destinos: con FF/SUB FF y con Concepto cuando alguna cuenta lo tiene. */
   readonly columnasPanelDestino = computed(() =>
-    this.columnasLibretaDestino.filter((c) => c.key !== 'concepto' || this.mostrarConceptoDestino()),
+    // Entidad y UE (2026-12-16): sin el saldo; no lo ven en la tabla de destinos elegidos.
+    this.columnasLibretaDestino.filter((c) => (c.key !== 'concepto' || this.mostrarConceptoDestino()) && !(this.sinOrigen() && c.key === 'saldoDisponible')),
   );
   readonly opcionesFiltros = computed(() => {
     const ids = this.libretasPanel().map((l) => l.idCorrelativo);
@@ -619,8 +701,9 @@ Esta acción no se puede deshacer.`;
     if (this.excedido()) this.tarjetaAbierta.set(true);
   });
 
+  // Para el validador, el saldo insuficiente se avisa arriba (no puede corregir los importes).
   readonly alertaSaldo = computed(() =>
-    this.excedido() ? `El importe a asignar supera el saldo disponible de la cuenta de origen ${this.origen()}. Corrija los importes marcados.` : '',
+    this.excedido() && !this.completaOrigen() ? `El importe a asignar supera el saldo disponible de la cuenta de origen ${this.origen()}. Corrija los importes marcados.` : '',
   );
 
   /**
@@ -630,11 +713,79 @@ Esta acción no se puede deshacer.`;
   readonly indicadores = computed(() => {
     const moneda = SIMBOLO[this.cuentaElegida()?.moneda ?? 'PEN'] ?? '';
     const disponible = this.libretaOrigen()?.saldoDisponible ?? 0;
+    // Sin origen (el validador aún no lo elige): los saldos en «—»; el total a asignar ya se conoce.
+    const conOrigen = !!this.origen();
     return [
-      { caption: 'Saldo actual', value: `${moneda} ${formatoImporte(disponible)}`, excedido: false },
+      { caption: 'Saldo actual', value: conOrigen ? `${moneda} ${formatoImporte(disponible)}` : '—', excedido: false },
       { caption: 'Total a asignar', value: `${moneda} ${formatoImporte(this.totalAsignar())}`, excedido: true },
-      { caption: 'Saldo disponible', value: `${moneda} ${formatoImporte(disponible - this.totalAsignar())}`, excedido: true },
+      { caption: 'Saldo disponible', value: conOrigen ? `${moneda} ${formatoImporte(disponible - this.totalAsignar())}` : '—', excedido: true },
     ];
+  });
+
+  /** Caso 6: al confirmar, el sistema rechazó la validación (p. ej. el saldo del origen cambió entre medio). */
+  readonly errorValidacion = signal('');
+  /**
+   * Inconsistencias que no dependen del validador (las corrige la entidad): clasificador, periodicidad, destinos que ya
+   * no pertenecen a la cuenta bancaria. No deberían darse en un formato Verificado, pero pueden aparecer con datos
+   * antiguos o si cambió un catálogo.
+   */
+  readonly inconsistenciasEntidad = computed(() =>
+    this.completaOrigen() ? validarAsignacion(this.datosAsignacion(), this.libretas(), true) : [],
+  );
+  /** Por qué «Validar» está deshabilitado (vacío: habilitado). Observar y Rechazar siguen disponibles. */
+  readonly motivoNoValidar = computed(() => {
+    if (!this.completaOrigen()) return '';
+    if (this.inconsistenciasEntidad().length) return 'El formato tiene inconsistencias de la entidad: obsérvelo.';
+    if (!this.origen()) return 'Seleccione la cuenta de origen para validar.';
+    if (this.excedido()) return 'El saldo de la cuenta de origen no cubre el Total a asignar.';
+    return '';
+  });
+  /**
+   * Aviso al validador, arriba de los datos del documento (2026-12-16): qué falta o qué impide validar. No usa el panel
+   * de errores de verificación: la entidad ya verificó. Desaparece al validar.
+   */
+  /** Modal del validador: la cuenta de origen, sola y en negrita, y lo que pasa después. */
+  readonly destacadoAprobar = computed(() =>
+    this.esValidador() && this.origen() ? `${this.origen()} - ${this.libretaOrigen()?.descripcion ?? ''}` : '',
+  );
+  readonly notaAprobar = computed(() =>
+    '',
+  );
+  readonly avisoOrigen = computed((): { tone: 'info' | 'error'; title: string; description: string; seccion?: string; intermedio?: string; destacado?: string; despues?: string } | null => {
+    if (!this.completaOrigen()) return null;
+    const moneda = SIMBOLO[this.cuentaElegida()?.moneda ?? 'PEN'] ?? '';
+    const total = `${moneda} ${formatoImporte(this.totalAsignar())}`;
+    const inconsistencias = this.inconsistenciasEntidad();
+    if (inconsistencias.length) {
+      return {
+        tone: 'error',
+        title: 'El formato tiene inconsistencias de la entidad',
+        description: `${inconsistencias.map((e) => `${e.campo}: ${e.motivo}`).join(' · ')} Obsérvelo para que la entidad lo corrija.`,
+      };
+    }
+    if (this.errorValidacion()) {
+      return { tone: 'error', title: 'No se pudo validar el formato', description: `${this.errorValidacion()} Elija otra cuenta de origen u observe el formato.` };
+    }
+    if (!this.origen()) {
+      return {
+        tone: 'info',
+        title: 'Falta la cuenta de origen',
+        description: 'Seleccione la cuenta de origen de la DGTP en ',
+        seccion: '«Cuentas de origen - Débito»',
+        intermedio: '. Debe tener saldo suficiente para cubrir el Total a asignar (',
+        destacado: total,
+        despues: '). Al validar se graba la cuenta de origen.',
+      };
+    }
+    if (this.excedido()) {
+      const faltante = redondear(this.totalAsignar() - (this.libretaOrigen()?.saldoDisponible ?? 0));
+      return {
+        tone: 'error',
+        title: 'Saldo insuficiente en la cuenta de origen',
+        description: `El saldo de ${this.origen()} no cubre el Total a asignar (${total}): faltan ${moneda} ${formatoImporte(faltante)}. Elija otra cuenta de origen u observe el formato.`,
+      };
+    }
+    return null;
   });
 
   readonly motivo = signal('');
@@ -646,7 +797,7 @@ Esta acción no se puede deshacer.`;
     periodicidad: this.periodicidad(),
     movimientos: this.movimientos(),
     asignaciones: this.asignacionesConImporte(),
-    clasificadorIngreso: this.clasificadorIngreso() || undefined,
+    clasificadoresIngreso: this.clasificadoresIngreso().length ? this.clasificadoresIngreso() : undefined,
   }));
 
   private readonly fotoEdicion = signal<string | null>(null);
@@ -693,6 +844,19 @@ Esta acción no se puede deshacer.`;
   readonly comentarioActual = computed(() =>
     buildCurrentComment(this.devueltoPorObservacion() ? 'OBSERVADO' : this.estado(), this.fuentesHistorial()));
 
+  /**
+   * Formato de entidad: quién de la DGTP asignó la cuenta de origen (fila «Validado» del historial). Se muestra como (i)
+   * junto al título «Cuentas de origen - Débito» (2026-12-16).
+   */
+  readonly origenAsignadoPor = computed(() => {
+    if (!this.requiereValidacion() || !this.origenGuardado()) return null;
+    const h = [...(this.solicitud()?.historialEstados ?? [])].reverse().find((x) => x.estadoNuevo === 'VALIDADO');
+    if (!h) return null;
+    const nombre = h.creador ? `${h.creador.nombres} ${h.creador.apellidoPaterno}`.trim() : 'Validador DGTP';
+    return { nombre, fecha: new Date(h.createdAt).toLocaleString('es-PE') };
+  });
+  readonly ayudaOrigenAbierta = signal(false);
+
   readonly trazabilidad = computed<ActionTrackerSummary[]>(() => {
     const historial = this.solicitud()?.historialEstados ?? [];
     const ultimo = (estado: string) => [...historial].reverse().find((h) => h.estadoNuevo === estado);
@@ -701,9 +865,9 @@ Esta acción no se puede deshacer.`;
       const nombre = h?.creador ? `${h.creador.nombres} ${h.creador.apellidoPaterno} ${h.creador.apellidoMaterno}`.trim() : '';
       return { label, actionBy: nombre.toUpperCase(), date: h ? new Date(h.createdAt).toLocaleString('es-PE') : '' };
     };
-    const tercero = this.estado() === 'OBSERVADO' || this.devueltoPorObservacion()
-      ? quien('OBSERVADO', 'Observado por')
-      : this.estado() === 'RECHAZADO' ? quien('RECHAZADO', 'Rechazado por') : quien('APROBADO', 'Autorizado por');
+    // La trazabilidad muestra las firmas del flujo: observar no es una firma (queda en el historial), así que el último
+    // paso es siempre la aprobación, vacía hasta que ocurra; solo un rechazo la reemplaza.
+    const tercero = this.estado() === 'RECHAZADO' ? quien('RECHAZADO', 'Rechazado por') : quien('APROBADO', 'Aprobado por');
     // Formato de una entidad: la firma del validador va entre la verificación y la evaluación de la DGTP.
     const validado = this.requiereValidacion() ? [quien('VALIDADO', 'Validado por')] : [];
     return [quien('ELABORADO', 'Elaborado por'), quien('VERIFICADO', 'Verificado por'), ...validado, tercero];
@@ -855,6 +1019,7 @@ Esta acción no se puede deshacer.`;
       const nuevo = ids[0] ?? '';
       if (nuevo === this.origen()) return;
       this.origen.set(nuevo);
+      this.errorValidacion.set('');
       this.asignaciones.update((a) => a.map((x) => ({ ...x, origen: nuevo })));
       this.tarjetaAbierta.set(true);
       return;
@@ -937,6 +1102,8 @@ Esta acción no se puede deshacer.`;
   });
 
   quitarOrigen(): void {
+    // El validador solo quita el origen que completó: los destinos son de la entidad.
+    if (this.completaOrigen()) { this.origen.set(''); return; }
     if (this.asignaciones().length) this.quitarPendiente.set({ tipo: 'origen' });
     else this.origen.set('');
   }
@@ -1049,7 +1216,7 @@ Esta acción no se puede deshacer.`;
   }
 
   private verificar(): void {
-    const errores = validarAsignacion(this.datosAsignacion(), this.libretas());
+    const errores = validarAsignacion(this.datosAsignacion(), this.libretas(), this.sinOrigen());
     if (errores.length) {
       this.saving.set(false);
       if (this.solicitudId) this.cargar(this.solicitudId);
@@ -1064,7 +1231,12 @@ Esta acción no se puede deshacer.`;
     this.accion((id) => this.solicitudesApi.cambiarEstado(id, { estadoNuevo: 'ELIMINADO' }), 'creation-deleted');
   }
 
-  abrirAprobar(): void { this.comentario.set(''); this.modalAprobar.set(true); }
+  abrirAprobar(): void {
+    // Validar exige la cuenta de origen y que su saldo alcance (2026-12-16); el sistema lo revisa otra vez al grabar.
+    if (this.motivoNoValidar()) return;
+    this.comentario.set('');
+    this.modalAprobar.set(true);
+  }
   abrirObservar(): void { this.comentario.set(''); this.modalObservar.set(true); }
   abrirRechazar(): void { this.comentario.set(''); this.motivoRechazo.set(''); this.modalRechazar.set(true); }
 
@@ -1076,15 +1248,15 @@ Esta acción no se puede deshacer.`;
 
   /**
    * Textos del botón y del modal: el Validador de la entidad «Valida» y el Autorizador DGTP «Autoriza» (actividad 09,
-   * RN-2010): la DGTP solo autoriza la solicitud; el documento queda en estado Aprobado (2026-12-10). Traslado sigue
-   * con «Aprobar».
+   * RN-2010). Solo el botón dice «Autorizar»; el modal, el aviso, la trazabilidad y las notificaciones hablan de
+   * «aprobar», el estado en que queda (2026-12-15). Traslado sigue con «Aprobar».
    */
   readonly etiquetaAprobar = computed(() => (this.esValidador() ? 'Validar' : 'Autorizar'));
-  readonly tituloAprobar = computed(() => (this.esValidador() ? '¿Validar formato?' : '¿Autorizar asignación?'));
+  readonly tituloAprobar = computed(() => (this.esValidador() ? '¿Validar solicitud?' : '¿Autorizar asignación?'));
   readonly descripcionAprobar = computed(() =>
     this.esValidador()
-      ? 'El formato será validado y remitido a la DGTP para su autorización.'
-      : 'Se revalidará el saldo y la asignación quedará en estado Aprobado.',
+      ? 'Se validará la solicitud con la cuenta de origen seleccionada:'
+      : 'La solicitud será aprobada.',
   );
 
   /**
@@ -1095,14 +1267,30 @@ Esta acción no se puede deshacer.`;
     this.modalAprobar.set(false);
     if (this.esValidador()) {
       const numero = this.numeroDocumento();
-      this.accion((id) => this.solicitudesApi.cambiarEstado(id, { estadoNuevo: 'VALIDADO' }), 'custom', () =>
-        this.avisoMensaje.set(`El formato de Asignación Financiera N° ${numero} ha sido validado y remitido correctamente a la DGTP.`),
-      );
+      const origenAsignacion = this.origen();
+      const id = this.solicitudId;
+      if (!id) return;
+      this.saving.set(true);
+      this.errorValidacion.set('');
+      this.solicitudesApi.cambiarEstado(id, { estadoNuevo: 'VALIDADO', origenAsignacion }).subscribe({
+        next: () => {
+          this.mostrarAviso('custom');
+          this.avisoMensaje.set(`El formato de Asignación Financiera N° ${numero} ha sido validado y remitido correctamente a la DGTP.`);
+          this.cargar(id);
+        },
+        // Caso 6: el sistema lo rechaza (p. ej. el saldo cambió). Se avisa arriba y se conserva el origen elegido.
+        error: (e: HttpErrorResponse) => {
+          this.saving.set(false);
+          const errores = (e?.error as { errores?: ErrorTraslado[] } | null)?.errores ?? [];
+          this.errorValidacion.set(errores.map((x) => x.motivo).join(' ') || (e?.error as { message?: string } | null)?.message || 'Inténtelo de nuevo.');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+      });
       return;
     }
     const numero = this.numeroDocumento();
     this.accion((id) => this.solicitudesFacade.aprobar(id), 'custom', () =>
-      this.avisoMensaje.set(`La Asignación Financiera N° ${numero} ha sido autorizada y quedó en estado Aprobado.`),
+      this.avisoMensaje.set(`La Asignación Financiera N° ${numero} ha sido aprobada.`),
     );
   }
 
@@ -1168,10 +1356,11 @@ Esta acción no se puede deshacer.`;
   private cargarLibretas(numero: string): void {
     if (!numero) { this.libretas.set([]); return; }
     this.cargandoLibretas.set(true);
+    const estadoAlPedir = this.estado();
     this.trasladosApi.listarLibretas(numero).subscribe({
       // Todas las cuentas, también las de las entidades (recaudación). Como no tienen fuente ni subfuente, con una de
       // ellas como origen los destinos son las demás cuentas de entidades (RN-2017: misma fuente y subfuente).
-      next: (libretas) => { this.libretas.set(libretas); this.cargandoLibretas.set(false); },
+      next: (libretas) => { this.libretas.set(libretas); this.estadoLibretas.set(estadoAlPedir); this.cargandoLibretas.set(false); },
       error: () => this.cargandoLibretas.set(false),
     });
   }
@@ -1190,7 +1379,7 @@ Esta acción no se puede deshacer.`;
     const pares = d?.asignaciones ?? [];
     this.origen.set(pares[0]?.origen ?? d?.movimientos.find((m) => m.naturaleza === 'Débito')?.idCorrelativo ?? '');
     this.asignaciones.set(pares.map((a) => ({ ...a })));
-    this.clasificadorIngreso.set(d?.clasificadorIngreso ?? '');
+    this.clasificadoresIngreso.set(d?.clasificadoresIngreso ?? []);
     this.tarjetaAbierta.set(true);
     this.motivo.set((s?.asuntoMotivo ?? '').replace(/^\[[^\]]*\]\s*/, ''));
   }

@@ -19,6 +19,14 @@ type LoginTab = 'entidades' | 'proveedores';
 /** Último grupo elegido en las cuentas guardadas (DGTP, Entidad o UE): se recuerda entre visitas. */
 const CLAVE_AMBITO = 'taller-siaf-rp:login-ambito';
 
+/** Orden de los roles en las cuentas guardadas; los que no figuran van al final. */
+const ORDEN_ROLES = ['Creador', 'Validador', 'Aprobador', 'Visualizador de documentos', 'Visualizador', 'Creador - Autorizador'];
+
+function ordenDeRol(rol: string): number {
+  const i = ORDEN_ROLES.indexOf(rol);
+  return i === -1 ? ORDEN_ROLES.length : i;
+}
+
 function leerAmbito(): AmbitoUsuario {
   try {
     const guardado = localStorage.getItem(CLAVE_AMBITO);
@@ -117,14 +125,17 @@ function leerAvisoInactividad(): boolean {
                       >{{ grupo.label }}</siaf-tag>
                     }
                   </div>
-                  <siaf-list
-                    ariaLabel="Cuentas guardadas"
-                    [items]="usuariosDemo()"
-                    [selectable]="true"
-                    [dividers]="true"
-                    [selectedId]="usuarioElegido()"
-                    (selectedIdChange)="elegirUsuario($event)"
-                  />
+                  <!-- Con poco alto de pantalla, la lista se desplaza; el título y los tags quedan fijos. -->
+                  <div class="max-h-[min(18rem,40vh)] overflow-y-auto overscroll-contain">
+                    <siaf-list
+                      ariaLabel="Cuentas guardadas"
+                      [items]="usuariosDemo()"
+                      [selectable]="true"
+                      [dividers]="true"
+                      [selectedId]="usuarioElegido()"
+                      (selectedIdChange)="elegirUsuario($event)"
+                    />
+                  </div>
                 </div>
               }
               </div>
@@ -331,7 +342,9 @@ export class LoginComponent {
   /** Grupo de cuentas que se ve: DGTP la primera vez, luego el último elegido. */
   readonly ambitoCuentas = signal<AmbitoUsuario>(leerAmbito());
   readonly usuariosDemo = computed<ListItem[]>(() =>
-    USUARIOS_DEMO.filter((u) => !u.oculto && u.ambito === this.ambitoCuentas()).map((u) => ({
+    USUARIOS_DEMO.filter((u) => !u.oculto && u.ambito === this.ambitoCuentas())
+      .sort((a, b) => ordenDeRol(a.rol) - ordenDeRol(b.rol))
+      .map((u) => ({
       id: u.email,
       title: `${u.nombres} ${u.apellidoPaterno} ${u.apellidoMaterno}`,
       description: [u.rol, u.entidadCorta, u.email].filter(Boolean).join(' · '),

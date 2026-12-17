@@ -8,7 +8,7 @@ import type { SolicitudResponse } from '../core/api/solicitudes-api.service';
 import { APP_CONFIG } from '../core/config/app.config';
 import type { EstadoDocumento } from '../core/models/documento.model';
 import { CODIGO_DOCUMENTO as CODIGO_TRASLADO, TrasladoDatos, validarTraslado } from '../modules/tesoreria/traspasos-cuentas-registros/models/traslado.model';
-import { AsignacionDatos, CODIGO_DOCUMENTO as CODIGO_ASIGNACION, validarAsignacion } from '../modules/tesoreria/asignacion-financiera/models/asignacion.model';
+import { AsignacionDatos, CODIGO_DOCUMENTO as CODIGO_ASIGNACION, movimientosAsignacion, validarAsignacion } from '../modules/tesoreria/asignacion-financiera/models/asignacion.model';
 import { AutorizacionDatos, AutorizacionVigente, CODIGO_DOCUMENTO as CODIGO_AUTORIZACION, PERMISO_AUTORIZAR, PROCEDIMIENTOS, USUARIO_AJUSTE_SALDO, autorizacionSuperpuesta, cuentaDeAutorizacion, errorAmpliacion, errorVigencia, estaVigente, responsablePorUsuario } from '../modules/tesoreria/autorizaciones/models/autorizacion.model';
 import { CODIGO_DOCUMENTO as CODIGO_SALDOS, SaldoInicial, SaldosInicialesDatos, calcularAjuste, calcularSaldo, cuentaPorNumero, entidadPorCodigo, erroresSaldoSuficiente, saldoOrigen, saldoVigente } from '../modules/tesoreria/saldos-iniciales/models/saldo-inicial.model';
 import {
@@ -121,12 +121,12 @@ function bloqueoEntidad(s: SolicitudResponse, sesion: Sesion | null, aprobar = f
   return s.entidadCreadora?.id === sesion.perfil.entidadId ? null : error(403, 'El documento es de otra entidad: solo se puede consultar.');
 }
 
-/** Validador de entidad: perfil APROBADOR de una entidad que no es la DGTP (Diego, PCM). */
+/** Validador de la DGTP (Renato): perfil con permiso de validar los formatos de Asignación financiera de entidades y UE. */
 function esValidadorEntidad(sesion: Sesion | null): boolean {
-  return !!sesion && sesion.perfil.rolCodigo === 'APROBADOR' && sesion.perfil.entidadId !== ENTIDAD_CREADORA.id;
+  return !!sesion?.perfil.permisos?.includes('document.validate');
 }
 
-/** Formato de Asignación financiera creado por una entidad: lo valida su validador antes de pasar a la DGTP. */
+/** Formato de Asignación financiera creado por una entidad o UE: lo valida el validador de la DGTP antes del aprobador. */
 function requiereValidacion(s: SolicitudResponse): boolean {
   return s.catDocumento?.codigo === CODIGO_ASIGNACION && !!s.entidadCreadora?.id && s.entidadCreadora.id !== ENTIDAD_CREADORA.id;
 }
@@ -222,9 +222,13 @@ const tiposDocumento: Manejador = () => ok([
 
 // ─── Notificaciones ────────────────────────────────────────────────
 
+/** Validador de la DGTP: recibe solo los avisos dirigidos a él (los formatos por validar), no los del aprobador. */
+const ID_VALIDADOR_DGTP = 'usr-renato';
+
 function visibles(datos: DatosTaller, sesion: Sesion): NotificacionMock[] {
+  const validador = esValidadorEntidad(sesion);
   return datos.notificaciones
-    .filter((n) => (n.paraUsuarioId ? n.paraUsuarioId === sesion.usuario.id : n.paraRolCodigo === sesion.perfil.rolCodigo))
+    .filter((n) => (n.paraUsuarioId ? n.paraUsuarioId === sesion.usuario.id : !validador && n.paraRolCodigo === sesion.perfil.rolCodigo))
     .filter((n) => !n.paraEntidadId || n.paraEntidadId === sesion.perfil.entidadId)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
@@ -256,13 +260,13 @@ function notificar(datos: DatosTaller, s: SolicitudResponse, estado: EstadoDocum
     VERIFICADO: requiereValidacion(s)
       ? { titulo: 'Formato por validar', mensaje: `El formato de Asignación Financiera N° ${s.numero} fue verificado y espera su validación.` }
       : s.catDocumento?.codigo === CODIGO_ASIGNACION
-        ? { titulo: 'Asignación por autorizar', mensaje: `La Asignación Financiera N° ${s.numero} fue verificada y espera su autorización.` }
+        ? { titulo: 'Asignación por aprobar', mensaje: `La Asignación Financiera N° ${s.numero} fue verificada y espera su aprobación.` }
         : { titulo: 'Solicitud por aprobar', mensaje: `La solicitud ${s.numero} fue verificada y espera su aprobación.` },
     // MSG-101
-    VALIDADO: { titulo: 'Formato validado', mensaje: `El formato de Asignación Financiera N° ${s.numero} ha sido validado y remitido correctamente a la DGTP.` },
-    // Asignación: la DGTP autoriza y el documento queda Aprobado (actividad 09).
+    VALIDADO: { titulo: 'Formato validado', mensaje: `El formato de Asignación Financiera N° ${s.numero} ha sido validado y espera su aprobación.` },
+    // Asignación: solo el botón dice «Autorizar»; los textos hablan del estado Aprobado (2026-12-15).
     APROBADO: s.catDocumento?.codigo === CODIGO_ASIGNACION
-      ? { titulo: 'Asignación autorizada', mensaje: `La Asignación Financiera N° ${s.numero} fue autorizada y quedó en estado Aprobado.` }
+      ? { titulo: 'Asignación aprobada', mensaje: `La Asignación Financiera N° ${s.numero} fue aprobada.` }
       : { titulo: 'Solicitud aprobada', mensaje: `La solicitud ${s.numero} fue aprobada.` },
     OBSERVADO: { titulo: 'Solicitud observada', mensaje: `La solicitud ${s.numero} fue observada: ${comentario ?? 'revise el comentario'}.` },
     RECHAZADO: { titulo: 'Solicitud rechazada', mensaje: `La solicitud ${s.numero} fue rechazada.` },
@@ -270,12 +274,14 @@ function notificar(datos: DatosTaller, s: SolicitudResponse, estado: EstadoDocum
   const texto = textos[estado];
   if (!texto) return;
   // RAUT no tiene aprobador: lo verificado vuelve al mismo creador autorizador.
-  // Lo verificado va al validador de la entidad (si requiere validación) o a la DGTP; lo validado, a la DGTP.
+  // Lo verificado de una entidad o UE va al validador de la DGTP; el resto de lo verificado y lo validado, al aprobador.
   const destino = estado === 'VALIDADO'
     ? { paraRolCodigo: 'APROBADOR' as const, paraEntidadId: ENTIDAD_CREADORA.id }
-    : estado === 'VERIFICADO' && s.catDocumento?.codigo !== CODIGO_AUTORIZACION
-      ? { paraRolCodigo: 'APROBADOR' as const, paraEntidadId: requiereValidacion(s) ? s.entidadCreadora?.id : ENTIDAD_CREADORA.id }
-      : { paraUsuarioId: s.creador?.id };
+    : estado === 'VERIFICADO' && requiereValidacion(s)
+      ? { paraUsuarioId: ID_VALIDADOR_DGTP }
+      : estado === 'VERIFICADO' && s.catDocumento?.codigo !== CODIGO_AUTORIZACION
+        ? { paraRolCodigo: 'APROBADOR' as const, paraEntidadId: ENTIDAD_CREADORA.id }
+        : { paraUsuarioId: s.creador?.id };
   datos.notificaciones.push({
     id: nuevoId(datos, 'not'),
     tipo: `DOCUMENTO_${estado}`,
@@ -324,7 +330,7 @@ function bandeja(ctx: Contexto, estados?: EstadoDocumento[]): Respuesta {
 
 const bandejaCreador: Manejador = (ctx) => bandeja(ctx);
 const bandejaAprobador: Manejador = (ctx) => {
-  // El validador de la entidad ve todos los formatos (solo trabaja los de su entidad).
+  // El validador de la DGTP ve todos los formatos (solo trabaja los Verificados de entidades y UE).
   if (esValidadorEntidad(ctx.sesion)) return bandeja(ctx);
   const respuesta = bandeja(ctx, ['VERIFICADO', 'VALIDADO', 'OBSERVADO', 'APROBADO', 'RECHAZADO', 'PROCESADO', 'REGISTRADO']);
   // La DGTP no ve los formatos de entidad que aún esperan la validación de su entidad.
@@ -457,7 +463,7 @@ const guardarAsignacion: Manejador = ({ req, datos, params, sesion }) => {
     periodicidad: dto.periodicidad,
     movimientos: dto.movimientos,
     asignaciones: dto.asignaciones,
-    clasificadorIngreso: dto.clasificadorIngreso,
+    clasificadoresIngreso: dto.clasificadoresIngreso,
   };
   s.updatedAt = new Date().toISOString();
   guardarDatos(datos);
@@ -701,14 +707,14 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
   if (!sesion) return error(401, 'Sesión expirada.');
   const s = buscarSolicitud(datos, params[0]);
   if (!s) return error(404, 'La solicitud no existe.');
-  const dto = (req.body ?? {}) as { estadoNuevo?: EstadoDocumento; comentario?: string; motivo?: string };
+  const dto = (req.body ?? {}) as { estadoNuevo?: EstadoDocumento; comentario?: string; motivo?: string; origenAsignacion?: string };
   const nuevo = dto.estadoNuevo;
   const rol = sesion.perfil.rolCodigo as 'CREADOR' | 'APROBADOR';
   const validador = esValidadorEntidad(sesion);
   if (validador) {
-    // El validador de la entidad solo valida, observa o rechaza los formatos de Asignación financiera de su entidad.
-    if (!requiereValidacion(s) || s.entidadCreadora?.id !== sesion.perfil.entidadId) {
-      return error(403, 'Solo puede validar los formatos de Asignación financiera de su entidad.');
+    // El validador de la DGTP solo valida, observa o rechaza los formatos de Asignación financiera de entidades y UE.
+    if (!requiereValidacion(s)) {
+      return error(403, 'Solo puede validar los formatos de Asignación financiera de las entidades y UE.');
     }
   } else {
     const bloqueo = bloqueoEntidad(s, sesion, rol === 'APROBADOR');
@@ -756,11 +762,32 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
     }
   }
 
+  // Formato de entidad o UE: el Validador de la DGTP completa la cuenta de origen al validar (definición del usuario,
+  // 2026-12-16). Solo agrega el origen: destinos, importes y periodicidad quedan como los registró la entidad.
+  let origenCompletado = '';
+  if (validador && nuevo === 'VALIDADO' && s.catDocumento?.codigo === CODIGO_ASIGNACION) {
+    const origen = dto.origenAsignacion?.trim() ?? '';
+    if (!origen || !s.detalleAsignacion) {
+      return error(400, 'Seleccione la cuenta de origen.', {
+        errores: [{ campo: 'Cuenta de origen', valor: '--', motivo: 'Seleccione la cuenta de origen.', regla: 'El Validador de la DGTP completa la cuenta de origen al validar.' }],
+      });
+    }
+    const asignaciones = s.detalleAsignacion.asignaciones.map((a) => ({ ...a, origen }));
+    const detalle = { ...s.detalleAsignacion, asignaciones, movimientos: movimientosAsignacion(origen, asignaciones) };
+    const errores = validarAsignacion(detalle, libretasConSaldo(datos, detalle.cuentaBancaria));
+    if (errores.length) return error(400, 'La cuenta de origen no permite validar el formato.', { errores });
+    s.detalleAsignacion = detalle;
+    origenCompletado = origen;
+  }
+
   // Asignación financiera: mismas reglas que el traslado más un solo origen y la periodicidad completa.
   if (s.catDocumento?.codigo === CODIGO_ASIGNACION && (nuevo === 'VERIFICADO' || nuevo === 'APROBADO')) {
-    const errores = validarAsignacion(s.detalleAsignacion, libretasConSaldo(datos, s.detalleAsignacion?.cuentaBancaria ?? ''));
+    // Formato de entidad o UE sin origen todavía (al verificar): solo destinos, sin control de saldo. Con el origen que
+    // completó el validador, todas las reglas, saldo incluido.
+    const sinOrigen = !s.detalleAsignacion?.movimientos.some((m) => m.naturaleza === 'Débito');
+    const errores = validarAsignacion(s.detalleAsignacion, libretasConSaldo(datos, s.detalleAsignacion?.cuentaBancaria ?? ''), sinOrigen);
     if (errores.length) {
-      const mensaje = nuevo === 'APROBADO' ? 'El saldo disponible cambió y ya no alcanza: no se puede autorizar.' : 'El documento tiene errores de verificación.';
+      const mensaje = nuevo === 'APROBADO' ? 'El saldo disponible cambió y ya no alcanza: no se puede aprobar.' : 'El documento tiene errores de verificación.';
       return error(nuevo === 'APROBADO' ? 409 : 400, mensaje, { errores });
     }
   }
@@ -791,7 +818,9 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
     s.fechaEvaluacion = ahora;
   } else if (!(anterior === 'ELABORADO' && nuevo === 'ELABORADO')) {
     // Volver a grabar un ELABORADO no deja fila en el historial.
-    const texto = nuevo === 'RECHAZADO' && dto.motivo ? `[${dto.motivo}] ${comentario}` : comentario || null;
+    const texto = nuevo === 'RECHAZADO' && dto.motivo
+      ? `[${dto.motivo}] ${comentario}`
+      : origenCompletado ? `Cuenta de origen completada: ${origenCompletado}` : comentario || null;
     s.historialEstados = [...(s.historialEstados ?? []), filaHistorial(datos, anterior, nuevo, ahora, sesion.usuario, rolDe(sesion.perfil), texto)];
   }
   s.estado = nuevo;

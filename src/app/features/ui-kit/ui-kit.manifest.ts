@@ -6234,6 +6234,20 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "proyectaContenido": false,
     "entradas": [
       {
+        "nombre": "disabled",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Deshabilitada pero visible: no abre el menú y muestra `disabledHint` al pasar el cursor."
+      },
+      {
+        "nombre": "disabledHint",
+        "tipo": "string",
+        "porDefecto": "''",
+        "requerida": false,
+        "descripcion": "Por qué está deshabilitada (tooltip)."
+      },
+      {
         "nombre": "label",
         "tipo": "string",
         "porDefecto": "''",
@@ -6246,6 +6260,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "porDefecto": "280",
         "requerida": false,
         "descripcion": "Alto máximo del menú en px: con más opciones, la lista se desplaza."
+      },
+      {
+        "nombre": "multiple",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Varias opciones a la vez: menú con casillas; el valor va en `selectedValues` y el menú sigue abierto al marcar."
       },
       {
         "nombre": "options",
@@ -6267,6 +6288,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "porDefecto": "''",
         "requerida": false,
         "descripcion": "Valor actualmente seleccionado (string vacío = sin selección)."
+      },
+      {
+        "nombre": "selectedValues",
+        "tipo": "string[]",
+        "porDefecto": "[]",
+        "requerida": false,
+        "descripcion": "Valores marcados con `multiple`."
       }
     ],
     "eventos": [
@@ -6274,10 +6302,15 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "nombre": "selectedValueChange",
         "tipo": "string",
         "descripcion": "Emite el nuevo valor seleccionado, o '' al limpiar."
+      },
+      {
+        "nombre": "selectedValuesChange",
+        "tipo": "string[]",
+        "descripcion": "Emite los valores marcados con `multiple` ([] al limpiar)."
       }
     ],
     "usar": "- Para filtros rápidos de un campo con pocas opciones sobre una grilla: Estado y Tipo de acción en la bandeja y en\n  la pestaña Documentos, y los filtros que configura cada módulo en Registros.\n- En los resultados de Consultas y reportes: Naturaleza y Es imputable (plan de cuentas), Tipo de acción (asiento\n  de ajuste), Estados y Vigencia (catálogo de tipos de asiento).\n- Cuando el valor elegido debe verse en la propia píldora («Estado: Aprobado») y limpiarse con su ×.",
-    "evitar": "- Para condiciones compuestas (campo, condición y valor): `siaf-custom-filter`.\n- Para elegir varias opciones a la vez: la píldora guarda un solo valor; usar `siaf-input` con\n  `type=\"select-multiple\"`.\n- Como campo de formulario con etiqueta y error: `siaf-input` con `type=\"select\"`.",
+    "evitar": "- Para condiciones compuestas (campo, condición y valor): `siaf-custom-filter`.\n- Para elegir varias opciones en un formulario: `siaf-input` con `type=\"select-multiple\"`. En una barra de filtros\n  rápidos, la píldora con `multiple` (menú con casillas, «Concepto: 2 seleccionados»).\n- Para esconder un filtro que todavía no aplica: dejarlo visible con `disabled` y explicarlo con `disabledHint` (la\n  barra no cambia de tamaño).\n- Como campo de formulario con etiqueta y error: `siaf-input` con `type=\"select\"`.",
     "teclado": "- **Tab**: enfoca la píldora; con un valor elegido, también su × («Quitar filtro …»).\n- **Enter / Espacio**: abren o cierran el menú; al abrir, el foco pasa a la primera opción. Sobre la ×, limpian\n  el filtro y el foco queda en la píldora.\n- **Escape**: cierra el menú y el foco vuelve a la píldora; salir del menú con Tab también lo cierra. Dentro del\n  menú, flechas, Inicio, Fin, Enter y Espacio siguen `siaf-menu`.",
     "accesibilidad": "- **4.1.2 Nombre, función y valor (A)**: el tag es un `<button>` con `aria-haspopup=\"menu\"` y `aria-expanded`, con y\n  sin valor, y el menú toma `label` como nombre; con valor, la × es otro `<button>` a su lado, «Quitar filtro …».\n- **2.4.3 Orden del foco (A)**: con `siafFoco`, al abrir el foco entra en la primera opción (con o sin valor) y al\n  elegir, limpiar, cerrar con Escape o salir con Tab vuelve a la píldora.\n- **1.4.1 Uso del color (A)**: con valor no depende del color: suma el ícono check y el texto «Etiqueta: valor».\n- **1.4.3 Contraste mínimo (AA)**: sin valor, `text-neutral-medium` sobre la superficie (14.53:1 / 12.87:1); con\n  valor, `text-neutral-activated` sobre la capa `bg-states-light-selected` (7.69:1 / 17.15:1).\n- **Pendiente · 1.4.11 Contraste no textual (AA)**: el borde sin valor es `border-states-enabled` (2.44:1 / 2.59:1)\n  y el borde con valor, `border-states-active`, baja a 2.02:1 en oscuro.\n- **2.4.7 Foco visible (AA)**: el tag y la × muestran el anillo del kit de `siaf-tag` (2 px `border-states-focus`);\n  las opciones, el contorno interior azul de `siaf-menu`.\n- **Pendiente · 2.5.8 Tamaño del objetivo (AA)**: la píldora mide 32 px de alto, pero la × mide 20 × 20 px, pegada\n  al botón del tag, sin el espacio libre que pide la excepción.",
     "figma": [],
@@ -6386,6 +6419,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     ],
     "usa": [
       "[siafFoco]",
+      "[siafTooltip]",
       "siaf-icon",
       "siaf-menu",
       "siaf-tag"
@@ -6477,6 +6511,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "porDefecto": "false",
         "requerida": false,
         "descripcion": "Botón Filtrar resaltado: su panel de filtros está abierto."
+      },
+      {
+        "nombre": "filterCount",
+        "tipo": "number",
+        "porDefecto": "0",
+        "requerida": false,
+        "descripcion": "Filtros aplicados: el ícono del embudo los cuenta con un `siaf-badge` (0 = sin contador)."
       },
       {
         "nombre": "filterLabel",
@@ -6577,6 +6618,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "aria": {
       "roles": [],
       "atributos": [
+        "aria-hidden",
         "aria-label",
         "aria-pressed"
       ]
@@ -6644,6 +6686,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       }
     ],
     "usa": [
+      "siaf-badge",
       "siaf-icon",
       "siaf-input"
     ],
@@ -8500,6 +8543,20 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       },
       {
+        "nombre": "descriptionHighlight",
+        "tipo": "string",
+        "porDefecto": "\"\"",
+        "requerida": false,
+        "descripcion": "Dato que se destaca en negrita, en su propia línea debajo de la descripción."
+      },
+      {
+        "nombre": "descriptionNote",
+        "tipo": "string",
+        "porDefecto": "\"\"",
+        "requerida": false,
+        "descripcion": "Texto que sigue al dato destacado."
+      },
+      {
         "nombre": "hasProjectedActions",
         "tipo": "boolean",
         "porDefecto": "false",
@@ -8691,6 +8748,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       {
         "token": "--sys-color-text-neutral-high",
         "via": [
+          "text-text",
           "var()"
         ]
       },
@@ -8733,6 +8791,12 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "token": "--sys-gap-base-xs",
         "via": [
           "gap-siaf-xs"
+        ]
+      },
+      {
+        "token": "--sys-gap-base-xxs",
+        "via": [
+          "gap-siaf-xxs"
         ]
       },
       {
@@ -11301,6 +11365,20 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       },
       {
+        "nombre": "approveHighlight",
+        "tipo": "string",
+        "porDefecto": "''",
+        "requerida": false,
+        "descripcion": "Dato destacado del modal de aprobar (en negrita, en su propia línea)."
+      },
+      {
+        "nombre": "approveNote",
+        "tipo": "string",
+        "porDefecto": "''",
+        "requerida": false,
+        "descripcion": "Texto que sigue al dato destacado."
+      },
+      {
         "nombre": "approveOpen",
         "tipo": "boolean",
         "porDefecto": "false",
@@ -11781,6 +11859,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "porDefecto": "[]",
         "requerida": false,
         "descripcion": "Filtros aplicados: bajo el buscador, como etiquetas con su × y «Limpiar todos» (`siaf-consultas-filtros-chips`)."
+      },
+      {
+        "nombre": "filterCount",
+        "tipo": "number | null",
+        "porDefecto": "null",
+        "requerida": false,
+        "descripcion": "Contador del ícono del embudo; por defecto, la cantidad de etiquetas de filtros aplicados."
       },
       {
         "nombre": "idKey",
@@ -13130,6 +13215,20 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": "Con texto, Cancelar, Grabar y Verificar quedan deshabilitados y lo muestran en un tooltip (ej. un formulario interno abierto)."
       },
       {
+        "nombre": "approveDisabled",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Aprobar (o su variante, p. ej. «Validar») deshabilitado; Observar y Rechazar siguen disponibles."
+      },
+      {
+        "nombre": "approveDisabledReason",
+        "tipo": "string",
+        "porDefecto": "''",
+        "requerida": false,
+        "descripcion": "Motivo que explica el botón Aprobar deshabilitado (tooltip)."
+      },
+      {
         "nombre": "approveLabel",
         "tipo": "string",
         "porDefecto": "'Aprobar'",
@@ -13593,6 +13692,20 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "porDefecto": "''",
         "requerida": false,
         "descripcion": "Ver `actionsBlockedReason` de `siaf-solicitude-header`."
+      },
+      {
+        "nombre": "approveDisabled",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Ver `approveDisabled` de `siaf-solicitude-header`."
+      },
+      {
+        "nombre": "approveDisabledReason",
+        "tipo": "string",
+        "porDefecto": "''",
+        "requerida": false,
+        "descripcion": null
       },
       {
         "nombre": "approveLabel",

@@ -72,6 +72,8 @@ export interface CambiarEstadoDto {
   comentario?: string;
   /** Motivo estructurado del rechazo (antes viajaba incrustado en el comentario). */
   motivo?: string;
+  /** Asignación de una entidad: cuenta de origen que completa el Validador de la DGTP al validar (2026-12-16). */
+  origenAsignacion?: string;
 }
 
 // ─────────────────────────────────────────────────────────────

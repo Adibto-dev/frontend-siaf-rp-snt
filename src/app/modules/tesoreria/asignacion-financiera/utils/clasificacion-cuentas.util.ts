@@ -326,14 +326,14 @@ export function cumpleFiltros(idCorrelativo: string, f: FiltrosCuenta, nombre = 
   return (Object.keys(f) as (keyof FiltrosCuenta)[])
     .filter((campo) => campo !== 'descripcionFuente' && campo !== 'descripcionEntidad')
     .every((campo) =>
-      !f[campo] || (FILTROS_MULTIPLES.includes(campo) ? valoresFiltro(f[campo]).includes(c.beneficiario) : c[campo as keyof ClasificacionCuenta] === f[campo]),
+      !f[campo] || (FILTROS_MULTIPLES.includes(campo) ? valoresFiltro(f[campo]).includes(c[campo as keyof ClasificacionCuenta]) : c[campo as keyof ClasificacionCuenta] === f[campo]),
     );
 }
 
 /** Filtros de selección múltiple (con casillas): la cuenta cumple si coincide con cualquiera de los elegidos. */
-export const FILTROS_MULTIPLES: (keyof FiltrosCuenta)[] = ['beneficiario', 'distrito'];
+export const FILTROS_MULTIPLES: (keyof FiltrosCuenta)[] = ['beneficiario', 'distrito', 'concepto'];
 
-/** Separador de los valores de un filtro de selección múltiple (Entidad, Distrito). */
+/** Separador de los valores de un filtro de selección múltiple (Entidad, Distrito, Concepto). */
 export const SEPARADOR_FILTRO = '|';
 
 /** Valores elegidos en un filtro de selección múltiple. */
@@ -411,10 +411,13 @@ export function etiquetasDeFiltros(f: FiltrosCuenta): { key: keyof FiltrosCuenta
     key: campo,
     label: ETIQUETAS_FILTRO[campo],
     // El concepto se muestra sin su código, como en su lista.
-    values: FILTROS_MULTIPLES.includes(campo)
-      ? valoresFiltro(f[campo])
-      : [campo === 'concepto' ? f[campo].split(' - ').slice(1).join(' - ') || f[campo] : f[campo]],
+    values: valoresEtiqueta(campo, f[campo]),
   }));
+}
+
+function valoresEtiqueta(campo: keyof FiltrosCuenta, valor: string): string[] {
+  const valores = FILTROS_MULTIPLES.includes(campo) ? valoresFiltro(valor) : [valor];
+  return campo === 'concepto' ? valores.map((v) => v.split(' - ').slice(1).join(' - ') || v) : valores;
 }
 
 /** Quita un filtro y los que dependen de él (Fuente → Sub fuente → Concepto…), como al cambiarlo en el formulario. */

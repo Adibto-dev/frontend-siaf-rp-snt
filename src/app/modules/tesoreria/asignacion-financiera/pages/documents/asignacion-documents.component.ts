@@ -21,7 +21,7 @@ import { CODIGO_DOCUMENTO, NOMBRE_DOCUMENTO, AsignacionRegistro, NOMBRE_PERIODIC
 
 
 import { RegistroHistorial, RegistroHistorialPanelComponent } from '../../../traspasos-cuentas-registros/components/registro-historial-panel.component';
-import { ENTIDAD_DGTP_ID, etiquetaEntidad } from '../../../../../shared/utils/entidad-cabecera.util';
+import { ENTIDAD_DGTP_ID, cuentaOculta, esUsuarioDgtp, etiquetaEntidad } from '../../../../../shared/utils/entidad-cabecera.util';
 import { CurrentUserService } from '../../../../../core/auth/current-user.service';
 
 /** «000032, 000033» para las columnas Origen y Destino. */
@@ -62,6 +62,11 @@ export class AsignacionDocumentsComponent implements OnInit {
   private readonly solicitudesFacade = inject(SolicitudesFacadeService);
   private readonly permissions = inject(PermissionService);
   private readonly currentUser = inject(CurrentUserService);
+
+  /** Entidad y UE no ven el número completo de la cuenta bancaria de la DGTP: solo sus últimos dígitos. */
+  private verCuenta(numero: string): string {
+    return esUsuarioDgtp(this.currentUser.user()) ? numero : cuentaOculta(numero);
+  }
   private readonly asignacionesApi = inject(AsignacionesApiService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly nuevos = createNewDocumentIdsSignal();
@@ -98,7 +103,7 @@ export class AsignacionDocumentsComponent implements OnInit {
       numeroDocumento: r.numeroDocumento,
       nombreDocumento: NOMBRE_DOCUMENTO,
       estado: r.estado,
-      cuentaBancaria: r.cuentaBancaria,
+      cuentaBancaria: this.verCuenta(r.cuentaBancaria),
       moneda: r.moneda,
       fechaOperacion: r.fechaRegistro,
       movimientoInterno: { codigo: 'AF0001', denominacion: 'ASIGNACIÓN FINANCIERA', naturaleza: 'CRÉDITO / DÉBITO', sigla: 'AF' },
@@ -132,8 +137,8 @@ export class AsignacionDocumentsComponent implements OnInit {
   }
 
   readonly pageConfig = computed((): DocumentsRecordsConfig => {
-    // El validador de la entidad ve todos los formatos (la bandeja que le manda el backend ya trae todos los estados).
-    const esValidador = this.permissions.currentRole() === 'approver' && this.currentUser.user()?.entidadId !== ENTIDAD_DGTP_ID;
+    // El validador de la DGTP ve todos los formatos (la bandeja que le manda el backend ya trae todos los estados).
+    const esValidador = this.permissions.can('document.validate');
     const solicitudes = this.permissions.currentRole() === 'approver' && !esValidador
       ? this.solicitudesState.bandejaAprobador()
       : this.solicitudesState.bandejaCreador();
@@ -175,7 +180,7 @@ export class AsignacionDocumentsComponent implements OnInit {
       origenNumero: origen?.numero ?? '—',
       status: r.estado,
       secuencia: r.secuencia,
-      cuentaBancaria: r.cuentaBancaria,
+      cuentaBancaria: this.verCuenta(r.cuentaBancaria),
       denominacion: cuentaPorNumero(r.cuentaBancaria)?.denominacion ?? '—',
       tipoPeriodicidad: r.periodicidad ? NOMBRE_PERIODICIDAD[r.periodicidad.tipo] : '—',
       periodo: textoPeriodo(r.periodicidad),

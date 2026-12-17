@@ -136,6 +136,8 @@ import { COLUMNAS_REPORTE_DE_MUESTRA, FILAS_REPORTE_DE_MUESTRA } from './reporte
       @case ('siaf-filter-pill') {
         <div class="flex min-h-[180px] flex-wrap items-start gap-3">
           <siaf-filter-pill label="Estado" [options]="estados" [selectedValue]="estado()" (selectedValueChange)="estado.set($event)" />
+          <siaf-filter-pill label="Concepto" [multiple]="true" [options]="estados" [selectedValues]="conceptosEjemplo()" (selectedValuesChange)="conceptosEjemplo.set($event)" />
+          <siaf-filter-pill label="Subfuente" [options]="estados" [disabled]="true" disabledHint="Elija primero la Fuente" />
         </div>
       }
       @case ('siaf-consultas-filtros-chips') {
@@ -186,6 +188,7 @@ import { COLUMNAS_REPORTE_DE_MUESTRA, FILAS_REPORTE_DE_MUESTRA } from './reporte
   `,
 })
 export class EjemplosDatosComponent {
+  readonly conceptosEjemplo = signal<string[]>([]);
   static readonly selectores = [
     'siaf-table', 'siaf-data-table', 'siaf-report-table', 'siaf-documents-records-table', 'siaf-table-controls', 'siaf-pagination', 'siaf-table-skeleton',
     'siaf-custom-filter', 'siaf-form-table-search', 'siaf-records-search-toolbar', 'siaf-filter-pill', 'siaf-consultas-filtros-chips', 'siaf-parametros-aplicados',

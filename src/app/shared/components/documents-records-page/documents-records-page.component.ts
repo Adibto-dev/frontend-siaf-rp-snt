@@ -796,7 +796,9 @@ export class DocumentsRecordsPageComponent implements OnChanges {
     const role = this.permissionService.currentRole() as UserRole;
 
     if (role === 'approver') {
-      // El aprobador de una entidad (validador) no aprueba en lote: valida cada formato desde su solicitud.
+      // El validador (permiso «document.validate») no aprueba en lote: valida cada formato desde su solicitud. Tampoco
+      // aprueba un aprobador que no es de la DGTP.
+      if (this.permissionService.can('document.validate')) return 'readOnly';
       return this.currentUser.user()?.entidadId === ENTIDAD_DGTP_ID ? 'approver' : 'readOnly';
     }
 

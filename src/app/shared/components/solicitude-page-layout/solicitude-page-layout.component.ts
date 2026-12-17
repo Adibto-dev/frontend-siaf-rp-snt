@@ -71,6 +71,8 @@ import { SolicitudeHeaderComponent, SolicitudeHeaderRole, SolicitudeHeaderState 
           [verifyDisabledReason]="verifyDisabledReason"
           [verifyLabel]="verifyLabel"
           [approveLabel]="approveLabel"
+          [approveDisabled]="approveDisabled"
+          [approveDisabledReason]="approveDisabledReason"
           [loading]="loading"
           (returned)="returned.emit()"
           (canceled)="canceled.emit()"
@@ -116,6 +118,9 @@ export class SolicitudePageLayoutComponent {
   @Input() verifyLabel = 'Verificar';
   /** Texto del botón de aprobar del evaluador («Validar» para el validador de la entidad en Asignación financiera). */
   @Input() approveLabel = 'Aprobar';
+  /** Ver `approveDisabled` de `siaf-solicitude-header`. */
+  @Input() approveDisabled = false;
+  @Input() approveDisabledReason = '';
   @Input() trayMenuOpen = false;
   @Input() floatingPanelOpen = false;
   @Input() loading = false;

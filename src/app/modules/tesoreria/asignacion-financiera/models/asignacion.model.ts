@@ -87,8 +87,8 @@ export interface AsignacionDatos {
   movimientos: MovimientoTraslado[];
   /** Pares origen → destino con su importe. */
   asignaciones: AsignacionTraslado[];
-  /** Código del Clasificador de Ingresos (PROPUESTA; obligatorio al verificar). */
-  clasificadorIngreso?: string;
+  /** Códigos del Clasificador de Ingresos (PROPUESTA; sin importes; al menos uno al verificar). */
+  clasificadoresIngreso?: string[];
 }
 
 /** Una asignación aprobada: la pestaña Registros. */
@@ -107,10 +107,14 @@ export interface AsignacionRegistro {
   fechaRegistro: string;
 }
 
-/** Un par por destino, todos desde el mismo origen. */
+/**
+ * Un par por destino, todos desde el mismo origen. Sin origen (formato de entidad o UE, 2026-12-15: el origen se
+ * agrega en otro flujo), solo los créditos de los destinos.
+ */
 export function movimientosAsignacion(origen: string, asignaciones: AsignacionTraslado[]): MovimientoTraslado[] {
   const con = asignaciones.filter((a) => a.importe > 0);
-  if (!origen || !con.length) return [];
+  if (!con.length) return [];
+  if (!origen) return con.map((a): MovimientoTraslado => ({ idCorrelativo: a.destino, naturaleza: 'Crédito', importe: a.importe }));
   return [
     { idCorrelativo: origen, naturaleza: 'Débito', importe: redondear(con.reduce((t, a) => t + a.importe, 0)) },
     ...con.map((a): MovimientoTraslado => ({ idCorrelativo: a.destino, naturaleza: 'Crédito', importe: a.importe })),
@@ -121,7 +125,8 @@ export function movimientosAsignacion(origen: string, asignaciones: AsignacionTr
  * Reglas al verificar (y de nuevo al aprobar): las del traslado (cuenta, saldo, totales, origen ≠ destino) más una
  * sola cuenta de origen y la periodicidad completa (tipo, año y, según el tipo, mes o semestre).
  */
-export function validarAsignacion(d: AsignacionDatos | null | undefined, libretas: LibretaSaldo[]): ErrorTraslado[] {
+export function validarAsignacion(d: AsignacionDatos | null | undefined, libretas: LibretaSaldo[], sinOrigen = false): ErrorTraslado[] {
+  if (sinOrigen) return [...validarDestinos(d, libretas), ...validarComunes(d)];
   // El tipo de traslado y el período AAAA-MM son del traslado: la asignación usa su periodicidad.
   const errores = validarTraslado(d, libretas).filter((e) => e.campo !== 'Tipo de traslado' && e.campo !== 'Período').map((e) =>
     e.campo === 'Cuentas de origen y destino'
@@ -133,8 +138,42 @@ export function validarAsignacion(d: AsignacionDatos | null | undefined, libreta
   if (origenes > 1) {
     errores.push({ campo: 'Cuenta de origen', valor: String(origenes), motivo: 'Solo se admite una cuenta de origen.', regla: 'La asignación tiene una sola cuenta de origen.' });
   }
-  if (!clasificadorIngresoPorCodigo(d.clasificadorIngreso)) {
-    errores.push({ campo: 'Clasificador de ingresos', valor: d.clasificadorIngreso || '--', motivo: 'Seleccione el clasificador de ingresos.', regla: 'La asignación indica su clasificador de ingresos (propuesta).' });
+  return [...errores, ...validarComunes(d)];
+}
+
+/**
+ * Formato de entidad o UE (2026-12-15): solo destinos, sin origen ni control de saldo. Cuenta bancaria (la de la
+ * moneda), al menos un destino con importe mayor que cero, destinos de esa cuenta y sin repetir.
+ */
+function validarDestinos(d: AsignacionDatos | null | undefined, libretas: LibretaSaldo[]): ErrorTraslado[] {
+  if (!d?.cuentaBancaria) {
+    return [{ campo: 'Moneda', valor: '--', motivo: 'Seleccione la moneda.', regla: 'La asignación indica su moneda (Soles o Dólares).' }];
+  }
+  const errores: ErrorTraslado[] = [];
+  const creditos = d.movimientos.filter((m) => m.naturaleza === 'Crédito');
+  if (!creditos.length) {
+    errores.push({ campo: 'Cuentas de destino', valor: '--', motivo: 'Agregue al menos una cuenta de destino con su importe.', regla: 'La asignación tiene al menos un destino con importe.' });
+  }
+  const ids = new Set(libretas.map((l) => l.idCorrelativo));
+  const vistos = new Set<string>();
+  for (const m of creditos) {
+    if (libretas.length && !ids.has(m.idCorrelativo)) {
+      errores.push({ campo: `Cuenta de registro ${m.idCorrelativo}`, valor: m.idCorrelativo, motivo: 'No pertenece a la cuenta bancaria.', regla: 'Las cuentas de registro pertenecen a la cuenta bancaria.' });
+    }
+    if (vistos.has(m.idCorrelativo)) {
+      errores.push({ campo: `Cuenta de registro ${m.idCorrelativo}`, valor: m.idCorrelativo, motivo: 'La cuenta de destino está repetida.', regla: 'Cada cuenta de destino va una sola vez.' });
+    }
+    vistos.add(m.idCorrelativo);
+  }
+  return errores;
+}
+
+/** Reglas de todo formato: clasificador de ingresos y periodicidad completa. */
+function validarComunes(d: AsignacionDatos | null | undefined): ErrorTraslado[] {
+  if (!d) return [];
+  const errores: ErrorTraslado[] = [];
+  if (!(d.clasificadoresIngreso ?? []).some((c) => clasificadorIngresoPorCodigo(c))) {
+    errores.push({ campo: 'Clasificador de ingresos', valor: '--', motivo: 'Seleccione al menos un clasificador de ingresos.', regla: 'La asignación indica uno o más clasificadores de ingresos (propuesta).' });
   }
   const p = d.periodicidad;
   const completo = !!p && !!p.anio && (!pideMes(p.tipo) || !!p.mesAsignacion) && (!pideSemestre(p.tipo) || !!p.semestre);

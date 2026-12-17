@@ -7,10 +7,11 @@ import type { PerfilItem } from '../core/api/auth-api.service';
  * - Mateo (aprobador) aprueba, observa o rechaza lo verificado.
  * - Santiago (creador autorizador) es el único que crea y autoriza documentos de autorización excepcional (RAUT).
  * - Valentina (visualizador de documentos) solo consulta: ve los documentos y registros, sin ninguna acción.
- * - Lucía (creador de entidad) y Diego (validador) son de una entidad (Presidencia del Consejo de Ministros): registran y
- *   validan el formato de asignación financiera antes de remitirlo a la DGTP (Diego lo deja Validado).
- * - Camila (creador) y Andrés (validador) son de una unidad ejecutora, la UE MINCETUR: mismo flujo que la entidad; la
- *   DGTP (Mateo, aprobador) autoriza. Sus cuentas de registro son las de MINCETUR en el poblado (hoja «Cuentas SUNAT»).
+ * - Renato (validador de la DGTP) valida, observa o rechaza los formatos de Asignación financiera Verificados de las
+ *   entidades y UE; los Validados los aprueba Mateo. Los formatos de la DGTP van directo del creador al aprobador.
+ * - Lucía (creador) y Diego (visualizador) son de una entidad (Presidencia del Consejo de Ministros).
+ * - Camila (creador) y Andrés (visualizador) son de una unidad ejecutora, la UE MINCETUR. Sus cuentas de registro son
+ *   las de MINCETUR en el poblado (hoja «Cuentas SUNAT»).
  *
  * Son datos de ejemplo: no hay contraseñas reales ni se validan contra un servidor.
  */
@@ -113,6 +114,12 @@ export const PERMISOS_CREADOR_AUTORIZADOR = [
   'chart_account.read', 'chart_account.create', 'authorization.create',
 ];
 
+/** Permisos del validador de la DGTP: valida, observa o rechaza los formatos de entidad y UE; consulta el resto. */
+export const PERMISOS_VALIDADOR = ['document.validate', 'document.observe', 'document.reject', 'document.read', 'chart_account.read'];
+
+/** Permisos del visualizador: solo consulta. */
+const PERMISOS_VISUALIZADOR = ['document.read', 'chart_account.read'];
+
 /**
  * Nombres anteriores de los usuarios de la demo (mismo id). Los datos ya guardados en el navegador los tienen copiados
  * (firmas, historial, avisos): `mock-db.ts` los cambia por los actuales al leerlos, sin perder lo creado.
@@ -184,6 +191,24 @@ export const USUARIOS_DEMO: UsuarioDemo[] = [
     ],
   },
   {
+    id: 'usr-renato',
+    dni: '42617385',
+    email: 'dgtp-validador@mef.gob.pe',
+    nombres: 'Renato',
+    apellidoPaterno: 'Salinas',
+    apellidoMaterno: 'Cárdenas',
+    rol: 'Validador',
+    ambito: 'DGTP',
+    descripcion: 'Validador: valida los formatos de asignación financiera de las entidades y UE',
+    perfiles: [
+      {
+        ...perfil('perfil-renato-validador', 'APROBADOR', 'Validador', 'Validador de asignación financiera'),
+        // Valida, observa o rechaza los formatos de Asignación financiera Verificados de las entidades y UE.
+        permisos: PERMISOS_VALIDADOR,
+      },
+    ],
+  },
+  {
     id: 'usr-lucia',
     dni: '43718520',
     email: 'entidad-creador@mef.gob.pe',
@@ -199,19 +224,18 @@ export const USUARIOS_DEMO: UsuarioDemo[] = [
   {
     id: 'usr-diego',
     dni: '47205319',
-    email: 'entidad-validador@mef.gob.pe',
+    email: 'entidad-visualizador@mef.gob.pe',
     nombres: 'Diego',
     apellidoPaterno: 'Paredes',
     apellidoMaterno: 'Salazar',
-    rol: 'Validador',
+    rol: 'Visualizador',
     ambito: 'ENTIDAD',
     entidadCorta: 'Presidencia del Consejo de Ministros',
-    descripcion: 'Validador: revisa y remite el formato a la DGTP',
+    descripcion: 'Visualizador de entidad: solo consulta, sin acciones',
     perfiles: [
       {
-        ...perfil('perfil-diego-validador', 'APROBADOR', 'Validador', 'Validador de entidad', ENTIDAD_PCM),
-        // Valida, observa o rechaza los formatos de Asignación financiera de su entidad (ve todos los demás).
-        permisos: ['document.validate', 'document.observe', 'document.reject', 'document.read', 'chart_account.read'],
+        ...perfil('perfil-diego-visualizador', 'VISUALIZADOR', 'Visualizador', 'Visualizador de entidad', ENTIDAD_PCM),
+        permisos: PERMISOS_VISUALIZADOR,
       },
     ],
   },
@@ -231,18 +255,18 @@ export const USUARIOS_DEMO: UsuarioDemo[] = [
   {
     id: 'usr-andres',
     dni: '46581702',
-    email: 'ue-validador@mef.gob.pe',
+    email: 'ue-visualizador@mef.gob.pe',
     nombres: 'Andrés',
     apellidoPaterno: 'Chávez',
     apellidoMaterno: 'Torres',
-    rol: 'Validador',
+    rol: 'Visualizador',
     ambito: 'UE',
     entidadCorta: 'MINCETUR',
-    descripcion: 'Validador de UE: revisa y remite el formato a la DGTP',
+    descripcion: 'Visualizador de UE: solo consulta, sin acciones',
     perfiles: [
       {
-        ...perfil('perfil-andres-validador', 'APROBADOR', 'Validador', 'Validador de UE', UE_MINCETUR),
-        permisos: ['document.validate', 'document.observe', 'document.reject', 'document.read', 'chart_account.read'],
+        ...perfil('perfil-andres-visualizador', 'VISUALIZADOR', 'Visualizador', 'Visualizador de UE', UE_MINCETUR),
+        permisos: PERMISOS_VISUALIZADOR,
       },
     ],
   },
