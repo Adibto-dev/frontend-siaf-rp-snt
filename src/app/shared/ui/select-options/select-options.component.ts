@@ -7,6 +7,8 @@ import { TooltipDirective } from '../tooltip/tooltip.directive';
 export interface SelectOption {
   label: string;
   value: string;
+  /** Segunda línea, más pequeña (p. ej. el número de una cuenta de registro debajo de su nombre). */
+  descripcion?: string;
   disabled?: boolean;
 }
 
@@ -115,7 +117,14 @@ export interface SelectOption {
             (keydown.end)="focusBoundary($event, 'last')"
           >
             <input class="pointer-events-none shrink-0" type="checkbox" tabindex="-1" aria-hidden="true" [checked]="isSelected(option.value)" [disabled]="!!option.disabled" />
-            <span class="min-w-0 flex-1 truncate" siafTooltip [ngClass]="optionLabelClass(option.value)">{{ option.label }}</span>
+            @if (option.descripcion) {
+              <span class="flex min-w-0 flex-1 flex-col">
+                <span class="truncate" siafTooltip [ngClass]="optionLabelClass(option.value)">{{ option.label }}</span>
+                <span class="siaf-text-caption-1 truncate text-[var(--sys-color-text-neutral-medium)]" siafTooltip>{{ option.descripcion }}</span>
+              </span>
+            } @else {
+              <span class="min-w-0 flex-1 truncate" siafTooltip [ngClass]="optionLabelClass(option.value)">{{ option.label }}</span>
+            }
           </div>
         }
       } @else {
@@ -136,7 +145,14 @@ export interface SelectOption {
           (keydown.home)="focusBoundary($event, 'first')"
           (keydown.end)="focusBoundary($event, 'last')"
         >
-          <span class="min-w-0 flex-1 truncate" siafTooltip [ngClass]="optionLabelClass(option.value)">{{ option.label }}</span>
+          @if (option.descripcion) {
+              <span class="flex min-w-0 flex-1 flex-col">
+                <span class="truncate" siafTooltip [ngClass]="optionLabelClass(option.value)">{{ option.label }}</span>
+                <span class="siaf-text-caption-1 truncate text-[var(--sys-color-text-neutral-medium)]" siafTooltip>{{ option.descripcion }}</span>
+              </span>
+            } @else {
+              <span class="min-w-0 flex-1 truncate" siafTooltip [ngClass]="optionLabelClass(option.value)">{{ option.label }}</span>
+            }
           @if (isSelected(option.value)) {
             <siaf-icon
               class="shrink-0 text-[var(--sys-color-text-neutral-activated)]"

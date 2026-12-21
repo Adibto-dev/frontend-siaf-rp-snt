@@ -44,8 +44,9 @@ describe('fecha.util (compartido)', () => {
   });
 
   describe('formatFechaHora', () => {
-    it('incluye fecha y hora', () => {
-      expect(formatFechaHora('2026-02-03T15:30:00')).toMatch(/^\d{2}\/\d{2}\/2026, \d{2}:\d{2}/);
+    it('usa el estándar dd/mm/aaaa hh:mm:ss: 24 horas y un espacio entre fecha y hora', () => {
+      expect(formatFechaHora('2026-02-03T15:30:00')).toBe('03/02/2026 15:30:00');
+      expect(formatFechaHora('2026-12-17T03:13:12')).toBe('17/12/2026 03:13:12');
     });
 
     it('devuelve "—" si viene vacío', () => {

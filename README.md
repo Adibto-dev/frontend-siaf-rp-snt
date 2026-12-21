@@ -32,8 +32,9 @@ los datos iniciales.
 | Victoria Mendoza Paredes | `dgtp-creador@mef.gob.pe` | DGTP | Creador | Crear, grabar, editar, verificar y eliminar solicitudes |
 | Mateo Flores Gutiérrez | `dgtp-aprobador@mef.gob.pe` | DGTP | Aprobador | Aprobar, observar (con comentario) o rechazar lo verificado |
 | Valentina Espinoza Rojas | `dgtp-visualizador@mef.gob.pe` | DGTP | Visualizador de documentos | Solo consulta: ve documentos y registros de todos los procesos, sin ninguna acción ni notificaciones |
-| Santiago Castillo Vargas | `dgtp-autorizador@mef.gob.pe` | DGTP | Creador autorizador | Crea y autoriza (sin aprobador) los documentos de autorización excepcional (RAUT); los demás perfiles solo los consultan |
-| Renato Salinas Cárdenas | `dgtp-validador@mef.gob.pe` | DGTP | Validador | Valida, observa o rechaza los formatos de Asignación financiera Verificados de las entidades y UE; los Validados los aprueba Mateo. Los formatos de la DGTP van directo del creador al aprobador |
+| Santiago Castillo Vargas | `dgtp-autorizador@mef.gob.pe` | DGTP | Creador autorizador | Oculto en las cuentas guardadas del login (entra con su correo). Crea y autoriza (sin aprobador) los documentos de autorización excepcional (RAUT); los demás perfiles solo los consultan |
+| Renato Salinas Cárdenas | `dgtp-evaluador@mef.gob.pe` | DGTP | Evaluador | Valida, observa o rechaza los formatos de Asignación financiera Verificados de las entidades y UE; los Validados los aprueba Mateo. Los formatos de la DGTP van directo del creador al aprobador |
+| Sofía Ramírez Castillo | `dgtp-superusuario@mef.gob.pe` | DGTP | Super usuario | En el tag «Personalizado» del login, solo para simular el proceso. Perfiles Creador, Evaluador y Aprobador; cambia entre ellos desde «Perfil» en el menú de usuario y vuelve a la pestaña Documentos del proceso abierto |
 | Lucía Huamán Quispe | `entidad-creador@mef.gob.pe` | Entidad (Presidencia del Consejo de Ministros) | Creador | Registra y verifica el formato de Asignación financiera de su entidad; lo valida Renato (DGTP) |
 | Diego Paredes Salazar | `entidad-visualizador@mef.gob.pe` | Entidad (Presidencia del Consejo de Ministros) | Visualizador | Solo consulta |
 | Camila Rojas Medina | `ue-creador@mef.gob.pe` | UE (MINCETUR) | Creador | Registra y verifica el formato de Asignación financiera de su UE; lo valida Renato (DGTP) |

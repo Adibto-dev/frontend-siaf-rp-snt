@@ -65,7 +65,7 @@ import {
 } from '../../models/autorizacion.model';
 import { CUENTAS_BANCARIAS } from '../../../saldos-iniciales/models/saldo-inicial.model';
 
-import { fechaElaboracion } from '../../../../../shared/utils/fecha.util';
+import { fechaElaboracion, formatFechaHora } from '../../../../../shared/utils/fecha.util';
 import { entidadDeCabecera } from '../../../../../shared/utils/entidad-cabecera.util';
 interface Formulario {
   procedimiento: string;
@@ -401,7 +401,7 @@ export class AutorizacionRequestComponent implements OnInit, ConSalidaProtegida 
     const quien = (estado: string, label: string): ActionTrackerSummary => {
       const h = [...historial].reverse().find((x) => x.estadoNuevo === estado);
       const nombre = h?.creador ? `${h.creador.nombres} ${h.creador.apellidoPaterno} ${h.creador.apellidoMaterno}` : '';
-      return { label, actionBy: nombre.toUpperCase(), date: h ? new Date(h.createdAt).toLocaleString('es-PE') : '' };
+      return { label, actionBy: nombre.toUpperCase(), date: h ? formatFechaHora(h.createdAt) : '' };
     };
     return [quien('ELABORADO', 'Elaborado por'), quien('VERIFICADO', 'Verificado por'), quien('APROBADO', 'Aprobado por')];
   });

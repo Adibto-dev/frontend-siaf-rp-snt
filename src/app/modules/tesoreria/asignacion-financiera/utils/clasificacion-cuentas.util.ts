@@ -77,6 +77,29 @@ const SIN_CLASIFICACION: ClasificacionCuenta = {
   fuente: '', subfuente: '', concepto: '', grupo: '', subgrupo: '', area: '', departamento: '', provincia: '', distrito: '', entidad: '', beneficiario: '',
 };
 
+/**
+ * Un solo nombre por código de entidad (2026-12-18): el poblado y los beneficiarios de recaudación escriben distinto la
+ * misma entidad («M. DE CULTURA» / «MINISTERIO DE CULTURA»). Vale el nombre más frecuente en el poblado.
+ */
+let nombresPorCodigo: Map<string, string> | null = null;
+function unaEntidadPorCodigo(valor: string): string {
+  if (!nombresPorCodigo) {
+    // El nombre más frecuente de cada código: el de la entidad, no el de una dependencia suya (CONABI → PCM).
+    const cuentas = new Map<string, Map<string, number>>();
+    for (const c of CUENTAS_POBLADO) {
+      const [codigo, ...nombre] = (c.beneficiario ?? '').split(' - ');
+      if (!codigo || !nombre.length) continue;
+      const porNombre = cuentas.get(codigo) ?? new Map<string, number>();
+      porNombre.set(nombre.join(' - '), (porNombre.get(nombre.join(' - ')) ?? 0) + 1);
+      cuentas.set(codigo, porNombre);
+    }
+    nombresPorCodigo = new Map([...cuentas].map(([codigo, porNombre]) => [codigo, [...porNombre].sort((x, y) => y[1] - x[1])[0][0]]));
+  }
+  const [codigo, ...nombre] = valor.split(' - ');
+  const oficial = nombresPorCodigo.get(codigo);
+  return oficial ? `${codigo} - ${oficial}` : valor;
+}
+
 /** Clasificación de la cuenta: la del poblado (hoja DATA o SUNAT); vacía si el ID no existe. */
 export function clasificacionDe(idCorrelativo: string): ClasificacionCuenta {
   const recaudacion = beneficiarioRecaudacion(idCorrelativo);
@@ -84,7 +107,7 @@ export function clasificacionDe(idCorrelativo: string): ClasificacionCuenta {
   const c = cuentaPoblado(idCorrelativo);
   if (!c) return SIN_CLASIFICACION;
   const { fuente, subfuente, concepto, grupo, subgrupo, area, departamento, provincia, distrito, entidad, beneficiario } = c;
-  return { fuente, subfuente, concepto, grupo, subgrupo, area, departamento, provincia, distrito, entidad, beneficiario };
+  return { fuente, subfuente, concepto, grupo, subgrupo, area, departamento, provincia, distrito, entidad, beneficiario: unaEntidadPorCodigo(beneficiario) };
 }
 
 /**
@@ -169,7 +192,7 @@ export function codigoClasificador(subgrupo: string, area: string, pliego: strin
 
 /** Entidad para el filtro: «111310057000 - SUPERINTENDENCIA NACIONAL DE ADUANAS…», con el nombre del clasificador. */
 function entidadClasificador(codigo: string, respaldo: string): string {
-  return `${codigo} - ${NOMBRE_CLASIFICADOR[codigo] ?? respaldo}`;
+  return unaEntidadPorCodigo(`${codigo} - ${NOMBRE_CLASIFICADOR[codigo] ?? respaldo}`);
 }
 
 /**
@@ -243,6 +266,12 @@ export function codigoFuente(idCorrelativo: string): string {
 }
 
 /** Concepto de la cuenta, solo el nombre («Canon Minero»); «—» si no tiene. Es un dato de la cuenta, no un filtro. */
+/** «0443 - Gobierno Regional de … / UE 001»: entidad titular y unidad ejecutora de la cuenta (código del Clasificador). */
+export function entidadUe(id: string): string {
+  const [, entidad = '', ue = ''] = prefijoCuentaRegistro(id).split(' ');
+  return `${entidad} - ${clasificacionDe(id).entidad} / UE ${ue}`;
+}
+
 export function nombreConcepto(idCorrelativo: string): string {
   const concepto = clasificacionDe(idCorrelativo).concepto;
   return concepto ? concepto.split(' - ').slice(1).join(' - ') : '—';

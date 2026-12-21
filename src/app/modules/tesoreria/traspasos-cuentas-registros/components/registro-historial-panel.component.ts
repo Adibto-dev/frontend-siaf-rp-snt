@@ -13,6 +13,7 @@ import { ABREVIATURAS } from '../../../../shared/utils/abreviaturas.util';
 import { cuentaPorNumero, cuentasRegistroDe, entidadPorCodigo, formatoImporte } from '../../saldos-iniciales/models/saldo-inicial.model';
 import type { AsignacionTraslado, MovimientoTraslado } from '../models/traslado.model';
 import { Observable } from 'rxjs';
+import { StatusTagComponent, type StatusTagTone } from '../../../../shared/ui/status-tag/status-tag.component';
 import { CollapsibleCardComponent } from '../../../../shared/ui/collapsible-card/collapsible-card.component';
 import { SummaryCardComponent, SummaryCardField } from '../../../../shared/ui/summary-card/summary-card.component';
 import { FormTableSearchComponent } from '../../../../shared/components/form-table-search/form-table-search.component';
@@ -41,8 +42,10 @@ export interface RegistroHistorial {
     /** «Motivo del traslado» o «Motivo de la asignación». */
     motivo: string;
   };
-  /** Datos extra junto a la fecha del saldo (modalidad, periodicidad). */
+  /** Datos de la sección (tipo de traslado, periodicidad). */
   campos: { caption: string; value: string }[];
+  /** Fecha y estado de procesamiento, al final de la sección como en el documento (2026-12-18). */
+  procesamiento?: { fechaCaption: string; fecha: string; estado: string; motivo?: string };
   movimientos: MovimientoTraslado[];
   /** Pares origen → destino con su importe. */
   asignaciones: AsignacionTraslado[];
@@ -87,7 +90,7 @@ function fechaHora(iso: string | null | undefined): string {
 @Component({
   selector: 'siaf-registro-historial-panel',
   standalone: true,
-  imports: [CollapsibleCardComponent, FocoDirective, FormTableSearchComponent, IconComponent, PaginationComponent, ReadonlyFieldComponent, SolicitudeFormCardComponent, StepsComponent, SummaryCardComponent, TooltipDirective],
+  imports: [StatusTagComponent, CollapsibleCardComponent, FocoDirective, FormTableSearchComponent, IconComponent, PaginationComponent, ReadonlyFieldComponent, SolicitudeFormCardComponent, StepsComponent, SummaryCardComponent, TooltipDirective],
   template: `
     @if (anim.visible()) {
       <section
@@ -146,46 +149,29 @@ function fechaHora(iso: string | null | undefined): string {
 
                   <siaf-solicitude-form-card [title]="r.textos.seccion" [bordered]="true">
                     <div class="grid gap-x-siaf-lg gap-y-siaf-md md:grid-cols-3">
-                      <readonly-field caption="Fecha del saldo" [value]="fechaSaldo()" />
                       @for (c of r.campos; track c.caption) {
                         <readonly-field [caption]="c.caption" [value]="c.value" />
                       }
                     </div>
 
-                    <!-- Resumen: los destinos pueden ser cientos; cada origen los lista con búsqueda y paginación. -->
-                    <dl class="m-0 grid gap-siaf-lg rounded-siaf-md bg-[var(--sys-color-bg-surfaces-surface-low)] p-siaf-lg text-[var(--sys-color-text-neutral-medium)] md:grid-cols-3" data-resumen-movimientos>
-                      <div class="flex flex-col gap-siaf-xs">
-                        <dt class="siaf-text-body-2-medium">Cuentas de origen</dt>
-                        <dd class="siaf-text-heading-5-bold m-0">{{ tarjetas().length }}</dd>
-                      </div>
-                      <div class="flex flex-col gap-siaf-xs">
-                        <dt class="siaf-text-body-2-medium">Cuentas de destino</dt>
-                        <dd class="siaf-text-heading-5-bold m-0">{{ totalCuentasDestino() }}</dd>
-                      </div>
-                      <div class="flex flex-col gap-siaf-xs">
-                        <dt class="siaf-text-body-2-medium">{{ r.textos.total }}</dt>
-                        <dd class="siaf-text-heading-5-bold m-0">{{ simbolo() }} {{ total() }}</dd>
-                      </div>
-                    </dl>
-
                     <h3 class="m-0 text-sm font-bold uppercase text-text">Cuentas de origen - Débito</h3>
                     @for (t of tarjetas(); track t.id) {
                       <siaf-collapsible-card class="block min-w-0" [expanded]="abiertas().has(t.id)" [closable]="false" (expandedChange)="alternar(t.id, $event)">
-                        <div card-info class="grid items-center gap-siaf-md md:grid-cols-[minmax(0,1fr)_150px_150px_150px]">
-                          <div class="min-w-0">
-                            <p class="siaf-text-body-2-bold m-0 truncate text-text" siafTooltip>{{ t.descripcion }}</p>
-                            <p class="siaf-text-caption-1 m-0 truncate" siafTooltip>ID {{ t.id }} · N.° {{ t.numero }}</p>
+                        <div card-info class="grid items-center gap-x-siaf-xl gap-y-siaf-sm md:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
+                          <div class="contents">
+                            <div class="min-w-0">
+                              <p class="siaf-text-body-2-bold m-0 truncate text-text" siafTooltip>{{ t.descripcion }}</p>
+                              <p class="siaf-text-caption-1 m-0 truncate" siafTooltip>ID {{ t.id }} · N.° {{ t.numero }}</p>
+                            </div>
+                            <span class="siaf-text-body-2 inline-flex shrink-0 justify-self-end items-center gap-siaf-xs" tabindex="0" role="img" [attr.aria-label]="t.destinos.length + (t.destinos.length === 1 ? ' cuenta de destino' : ' cuentas de destino')" [siafTooltip]="t.destinos.length + (t.destinos.length === 1 ? ' cuenta de destino' : ' cuentas de destino')" data-contador><siaf-icon name="account_tree" [size]="20" />{{ t.destinos.length }}</span>
                           </div>
-                          <span class="siaf-text-body-2 inline-flex items-center gap-siaf-xs">
-                            <siaf-icon name="account_tree" [size]="20" />{{ t.destinos.length }} {{ t.destinos.length === 1 ? 'destino' : 'destinos' }}
-                          </span>
-                          <div class="flex min-w-0 flex-col items-end gap-0.5 text-right">
+                          <div class="flex min-w-[140px] flex-col items-end gap-0.5 border-l border-[var(--sys-color-divider-default)] pl-siaf-lg text-right">
                             <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</span>
                             <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ t.saldo }}</span>
                           </div>
-                          <div class="flex min-w-0 flex-col items-end gap-0.5 text-right">
-                            <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="r.textos.importeOrigen.termino">{{ r.textos.importeOrigen.abreviatura }}</span>
-                            <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ t.importe }}</span>
+                          <div class="flex min-w-[140px] flex-col items-end gap-0.5 border-l border-[var(--sys-color-divider-default)] pl-siaf-lg text-right">
+                            <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]">Saldo final</span>
+                            <span class="siaf-text-body-2-bold whitespace-nowrap" [class.text-[var(--sys-color-text-feedback-danger)]]="t.saldoFinalNegativo" [class.text-[var(--sys-color-text-neutral-high)]]="!t.saldoFinalNegativo">{{ t.saldoFinal }}</span>
                           </div>
                         </div>
 
@@ -202,8 +188,7 @@ function fechaHora(iso: string | null | undefined): string {
                               <thead>
                                 <tr class="siaf-table-head-row">
                                   <th class="siaf-table-th w-[48px]"><span class="sr-only">Asignada</span></th>
-                                  <th class="siaf-table-th">Descripción</th>
-                                  <th class="siaf-table-th w-[34%]">Número</th>
+                                  <th class="siaf-table-th">Cuenta</th>
                                   <th class="siaf-table-th w-[150px] text-right" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</th>
                                   <th class="siaf-table-th w-[150px] text-right" [siafTooltip]="abrev.importeAcreditar.termino">{{ abrev.importeAcreditar.abreviatura }}</th>
                                 </tr>
@@ -212,15 +197,24 @@ function fechaHora(iso: string | null | undefined): string {
                                 @for (d of paginaDe(t); track d.id) {
                                   <tr class="siaf-table-row">
                                     <td class="siaf-table-td"><siaf-icon name="subdirectory_arrow_right" [size]="20" /></td>
-                                    <td class="siaf-table-td truncate" siafTooltip>{{ d.id }} - {{ d.descripcion }}</td>
-                                    <td class="siaf-table-td truncate" siafTooltip>{{ d.numero }}</td>
+                                    <td class="siaf-table-td">
+                                      <p class="siaf-text-body-2-bold m-0 text-text">{{ d.descripcion }}</p>
+                                      <p class="siaf-text-caption-1 m-0 text-[var(--sys-color-text-neutral-medium)]">ID {{ d.id }} · N.° {{ d.numero }}</p>
+                                    </td>
                                     <td class="siaf-table-td whitespace-nowrap text-right">{{ d.saldo }}</td>
                                     <td class="siaf-table-td whitespace-nowrap text-right">{{ d.importe }}</td>
                                   </tr>
                                 } @empty {
-                                  <tr class="siaf-table-row"><td class="siaf-table-td text-center" colspan="5">No se encontraron cuentas de destino.</td></tr>
+                                  <tr class="siaf-table-row"><td class="siaf-table-td text-center" colspan="4">No se encontraron cuentas de destino.</td></tr>
                                 }
                               </tbody>
+                              <!-- Total de la tarjeta (todas las páginas), como en el formulario (2026-12-18). -->
+                              <tfoot>
+                                <tr class="siaf-table-row">
+                                  <td class="siaf-table-td siaf-text-body-2-bold text-text" colspan="3">Total</td>
+                                  <td class="siaf-table-td siaf-text-body-2-bold whitespace-nowrap text-right text-text">{{ t.importe }}</td>
+                                </tr>
+                              </tfoot>
                             </table>
                           </div>
                           <siaf-pagination
@@ -240,6 +234,19 @@ function fechaHora(iso: string | null | undefined): string {
                       </siaf-collapsible-card>
                     } @empty {
                       <p class="m-0 text-sm">Sin cuentas de origen.</p>
+                    }
+                    <!-- Procesamiento, como en el documento aprobado: separado con una línea (2026-12-18). -->
+                    @if (r.procesamiento; as pr) {
+                      <div class="grid gap-siaf-md border-t border-[var(--sys-color-divider-default)] pt-siaf-md md:grid-cols-3">
+                        <readonly-field [caption]="pr.fechaCaption" [value]="pr.fecha" />
+                        <div class="flex flex-col items-start gap-siaf-xxs md:col-span-2">
+                          <span class="siaf-text-caption-1 text-[var(--sys-color-text-neutral-medium)]">Estado de procesamiento</span>
+                          <siaf-status-tag appearance="solid" size="small" [tone]="tonos[pr.estado]">{{ pr.estado }}</siaf-status-tag>
+                          @if (pr.motivo) {
+                            <span class="siaf-text-caption-1 text-[var(--sys-color-text-feedback-danger)]">Motivo: {{ pr.motivo }}</span>
+                          }
+                        </div>
+                      </div>
                     }
                   </siaf-solicitude-form-card>
 
@@ -353,7 +360,7 @@ export class RegistroHistorialPanelComponent {
   });
 
   /** Fecha de operación: la aprobación, cuando se movieron los saldos. */
-  readonly fechaSaldo = computed(() => fechaHora(this.actual()?.fechaOperacion).split(' ')[0] || '-');
+  readonly tonos: Record<string, StatusTagTone> = { Pendiente: 'warning', Registrado: 'default', Procesado: 'success', Rechazado: 'danger' };
   readonly simbolo = computed(() => (this.actual()?.moneda === 'USD' ? 'US$' : 'S/'));
 
   /** Motivo del documento, sin el prefijo del ente rector («[DGTP] …»). */
@@ -369,6 +376,7 @@ export class RegistroHistorialPanelComponent {
     const cuentas = new Map(cuentasRegistroDe(r.cuentaBancaria).map((c) => [c.idCorrelativo, c]));
     const saldos = this.saldos();
     const saldo = (id: string) => (saldos.has(id) ? formatoImporte(saldos.get(id)!) : '—');
+    const final = (id: string, importe: number) => (saldos.has(id) ? saldos.get(id)! - importe : null);
     const origenes = r.movimientos.filter((m) => m.naturaleza === 'Débito').sort((a, b) => a.idCorrelativo.localeCompare(b.idCorrelativo));
     return origenes.map((o) => ({
       id: o.idCorrelativo,
@@ -376,6 +384,8 @@ export class RegistroHistorialPanelComponent {
       numero: cuentas.get(o.idCorrelativo)?.numero ?? '—',
       saldo: saldo(o.idCorrelativo),
       importe: formatoImporte(o.importe),
+      saldoFinal: final(o.idCorrelativo, o.importe) === null ? '—' : formatoImporte(final(o.idCorrelativo, o.importe)!),
+      saldoFinalNegativo: (final(o.idCorrelativo, o.importe) ?? 0) < 0,
       destinos: r.asignaciones
         .filter((a) => a.origen === o.idCorrelativo)
         .map((a) => ({
@@ -387,7 +397,6 @@ export class RegistroHistorialPanelComponent {
         })),
     }));
   });
-  readonly totalCuentasDestino = computed(() => new Set(this.actual()?.asignaciones.map((a) => a.destino) ?? []).size);
   readonly total = computed(() =>
     formatoImporte((this.actual()?.movimientos ?? []).filter((m) => m.naturaleza === 'Débito').reduce((t, m) => t + m.importe, 0)),
   );

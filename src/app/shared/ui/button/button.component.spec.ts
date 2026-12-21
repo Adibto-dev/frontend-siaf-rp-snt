@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ButtonComponent } from './button.component';
@@ -170,5 +171,30 @@ describe('ButtonComponent — disabledReason', () => {
     fixture.componentRef.setInput('disabled', false);
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('span[tabindex="0"]')).toBeNull();
+  });
+
+  it('deshabilitado con motivo: el clic no ejecuta la acción del botón', async () => {
+    @Component({
+      standalone: true,
+      imports: [ButtonComponent],
+      template: `<siaf-button [disabled]="deshabilitado" disabledReason="No hay cambios para grabar." (click)="clics = clics + 1">Grabar</siaf-button>`,
+    })
+    class AnfitrionComponent {
+      deshabilitado = true;
+      clics = 0;
+    }
+    await TestBed.configureTestingModule({ imports: [AnfitrionComponent] }).compileComponents();
+    const fixture = TestBed.createComponent(AnfitrionComponent);
+    fixture.detectChanges();
+
+    const envoltorio = (fixture.nativeElement as HTMLElement).querySelector('span[tabindex="0"]') as HTMLElement;
+    envoltorio.click();
+    envoltorio.querySelector('button')!.click();
+    expect(fixture.componentInstance.clics).toBe(0);
+
+    fixture.componentInstance.deshabilitado = false;
+    fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement).querySelector('button')!.click();
+    expect(fixture.componentInstance.clics).toBe(1);
   });
 });

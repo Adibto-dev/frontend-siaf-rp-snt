@@ -1,3 +1,4 @@
+import { formatFechaHora } from '../../../../../shared/utils/fecha.util';
 import { ABREVIATURAS } from '../../../../../shared/utils/abreviaturas.util';
 import { asignacionesDe } from '../../../traspasos-cuentas-registros/models/traslado.model';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
@@ -14,9 +15,10 @@ import { createNewDocumentIdsSignal } from '../../../../../shared/utils/new-docu
 import { cuentaPorNumero, cuentasRegistroDe, formatoImporte } from '../../../saldos-iniciales/models/saldo-inicial.model';
 import { AsignacionesApiService } from '../../api/asignaciones-api.service';
 import { ACCION_VER_DESTINOS, ASIGNACION_DOCUMENTS_CONFIG } from '../../config/asignacion-documents.config';
+import { codigoFuente, entidadUe, nombreConcepto } from '../../utils/clasificacion-cuentas.util';
 import { OpcionesPanelCuentas, TrasladoCuentasPanelComponent } from '../../../traspasos-cuentas-registros/components/traslado-cuentas-panel.component';
 import { REQUEST_ROUTE } from '../../config/asignacion.rutas';
-import { CODIGO_DOCUMENTO, NOMBRE_DOCUMENTO, AsignacionRegistro, NOMBRE_PERIODICIDAD, textoPeriodo } from '../../models/asignacion.model';
+import { CODIGO_DOCUMENTO, NOMBRE_DOCUMENTO, AsignacionRegistro, NOMBRE_PERIODICIDAD, textoPeriodo, MOVIMIENTO_INTERNO_DESTINO, NOMBRE_TIPO_DESTINO } from '../../models/asignacion.model';
 
 
 
@@ -82,10 +84,13 @@ export class AsignacionDocumentsComponent implements OnInit {
     const r = this.registroDestinos();
     return {
       titulo: 'Detalle de la asignación',
-      campo: { caption: 'Periodicidad', value: r ? textoPeriodo(r.periodicidad) : '' },
+      campo: { caption: 'Período', value: r ? textoPeriodo(r.periodicidad) : '' },
       total: 'Total asignado',
       importeOrigen: ABREVIATURAS.importeAsignar,
       saldosAntes: (id: string) => this.asignacionesApi.saldosAntes(id),
+      clasificacion: (id: string) => ({ entidadUe: entidadUe(id), fuente: codigoFuente(id), concepto: nombreConcepto(id) }),
+      ocultarOrigen: false, // La entidad o UE también ve el origen (2026-12-21).
+      fecha: r ? { caption: ABREVIATURAS.fechaAsignacion.termino, value: new Date(r.fechaRegistro).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) } : null,
     };
   });
 
@@ -106,14 +111,20 @@ export class AsignacionDocumentsComponent implements OnInit {
       cuentaBancaria: this.verCuenta(r.cuentaBancaria),
       moneda: r.moneda,
       fechaOperacion: r.fechaRegistro,
-      movimientoInterno: { codigo: 'AF0001', denominacion: 'ASIGNACIÓN FINANCIERA', naturaleza: 'CRÉDITO / DÉBITO', sigla: 'AF' },
+      movimientoInterno: MOVIMIENTO_INTERNO_DESTINO[r.tipoDestino ?? 'AF'],
       textos: {
         seccion: 'Asignación financiera',
         total: 'Total a asignar',
         importeOrigen: ABREVIATURAS.importeAsignar,
         motivo: 'Motivo de la asignación',
       },
-      campos: [{ caption: 'Periodicidad', value: textoPeriodo(r.periodicidad) }],
+      campos: [{ caption: 'Período', value: textoPeriodo(r.periodicidad) }],
+      procesamiento: {
+        fechaCaption: 'Fecha de asignación',
+        fecha: formatFechaHora(r.fechaRegistro),
+        estado: r.procesamiento ?? 'Procesado',
+        motivo: r.procesamiento === 'Rechazado' && r.descripcionError ? `${r.codigoError ?? ''} - ${r.descripcionError}` : undefined,
+      },
       movimientos: r.movimientos,
       asignaciones: asignacionesDe(r),
       saldosAntes: () => this.asignacionesApi.saldosAntes(r.id),
@@ -123,6 +134,15 @@ export class AsignacionDocumentsComponent implements OnInit {
   ngOnInit(): void {
     // Bandeja según el rol (el aprobador además refresca cada 30 s). La primera página la resuelve el backend.
     this.solicitudesFacade.iniciarBandeja(this.permissions.currentRole(), this.destroyRef, [CODIGO_DOCUMENTO], { page: 1, limit: FILAS_POR_PAGINA });
+    this.cargarRegistros();
+    // Mientras haya asignaciones Pendientes o Registradas, se consulta de nuevo cada 4 s (como en Traslado).
+    const intervalo = setInterval(() => {
+      if (this.registros().some((r) => r.procesamiento === 'Pendiente' || r.procesamiento === 'Registrado')) this.cargarRegistros();
+    }, 4000);
+    this.destroyRef.onDestroy(() => clearInterval(intervalo));
+  }
+
+  private cargarRegistros(): void {
     this.asignacionesApi.listarRegistros().subscribe({
       next: (registros) => { this.registros.set(registros); this.cargando.set(false); },
       error: () => this.cargando.set(false),
@@ -183,6 +203,7 @@ export class AsignacionDocumentsComponent implements OnInit {
       cuentaBancaria: this.verCuenta(r.cuentaBancaria),
       denominacion: cuentaPorNumero(r.cuentaBancaria)?.denominacion ?? '—',
       tipoPeriodicidad: r.periodicidad ? NOMBRE_PERIODICIDAD[r.periodicidad.tipo] : '—',
+      tipoDestino: NOMBRE_TIPO_DESTINO[r.tipoDestino ?? 'AF'],
       periodo: textoPeriodo(r.periodicidad),
       origenes: cuentas(r, 'Débito'),
       // Solo la cantidad, como en el traslado: el tooltip lista los primeros 10 y el panel, todos.
@@ -192,7 +213,8 @@ export class AsignacionDocumentsComponent implements OnInit {
       moneda: r.moneda,
       total: formatoImporte(r.total),
       // F. Operación: la fecha del registro (al autorizar), como en el traslado.
-      fechaOperacion: new Date(r.fechaRegistro).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+      fechaAsignacion: new Date(r.fechaRegistro).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+      procesamiento: r.procesamiento ?? '',
       // Para el historial del registro: el documento que lo creó.
       document: NOMBRE_DOCUMENTO,
       documentId: r.documentoId,
@@ -203,6 +225,7 @@ export class AsignacionDocumentsComponent implements OnInit {
       };
     });
 
+    // La entidad o UE también ve la cuenta de origen en sus registros (2026-12-21).
     return {
       ...ASIGNACION_DOCUMENTS_CONFIG,
       documentRows,

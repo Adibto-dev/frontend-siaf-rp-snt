@@ -3,163 +3,185 @@ import type { Observable } from 'rxjs';
 
 import { FormTableSearchComponent } from '../../../../shared/components/form-table-search/form-table-search.component';
 import { FILAS_POR_PAGINA, PaginationComponent } from '../../../../shared/components/pagination/pagination.component';
-import { CollapsibleCardComponent } from '../../../../shared/ui/collapsible-card/collapsible-card.component';
-import { ExpansionPanelComponent } from '../../../../shared/ui/expansion-panel/expansion-panel.component';
-import { IconComponent } from '../../../../shared/ui/icon/icon.component';
 import { ReadonlyFieldComponent } from '../../../../shared/ui/readonly-field/readonly-field.component';
 import { SidePanelComponent } from '../../../../shared/ui/side-panel/side-panel.component';
-import { SummaryCardComponent, SummaryCardField } from '../../../../shared/ui/summary-card/summary-card.component';
 import { TooltipDirective } from '../../../../shared/ui/tooltip/tooltip.directive';
 import { ABREVIATURAS } from '../../../../shared/utils/abreviaturas.util';
-import { cuentaPorNumero, cuentasRegistroDe, formatoFecha, formatoImporte } from '../../saldos-iniciales/models/saldo-inicial.model';
+import { cuentasRegistroDe, formatoFecha, formatoImporte } from '../../saldos-iniciales/models/saldo-inicial.model';
 import { TrasladosApiService } from '../api/traslados-api.service';
-import { NOMBRE_TIPO_TRASLADO, asignacionesDe, tipoTrasladoDe, type TrasladoRegistro } from '../models/traslado.model';
+import { NOMBRE_TIPO_TRASLADO, anioMesDePeriodo, tipoTrasladoDe, type TrasladoRegistro } from '../models/traslado.model';
 
 /** Lo que el panel necesita de un registro: sirve para el traslado y para la asignación financiera. */
-export type RegistroConCuentas = Pick<TrasladoRegistro, 'id' | 'secuencia' | 'fechaRegistro' | 'cuentaBancaria' | 'moneda' | 'total' | 'movimientos'>;
+export type RegistroConCuentas = Pick<TrasladoRegistro, 'id' | 'secuencia' | 'fechaRegistro' | 'cuentaBancaria' | 'moneda' | 'total' | 'movimientos'> & { periodo?: string };
 /** Textos y datos propios de cada proceso (por defecto, los del traslado). */
 export interface OpcionesPanelCuentas {
   titulo: string;
   campo: { caption: string; value: string } | null;
+  /** Fecha que reemplaza a «Fecha de operación» (el traslado muestra la de procesamiento, 2026-12-16). */
+  fecha: { caption: string; value: string } | null;
   total: string;
   importeOrigen: { abreviatura: string; termino: string };
   saldosAntes: ((id: string) => Observable<{ idCorrelativo: string; saldoAntes: number }[]>) | null;
+  /** Entidad o UE: el panel muestra solo los destinos, sin la cuenta de origen. */
+  ocultarOrigen: boolean;
+  /** Asignación: los destinos como la plantilla (Entidad / UE, FF/SUB FF y Concepto, sin saldo; 2026-12-17). */
+  clasificacion: ((id: string) => { entidadUe: string; fuente: string; concepto: string }) | null;
 }
 
-type Destino = { id: string; descripcion: string; numero: string; saldo: string; importe: string };
-type Tarjeta = { id: string; descripcion: string; numero: string; saldo: string; importe: string; destinos: Destino[] };
+type Fila = { id: string; descripcion: string; numero: string; saldo: string; importe: string };
+type Principal = Fila & { rol: 'origen' | 'destino'; saldoFinal: string; negativo: boolean };
 
 const normalizar = (texto: string): string => texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 /**
- * Panel lateral «Detalle del traslado» de la pestaña Registros: la cuenta bancaria del registro (plegable), el resumen
- * y una tarjeta plegable por cuenta de origen con sus destinos, como en el documento de traslado. «Saldo m. cuenta» es
- * el saldo de cada cuenta justo antes del traslado. Cada origen tiene su buscador (con más de 5 destinos) y paginación.
+ * Panel lateral «Detalle del traslado» de la pestaña Registros (2026-12-18): la cuenta principal (origen o, en «Por
+ * cuenta de destino», destino) con su saldo m. cuenta, importe y saldo final, y debajo las cuentas asignadas en una
+ * tabla simple con buscador (más de 5), paginación y fila Total, como en Saldos iniciales. «Saldo m. cuenta» es el
+ * saldo de cada cuenta justo antes del traslado.
  *
  * Lo abre «Ver detalle del traslado»: con `registro` en `null` queda cerrado.
  */
 const OPCIONES_TRASLADO: OpcionesPanelCuentas = {
   titulo: 'Detalle del traslado',
   campo: null,
+  fecha: null,
   total: 'Total a trasladar',
   importeOrigen: ABREVIATURAS.importeDebitar,
   saldosAntes: null,
+  clasificacion: null,
+  ocultarOrigen: false,
 };
 
 @Component({
   selector: 'siaf-traslado-cuentas-panel',
   standalone: true,
-  imports: [CollapsibleCardComponent, ExpansionPanelComponent, FormTableSearchComponent, IconComponent, PaginationComponent, ReadonlyFieldComponent, SidePanelComponent, SummaryCardComponent, TooltipDirective],
+  imports: [FormTableSearchComponent, PaginationComponent, ReadonlyFieldComponent, SidePanelComponent, TooltipDirective],
   template: `
     <siaf-side-panel [title]="opc().titulo" [open]="!!actual()" [showFooter]="false" (closed)="closed.emit()">
       @if (actual(); as r) {
-        <div class="grid min-w-0 gap-siaf-md">
-          <siaf-expansion-panel title="Cuenta bancaria" [expanded]="false">
-            <div class="grid gap-siaf-lg">
-              <div class="grid gap-x-siaf-lg gap-y-siaf-md sm:grid-cols-3">
-                <readonly-field caption="Secuencia" [value]="r.secuencia" />
-                <readonly-field caption="Fecha de operación" [value]="formatoFecha(r.fechaRegistro)" />
-                <readonly-field [caption]="opc().campo?.caption ?? 'Tipo de traslado'" [value]="opc().campo?.value ?? tipo(r)" />
-              </div>
-              <siaf-summary-card [fields]="camposCuenta()" [bordered]="true" [showClose]="false" />
-            </div>
-          </siaf-expansion-panel>
+        @if (vista(); as v) {
+        <div class="grid min-w-0 gap-siaf-lg">
+          <div class="grid gap-x-siaf-lg gap-y-siaf-md sm:grid-cols-3">
+            <readonly-field caption="Secuencia" [value]="r.secuencia" />
+            <readonly-field [caption]="opc().fecha?.caption ?? 'Fecha de operación'" [value]="opc().fecha?.value ?? formatoFecha(r.fechaRegistro)" />
+            <!-- Traslado: sin «Tipo de traslado» en lectura (2026-12-21); Asignación muestra su campo. -->
+            @if (opc().campo; as c) {
+              <readonly-field [caption]="c.caption" [value]="c.value" />
+            }
+            @if (!opc().campo) {
+              @let pm = anioMes(r);
+              <readonly-field caption="Año" [value]="pm.anio" />
+              <readonly-field caption="Mes" [value]="pm.mes" />
+            }
+          </div>
 
-          <dl class="m-0 grid gap-siaf-lg rounded-siaf-md bg-[var(--sys-color-bg-surfaces-surface-low)] p-siaf-lg text-[var(--sys-color-text-neutral-medium)] md:grid-cols-3">
-            <div class="flex flex-col gap-siaf-xs">
-              <dt class="siaf-text-body-2-medium">Cuentas de origen</dt>
-              <dd class="siaf-text-heading-5-bold m-0">{{ tarjetas().length }}</dd>
-            </div>
-            <div class="flex flex-col gap-siaf-xs">
-              <dt class="siaf-text-body-2-medium">Cuentas de destino</dt>
-              <dd class="siaf-text-heading-5-bold m-0">{{ totalDestinos() }}</dd>
-            </div>
-            <div class="flex flex-col gap-siaf-xs">
-              <dt class="siaf-text-body-2-medium">{{ opc().total }}</dt>
-              <dd class="siaf-text-heading-5-bold m-0">{{ r.moneda === 'USD' ? 'US$' : 'S/' }} {{ formatoImporte(r.total) }}</dd>
-            </div>
-          </dl>
-
-          <h3 class="m-0 text-sm font-bold uppercase text-text">Cuentas de origen - Débito</h3>
-          @for (t of tarjetas(); track t.id) {
-            <siaf-collapsible-card class="block min-w-0" [expanded]="abiertas().has(t.id)" [closable]="false" (expandedChange)="alternar(t.id, $event)">
-              <div card-info class="grid items-center gap-siaf-md md:grid-cols-[minmax(0,1fr)_120px_140px_140px]">
+          <!-- Cuenta principal (2026-12-18): la de origen o, en «Por cuenta de destino», la de destino; con su saldo. -->
+          @if (!(opc().ocultarOrigen && v.principal.rol === 'origen')) {
+            <section class="grid gap-siaf-md">
+              <h3 class="m-0 text-sm font-bold uppercase text-text">{{ v.principal.rol === 'origen' ? 'Cuenta de origen - Débito' : 'Cuenta de destino - Crédito' }}</h3>
+              <div class="grid gap-siaf-md rounded-siaf-md border border-[var(--sys-color-border-states-enabled)] p-siaf-md md:grid-cols-[minmax(0,1fr)_140px_140px_140px] md:items-center">
                 <div class="min-w-0">
-                  <p class="siaf-text-body-2-bold m-0 truncate text-text" siafTooltip>{{ t.descripcion }}</p>
-                  <p class="siaf-text-caption-1 m-0 truncate" siafTooltip>ID {{ t.id }} · N.° {{ t.numero }}</p>
+                  <p class="siaf-text-body-2-bold m-0 text-text">{{ v.principal.descripcion }}</p>
+                  <p class="siaf-text-caption-1 m-0">ID {{ v.principal.id }} · N.° {{ v.principal.numero }}</p>
+                  <p class="siaf-text-caption-1 m-0 text-[var(--sys-color-text-neutral-medium)]">Cuenta bancaria {{ r.cuentaBancaria }} · {{ r.moneda }}</p>
                 </div>
-                <span class="siaf-text-body-2 inline-flex items-center gap-siaf-xs">
-                  <siaf-icon name="account_tree" [size]="20" />{{ t.destinos.length }} {{ t.destinos.length === 1 ? 'destino' : 'destinos' }}
-                </span>
-                <div class="flex min-w-0 flex-col items-end gap-0.5 text-right">
+                <div class="flex flex-col gap-0.5 md:items-end md:text-right">
                   <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</span>
-                  <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ t.saldo }}</span>
+                  <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ v.principal.saldo }}</span>
                 </div>
-                <div class="flex min-w-0 flex-col items-end gap-0.5 text-right">
-                  <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="opc().importeOrigen.termino">{{ opc().importeOrigen.abreviatura }}</span>
-                  <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ t.importe }}</span>
+                <div class="flex flex-col gap-0.5 md:items-end md:text-right">
+                  <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]">{{ v.principal.rol === 'origen' ? opc().total : 'Total a recibir' }}</span>
+                  <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ v.principal.importe }}</span>
+                </div>
+                <div class="flex flex-col gap-0.5 md:items-end md:text-right">
+                  <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]">Saldo final</span>
+                  <span class="siaf-text-body-2-bold whitespace-nowrap" [class.text-[var(--sys-color-text-feedback-danger)]]="v.principal.negativo" [class.text-[var(--sys-color-text-neutral-high)]]="!v.principal.negativo">{{ v.principal.saldoFinal }}</span>
                 </div>
               </div>
-
-              <div class="flex min-w-0 flex-col gap-siaf-md p-siaf-md">
-                <div class="flex min-h-10 flex-wrap items-center justify-between gap-siaf-md">
-                  <h4 class="m-0 text-sm font-bold uppercase text-text">Cuentas de destino - Crédito</h4>
-                  @if (t.destinos.length > filasMinimasBusqueda) {
-                    <siaf-form-table-search placeholder="Buscar" [live]="true" [value]="busqueda(t.id)" (valueChange)="buscar(t.id, $event)" />
-                  }
-                </div>
-                <div class="siaf-table-shell">
-                  <table class="siaf-table w-full min-w-[640px] table-fixed">
-                    <caption class="sr-only">Cuentas de destino - Crédito de {{ t.id }}</caption>
-                    <thead>
-                      <tr class="siaf-table-head-row">
-                        <th class="siaf-table-th w-[48px]"><span class="sr-only">Asignada</span></th>
-                        <th class="siaf-table-th">Descripción</th>
-                        <th class="siaf-table-th w-[30%]">Número</th>
-                        <th class="siaf-table-th w-[140px] text-right" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</th>
-                        <th class="siaf-table-th w-[140px] text-right" [siafTooltip]="abrev.importeAcreditar.termino">{{ abrev.importeAcreditar.abreviatura }}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (d of paginaDe(t); track d.id) {
-                        <tr class="siaf-table-row">
-                          <td class="siaf-table-td"><siaf-icon name="subdirectory_arrow_right" [size]="20" /></td>
-                          <td class="siaf-table-td truncate" siafTooltip>{{ d.id }} - {{ d.descripcion }}</td>
-                          <td class="siaf-table-td truncate" siafTooltip>{{ d.numero }}</td>
-                          <td class="siaf-table-td whitespace-nowrap text-right">{{ d.saldo }}</td>
-                          <td class="siaf-table-td whitespace-nowrap text-right">{{ d.importe }}</td>
-                        </tr>
-                      } @empty {
-                        <tr class="siaf-table-row"><td class="siaf-table-td text-center" colspan="5">No se encontraron cuentas de destino.</td></tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-                <siaf-pagination
-                  navigation="Activate"
-                  position="Bottom"
-                  [rowPage]="true"
-                  [page]="pagina(t.id)"
-                  [pageSize]="filas(t.id)"
-                  [totalItems]="filtrados(t).length"
-                  [totalPages]="totalPaginas(t)"
-                  [rowsPerPage]="filas(t.id)"
-                  (previous)="irA(t.id, pagina(t.id) - 1)"
-                  (next)="irA(t.id, pagina(t.id) + 1)"
-                  (rowsPerPageChange)="cambiarFilas(t.id, $event)"
-                />
-              </div>
-            </siaf-collapsible-card>
-          } @empty {
-            <p class="m-0 text-sm">Sin cuentas de origen.</p>
+            </section>
           }
+
+          <!-- Cuentas asignadas en una tabla simple, como en Saldos iniciales (sin tarjeta plegable). -->
+          <section class="grid min-w-0 gap-siaf-md">
+            <div class="flex min-h-10 flex-wrap items-center justify-between gap-siaf-md">
+              <h3 class="m-0 text-sm font-bold uppercase text-text">{{ v.principal.rol === 'origen' ? 'Cuentas de destino - Crédito' : 'Cuentas de origen - Débito' }}</h3>
+              @if (v.lista.length > filasMinimasBusqueda) {
+                <siaf-form-table-search placeholder="Buscar" [live]="true" [value]="busqueda()" (valueChange)="buscar($event)" />
+              }
+            </div>
+            <div class="siaf-table-shell">
+              <table class="siaf-table w-full table-fixed" [class]="opc().clasificacion ? 'min-w-[980px]' : 'min-w-[640px]'">
+                <caption class="sr-only">{{ v.principal.rol === 'origen' ? 'Cuentas de destino - Crédito' : 'Cuentas de origen - Débito' }}</caption>
+                <thead>
+                  <tr class="siaf-table-head-row">
+                    @if (opc().clasificacion) {
+                      <th class="siaf-table-th w-[300px]">Cuenta</th>
+                      <th class="siaf-table-th">Entidad / UE</th>
+                      <th class="siaf-table-th w-[100px]" [siafTooltip]="abrev.fuenteFinanciamiento.termino">{{ abrev.fuenteFinanciamiento.abreviatura }}</th>
+                      <th class="siaf-table-th w-[160px]">Concepto</th>
+                      <th class="siaf-table-th w-[140px] text-right" [siafTooltip]="opc().importeOrigen.termino">{{ opc().importeOrigen.abreviatura }}</th>
+                    } @else {
+                      <th class="siaf-table-th">Cuenta</th>
+                      <th class="siaf-table-th w-[140px] text-right" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</th>
+                      <th class="siaf-table-th w-[140px] text-right">Importe</th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (d of paginaLista(); track d.id) {
+                    <tr class="siaf-table-row">
+                      <td class="siaf-table-td">
+                        <p class="siaf-text-body-2-bold m-0 text-text">{{ d.descripcion }}</p>
+                        <p class="siaf-text-caption-1 m-0">ID {{ d.id }} · N.° {{ d.numero }}</p>
+                      </td>
+                      @if (opc().clasificacion; as cl) {
+                        @let c = cl(d.id);
+                        <td class="siaf-table-td">{{ c.entidadUe }}</td>
+                        <td class="siaf-table-td">{{ c.fuente }}</td>
+                        <td class="siaf-table-td">{{ c.concepto }}</td>
+                      } @else {
+                        <td class="siaf-table-td whitespace-nowrap text-right">{{ d.saldo }}</td>
+                      }
+                      <td class="siaf-table-td whitespace-nowrap text-right">{{ d.importe }}</td>
+                    </tr>
+                  } @empty {
+                    <tr class="siaf-table-row"><td class="siaf-table-td text-center" [attr.colspan]="opc().clasificacion ? 5 : 3">No se encontraron cuentas.</td></tr>
+                  }
+                </tbody>
+                <tfoot>
+                  <tr class="siaf-table-row">
+                    <td class="siaf-table-td siaf-text-body-2-bold text-text" [attr.colspan]="opc().clasificacion ? 4 : 2">Total</td>
+                    <td class="siaf-table-td siaf-text-body-2-bold whitespace-nowrap text-right text-text">{{ v.principal.importe }}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <siaf-pagination
+              navigation="Activate"
+              position="Bottom"
+              [rowPage]="true"
+              [page]="pagina()"
+              [pageSize]="filas()"
+              [totalItems]="filtrados().length"
+              [totalPages]="totalPaginas()"
+              [rowsPerPage]="filas()"
+              (previous)="pagina.set(pagina() - 1)"
+              (next)="pagina.set(pagina() + 1)"
+              (rowsPerPageChange)="filas.set($event); pagina.set(1)"
+            />
+          </section>
         </div>
+        }
       }
     </siaf-side-panel>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TrasladoCuentasPanelComponent {
+  anioMes(r: RegistroConCuentas): { anio: string; mes: string } {
+    return anioMesDePeriodo(r.periodo, r.fechaRegistro);
+  }
+
   tipo(r: RegistroConCuentas): string {
     return NOMBRE_TIPO_TRASLADO[tipoTrasladoDe(r as TrasladoRegistro) ?? 'origen'];
   }
@@ -175,15 +197,13 @@ export class TrasladoCuentasPanelComponent {
   }
   readonly opc = signal<OpcionesPanelCuentas>(OPCIONES_TRASLADO);
 
-  /** Registro a mostrar; `null` cierra el panel. Abre el primer origen y pide los saldos antes del traslado. */
+  /** Registro a mostrar; `null` cierra el panel. Pide los saldos antes del traslado. */
   @Input() set registro(valor: RegistroConCuentas | null | undefined) {
     this.actual.set(valor ?? null);
-    this.busquedas.set({});
-    this.paginas.set({});
+    this.busqueda.set('');
+    this.pagina.set(1);
     this.saldos.set(new Map());
     if (!valor) return;
-    const primero = valor.movimientos.filter((m) => m.naturaleza === 'Débito').map((m) => m.idCorrelativo).sort()[0];
-    this.abiertas.set(new Set(primero ? [primero] : []));
     (this.opc().saldosAntes ?? ((id: string) => this.trasladosApi.saldosAntes(id)))(valor.id).subscribe((lista) => {
       if (this.actual() === valor) this.saldos.set(new Map(lista.map((x) => [x.idCorrelativo, x.saldoAntes])));
     });
@@ -194,82 +214,58 @@ export class TrasladoCuentasPanelComponent {
   readonly actual = signal<RegistroConCuentas | null>(null);
   private readonly saldos = signal(new Map<string, number>());
 
-  readonly camposCuenta = computed((): SummaryCardField[] => {
+  /**
+   * Cuenta principal y cuentas asignadas (2026-12-18): con un solo crédito y varios débitos («Por cuenta de destino»)
+   * la principal es el destino; si no, el origen.
+   */
+  readonly vista = computed((): { principal: Principal; lista: Fila[] } | null => {
     const r = this.actual();
-    if (!r) return [];
-    return [
-      { label: 'Número de cuenta', value: r.cuentaBancaria },
-      { label: 'Denominación', value: cuentaPorNumero(r.cuentaBancaria)?.denominacion ?? '' },
-      { label: 'Moneda', value: r.moneda },
-    ];
-  });
-
-  /** Una tarjeta por cuenta de origen con sus destinos, el saldo antes del traslado y los importes. */
-  readonly tarjetas = computed((): Tarjeta[] => {
-    const r = this.actual();
-    if (!r) return [];
+    if (!r) return null;
     const cuentas = new Map(cuentasRegistroDe(r.cuentaBancaria).map((c) => [c.idCorrelativo, c]));
     const saldos = this.saldos();
-    const saldo = (id: string) => (saldos.has(id) ? formatoImporte(saldos.get(id)!) : '—');
-    const pares = asignacionesDe(r as TrasladoRegistro);
-    return r.movimientos
-      .filter((m) => m.naturaleza === 'Débito')
-      .sort((a, b) => a.idCorrelativo.localeCompare(b.idCorrelativo))
-      .map((o) => ({
-        id: o.idCorrelativo,
-        descripcion: cuentas.get(o.idCorrelativo)?.descripcion ?? '—',
-        numero: cuentas.get(o.idCorrelativo)?.numero ?? '—',
-        saldo: saldo(o.idCorrelativo),
-        importe: formatoImporte(o.importe),
-        destinos: pares
-          .filter((a) => a.origen === o.idCorrelativo)
-          .map((a) => ({
-            id: a.destino,
-            descripcion: cuentas.get(a.destino)?.descripcion ?? '—',
-            numero: cuentas.get(a.destino)?.numero ?? '—',
-            saldo: saldo(a.destino),
-            importe: formatoImporte(a.importe),
-          })),
-      }));
-  });
-  readonly totalDestinos = computed(() => this.actual()?.movimientos.filter((m) => m.naturaleza === 'Crédito').length ?? 0);
-
-  readonly abiertas = signal<Set<string>>(new Set());
-  alternar(id: string, abierta: boolean): void {
-    this.abiertas.update((s) => {
-      const n = new Set(s);
-      if (abierta) n.add(id);
-      else n.delete(id);
-      return n;
+    const fila = (id: string, importe: number): Fila => ({
+      id,
+      descripcion: cuentas.get(id)?.descripcion ?? '—',
+      numero: cuentas.get(id)?.numero ?? '—',
+      saldo: saldos.has(id) ? formatoImporte(saldos.get(id)!) : '—',
+      importe: formatoImporte(importe),
     });
-  }
+    const debitos = r.movimientos.filter((m) => m.naturaleza === 'Débito');
+    const creditos = r.movimientos.filter((m) => m.naturaleza === 'Crédito');
+    const porDestino = creditos.length === 1 && debitos.length > 1;
+    const p = porDestino ? creditos[0] : debitos[0];
+    if (!p) return null;
+    const otros = (porDestino ? debitos : creditos).slice().sort((a, b) => a.idCorrelativo.localeCompare(b.idCorrelativo));
+    const total = otros.reduce((t, m) => t + m.importe, 0);
+    const final = saldos.has(p.idCorrelativo) ? saldos.get(p.idCorrelativo)! + (porDestino ? total : -total) : null;
+    return {
+      principal: {
+        ...fila(p.idCorrelativo, total),
+        rol: porDestino ? 'destino' : 'origen',
+        saldoFinal: final === null ? '—' : formatoImporte(final),
+        negativo: (final ?? 0) < 0,
+      },
+      lista: otros.map((m) => fila(m.idCorrelativo, m.importe)),
+    };
+  });
 
-  /** Búsqueda y paginación de los destinos de cada origen. */
+  /** Búsqueda y paginación de la tabla. */
   readonly filasMinimasBusqueda = 5;
-  private readonly busquedas = signal<Record<string, string>>({});
-  private readonly paginas = signal<Record<string, number>>({});
-  private readonly filasPorOrigen = signal<Record<string, number>>({});
-  busqueda(id: string): string { return this.busquedas()[id] ?? ''; }
-  pagina(id: string): number { return this.paginas()[id] ?? 1; }
-  filas(id: string): number { return this.filasPorOrigen()[id] ?? FILAS_POR_PAGINA; }
-  buscar(id: string, valor: string): void {
-    this.busquedas.update((m) => ({ ...m, [id]: valor }));
-    this.irA(id, 1);
+  readonly busqueda = signal('');
+  readonly pagina = signal(1);
+  readonly filas = signal(FILAS_POR_PAGINA);
+  buscar(valor: string): void {
+    this.busqueda.set(valor);
+    this.pagina.set(1);
   }
-  irA(id: string, pagina: number): void { this.paginas.update((m) => ({ ...m, [id]: pagina })); }
-  cambiarFilas(id: string, filas: number): void {
-    this.filasPorOrigen.update((m) => ({ ...m, [id]: filas }));
-    this.irA(id, 1);
-  }
-  filtrados(t: Tarjeta): Destino[] {
-    const q = normalizar(this.busqueda(t.id));
-    return q ? t.destinos.filter((d) => normalizar(`${d.id} ${d.numero} ${d.descripcion}`).includes(q)) : t.destinos;
-  }
-  totalPaginas(t: Tarjeta): number {
-    return Math.max(1, Math.ceil(this.filtrados(t).length / this.filas(t.id)));
-  }
-  paginaDe(t: Tarjeta): Destino[] {
-    const desde = (Math.min(this.pagina(t.id), this.totalPaginas(t)) - 1) * this.filas(t.id);
-    return this.filtrados(t).slice(desde, desde + this.filas(t.id));
-  }
+  readonly filtrados = computed((): Fila[] => {
+    const lista = this.vista()?.lista ?? [];
+    const q = normalizar(this.busqueda());
+    return q ? lista.filter((d) => normalizar(`${d.id} ${d.numero} ${d.descripcion}`).includes(q)) : lista;
+  });
+  readonly totalPaginas = computed(() => Math.max(1, Math.ceil(this.filtrados().length / this.filas())));
+  readonly paginaLista = computed((): Fila[] => {
+    const desde = (Math.min(this.pagina(), this.totalPaginas()) - 1) * this.filas();
+    return this.filtrados().slice(desde, desde + this.filas());
+  });
 }

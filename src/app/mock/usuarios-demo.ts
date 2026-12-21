@@ -7,8 +7,10 @@ import type { PerfilItem } from '../core/api/auth-api.service';
  * - Mateo (aprobador) aprueba, observa o rechaza lo verificado.
  * - Santiago (creador autorizador) es el único que crea y autoriza documentos de autorización excepcional (RAUT).
  * - Valentina (visualizador de documentos) solo consulta: ve los documentos y registros, sin ninguna acción.
- * - Renato (validador de la DGTP) valida, observa o rechaza los formatos de Asignación financiera Verificados de las
+ * - Renato (evaluador de la DGTP) valida, observa o rechaza los formatos de Asignación financiera Verificados de las
  *   entidades y UE; los Validados los aprueba Mateo. Los formatos de la DGTP van directo del creador al aprobador.
+ * - Sofía (super usuario de la DGTP) tiene los perfiles Creador, Evaluador y Aprobador y cambia entre ellos desde el
+ *   menú de usuario; con cada uno tiene los permisos de ese rol.
  * - Lucía (creador) y Diego (visualizador) son de una entidad (Presidencia del Consejo de Ministros).
  * - Camila (creador) y Andrés (visualizador) son de una unidad ejecutora, la UE MINCETUR. Sus cuentas de registro son
  *   las de MINCETUR en el poblado (hoja «Cuentas SUNAT»).
@@ -17,7 +19,11 @@ import type { PerfilItem } from '../core/api/auth-api.service';
  */
 export const CONTRASENA_DEMO = 'Demo-DGTP2026';
 
-export type AmbitoUsuario = 'DGTP' | 'ENTIDAD' | 'UE';
+/**
+ * Tag de las cuentas guardadas del login. PERSONALIZADO agrupa los usuarios armados solo para simular el proceso, que no
+ * siguen la regla de un rol por usuario (hoy, el super usuario). Solo cambia dónde se ve en el login, no sus datos.
+ */
+export type AmbitoUsuario = 'DGTP' | 'ENTIDAD' | 'UE' | 'PERSONALIZADO';
 
 export interface UsuarioDemo {
   id: string;
@@ -182,6 +188,7 @@ export const USUARIOS_DEMO: UsuarioDemo[] = [
     apellidoMaterno: 'Vargas',
     rol: 'Creador - Autorizador',
     ambito: 'DGTP',
+    oculto: true,
     descripcion: 'Creador autorizador: crea y autoriza autorizaciones excepcionales',
     perfiles: [
       {
@@ -193,19 +200,39 @@ export const USUARIOS_DEMO: UsuarioDemo[] = [
   {
     id: 'usr-renato',
     dni: '42617385',
-    email: 'dgtp-validador@mef.gob.pe',
+    email: 'dgtp-evaluador@mef.gob.pe',
     nombres: 'Renato',
     apellidoPaterno: 'Salinas',
     apellidoMaterno: 'Cárdenas',
-    rol: 'Validador',
+    rol: 'Evaluador',
     ambito: 'DGTP',
-    descripcion: 'Validador: valida los formatos de asignación financiera de las entidades y UE',
+    descripcion: 'Evaluador: valida los formatos de asignación financiera de las entidades y UE',
     perfiles: [
       {
-        ...perfil('perfil-renato-validador', 'APROBADOR', 'Validador', 'Validador de asignación financiera'),
+        ...perfil('perfil-renato-validador', 'APROBADOR', 'Evaluador', 'Evaluador de asignación financiera'),
         // Valida, observa o rechaza los formatos de Asignación financiera Verificados de las entidades y UE.
         permisos: PERMISOS_VALIDADOR,
       },
+    ],
+  },
+  {
+    id: 'usr-sofia',
+    dni: '46193827',
+    email: 'dgtp-superusuario@mef.gob.pe',
+    nombres: 'Sofía',
+    apellidoPaterno: 'Ramírez',
+    apellidoMaterno: 'Castillo',
+    rol: 'Super usuario',
+    ambito: 'PERSONALIZADO',
+    descripcion: 'Super usuario: creador, evaluador y aprobador; cambia de perfil desde el menú de usuario',
+    // Entra con el primer perfil (Creador).
+    perfiles: [
+      perfil('perfil-sofia-creador', 'CREADOR', 'Creador', 'Operador de cuentas bancarias'),
+      {
+        ...perfil('perfil-sofia-validador', 'APROBADOR', 'Evaluador', 'Evaluador de asignación financiera'),
+        permisos: PERMISOS_VALIDADOR,
+      },
+      perfil('perfil-sofia-aprobador', 'APROBADOR', 'Aprobador', 'Aprobador de cuentas bancarias'),
     ],
   },
   {

@@ -52,6 +52,9 @@ export class AuthService {
   readonly authError = this._authError.asReadonly();
   readonly debeCambiarPassword = this._debeCambiarPassword.asReadonly();
   readonly perfilesDisponibles = this._perfilesDisponibles.asReadonly();
+  private readonly _perfilActivoId = signal<string | null>(null);
+  /** Id del perfil con el que se trabaja: el de la sesión al entrar y el elegido al cambiar de perfil. */
+  readonly perfilActivoId = this._perfilActivoId.asReadonly();
 
   login(email: string, password: string): Observable<void> {
     this._isLoading.set(true);
@@ -190,6 +193,7 @@ export class AuthService {
 
   /** Vuelca todos los campos del perfil al CurrentUserService + Permissions. */
   private hydrateCurrentUser(p: PerfilItem): void {
+    this._perfilActivoId.set(p?.id ?? null);
     this.currentUser.setUser({
       name: nombreVisible(this._usuario(), p),
       nombreCompleto: nombreCompleto(this._usuario()),

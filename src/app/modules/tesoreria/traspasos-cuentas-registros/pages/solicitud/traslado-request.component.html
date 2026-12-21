@@ -10,11 +10,11 @@
     [showReturn]="true"
     [showButtonGroup]="!visualizador()"
     [saveDisabled]="!formValido() || saving()"
-    [saveDisabledReason]="saving() ? '' : null"
+    [saveDisabledReason]="saving() ? '' : motivoNoGrabar()"
     [verifyDisabled]="verificarDeshabilitado()"
     (returned)="regresar()"
     (canceled)="regresar()"
-    (saved)="modalGrabar.set(true)"
+    (saved)="numeroDocumento() && estado() !== 'OBSERVADO' ? onConfirmarGrabar() : modalGrabar.set(true)"
     (edited)="editar()"
     (verified)="modalVerificar.set(true)"
     (deleted)="modalEliminar.set(true)"
@@ -63,35 +63,31 @@
       @if (avisoEnUso()) {
         <siaf-alert tone="error" title="Documento en uso" [description]="avisoEnUso()" />
       }
-      <!-- ── Tipo de traslado (TTR01, RN-1045); el período AAAA-MM se toma del mes de registro, sin campo ── -->
-      @if (soloLectura()) {
-        <siaf-solicitude-form-card title="Tipo de traslado">
-          <div class="grid gap-siaf-md md:grid-cols-2">
-            <readonly-field caption="Tipo de traslado" [value]="nombreTipo()" />
+      <!-- ── Traslado entre cuentas de registro: el tipo (TTR01, RN-1045) va dentro y la tarjeta tiene una sola ayuda (2026-12-18) ── -->
+      <siaf-solicitude-form-card title="Traslado entre cuentas de registro">
+        <siaf-popover card-title-info title="¿Cómo registrar el traslado?" align="start" [width]="440" [open]="ayudaTrasladoAbierta()" (closed)="ayudaTrasladoAbierta.set(false)">
+          <siaf-button popover-trigger variant="text" size="sm" icon="info" [iconOnly]="true" ariaLabel="Ayuda sobre cómo registrar el traslado" (click)="ayudaTrasladoAbierta.set(!ayudaTrasladoAbierta())" />
+          <!-- UX writing (2026-12-18): cuándo usar cada tipo y las dos reglas que la pantalla no muestra. -->
+          <div class="siaf-text-body-2 flex flex-col gap-siaf-sm" data-ayuda-traslado>
+            <p class="m-0"><strong>Por cuenta de destino:</strong> cuando varias cuentas le entregan a una sola.</p>
+            <p class="m-0"><strong>Por cuenta de origen:</strong> cuando una cuenta le entrega a una o varias. Úselo también para un traslado de una cuenta a otra.</p>
+            <p class="m-0">Ninguna cuenta puede entregar más de su saldo. El saldo de la cuenta bancaria no cambia: solo se redistribuye.</p>
           </div>
-        </siaf-solicitude-form-card>
-      } @else {
-        <siaf-solicitude-form-card title="Tipo de traslado">
-          <siaf-popover card-title-info title="¿Qué tipo de traslado elegir?" align="start" [width]="440" [open]="ayudaTipoAbierta()" (closed)="ayudaTipoAbierta.set(false)">
-            <siaf-button popover-trigger variant="text" size="sm" icon="info" [iconOnly]="true" ariaLabel="Ayuda sobre el tipo de traslado" (click)="ayudaTipoAbierta.set(!ayudaTipoAbierta())" />
-            <ul class="siaf-text-body-2 m-0 flex list-disc flex-col gap-siaf-sm pl-siaf-lg" data-ayuda-tipo-traslado>
-              <li>
-                <strong>Por cuenta de origen:</strong><br />
-                Empiezas por la cuenta que entrega el saldo y la repartes en una o más cuentas de destino.
-                <ul class="mt-siaf-xxs flex list-[circle] flex-col gap-siaf-xxs pl-siaf-lg">
-                  <li>1 a 1: Fondo A → Fondo B</li>
-                  <li>1 a varias: Fondo A → Fondo B y Fondo C</li>
-                </ul>
-              </li>
-              <li>
-                <strong>Por cuenta de destino:</strong><br />
-                Empiezas por la cuenta que recibe el saldo y la completas con una o más cuentas de origen.
-                <ul class="mt-siaf-xxs flex list-[circle] flex-col gap-siaf-xxs pl-siaf-lg">
-                  <li>Varias a 1: Fondo A y Fondo B → Fondo C</li>
-                </ul>
-              </li>
-            </ul>
-          </siaf-popover>
+        </siaf-popover>
+        <!-- Período (2026-12-21): año y mes (AAAA-MM, duda 73); vienen con el mes en curso y se pueden cambiar. -->
+        <h3 class="m-0 text-sm font-bold uppercase text-text">Período</h3>
+        <div class="grid gap-siaf-md md:grid-cols-3">
+          @if (soloLectura()) {
+            <readonly-field caption="Año" [value]="anioMes().anio" />
+            <readonly-field caption="Mes" [value]="anioMes().mes" />
+          } @else {
+            <siaf-input label="Año" type="select" [required]="true" [options]="opcionesAnioPeriodo" [value]="anioPeriodo()" (valueChange)="cambiarPeriodo($event, null)" />
+            <siaf-input label="Mes" type="select" [required]="true" [options]="opcionesMesPeriodo" [value]="mesPeriodo()" (valueChange)="cambiarPeriodo(null, $event)" />
+          }
+        </div>
+        <!-- «Tipo de traslado» solo al crear o editar (2026-12-21): en lectura no se muestra. -->
+        @if (!soloLectura()) {
+          <h3 class="m-0 text-sm font-bold uppercase text-text">Tipo de traslado</h3>
           <!-- La clave vuelve a crear el grupo al cancelar el cambio, para que quede marcada la opción anterior. -->
           @for (clave of [claveRadioForma()]; track clave) {
             <siaf-radio-group
@@ -103,28 +99,11 @@
               (valueChange)="elegirForma($event)"
             />
           }
-        </siaf-solicitude-form-card>
-      }
-
-      <!-- ── Traslado entre cuentas de registro ── -->
-      <siaf-solicitude-form-card title="Traslado entre cuentas de registro">
-        <siaf-popover card-title-info title="¿Cómo registrar el traslado?" align="start" [width]="440" [open]="ayudaTrasladoAbierta()" (closed)="ayudaTrasladoAbierta.set(false)">
-          <siaf-button popover-trigger variant="text" size="sm" icon="info" [iconOnly]="true" ariaLabel="Ayuda sobre cómo registrar el traslado" (click)="ayudaTrasladoAbierta.set(!ayudaTrasladoAbierta())" />
-          <div class="siaf-text-body-2 flex flex-col gap-siaf-sm" data-ayuda-traslado>
-            <ol class="m-0 list-decimal pl-siaf-lg">
-              <li>Selecciona los beneficiarios: solo se mostrarán sus cuentas de registro.</li>
-              <li>Agrega las cuentas que entregan saldo (débito) y las que lo reciben (crédito).</li>
-              <li>El débito de cada cuenta no puede superar su saldo contable.</li>
-              <li>El total debitado debe ser igual al total acreditado.</li>
-            </ol>
-            <p class="m-0">El saldo de la cuenta bancaria no cambia: solo se redistribuye entre sus cuentas de registro.</p>
-          </div>
-        </siaf-popover>
-        @if (!forma() || !cuentaElegida()) {
-          <message-box text="No se ha seleccionado ningún tipo. Elija la cuenta bancaria y el tipo de traslado." />
-        } @else {
+        }
+        <!-- Sin cuenta bancaria, la subsección se ve con su botón deshabilitado (2026-12-18). -->
+        @if (forma()) {
           @if (tarjetas().length === 0) {
-            <empty-section [title]="textos().principales" [disabled]="soloLectura() || cargandoLibretas()" (actionClicked)="abrirPanelPrincipales()" />
+            <empty-section [title]="textos().principales" [disabled]="soloLectura() || !cuentaElegida() || cargandoLibretas()" (actionClicked)="abrirPanelPrincipales()" />
           } @else {
             <div class="flex min-h-10 items-center justify-between gap-siaf-md">
               <h3 class="m-0 text-sm font-bold uppercase text-text">{{ textos().principales }}</h3>
@@ -132,19 +111,6 @@
                 <siaf-button variant="accent" size="md" icon="search" [iconOnly]="true" [ariaLabel]="textos().panelPrincipales" (click)="abrirPanelPrincipales()" />
               }
             </div>
-            <!-- Resumen del traslado bajo el título de la sección principal (como en Asignación) -->
-            <dl class="m-0 grid gap-siaf-lg rounded-siaf-md bg-[var(--sys-color-bg-surfaces-surface-low)] p-siaf-lg text-[var(--sys-color-text-neutral-medium)] md:grid-cols-3 md:gap-siaf-xl">
-              @for (i of indicadores(); track i.caption) {
-                <div class="flex min-w-0 flex-col gap-siaf-xs">
-                  <dt class="siaf-text-body-2-medium">{{ i.caption }}</dt>
-                  <dd
-                    class="siaf-text-heading-5-bold m-0 break-words"
-                    [class]="i.excedido && origenesExcedidos().length > 0 ? 'text-[var(--sys-color-text-feedback-danger)]' : ''"
-                  >{{ i.value }}</dd>
-                </div>
-              }
-            </dl>
-
             @if (alertaSaldo(); as alerta) {
               <siaf-alert tone="error" title="Saldo insuficiente" [description]="alerta" />
             }
@@ -157,32 +123,33 @@
                 (expandedChange)="alternar(t.id, $event)"
                 (closed)="quitarPrincipal(t.id)"
               >
-                <div card-info class="grid items-center gap-siaf-md md:grid-cols-[minmax(0,1fr)_150px_150px_150px]">
-                  <div class="min-w-0">
-                    <p class="siaf-text-body-2-bold m-0 truncate text-text" siafTooltip>{{ t.libreta?.descripcion }}</p>
-                    <p class="siaf-text-caption-1 m-0 truncate" siafTooltip>ID {{ t.id }} · N.° {{ t.libreta?.numero }}</p>
-                  </div>
-                  <span class="siaf-text-body-2 inline-flex items-center gap-siaf-xs">
-                    <siaf-icon name="account_tree" [size]="20" />{{ cantidadAsignadas(t.filas.length) }}
-                  </span>
-                  <div class="flex min-w-0 flex-col items-end gap-0.5 text-right">
-                    <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</span>
-                    <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ formatoImporte(t.libreta?.saldoDisponible ?? 0) }}</span>
-                  </div>
-                  <div class="flex min-w-0 flex-col items-end gap-0.5 text-right">
-                    <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="textos().importePrincipalTermino">{{ textos().importePrincipal }}</span>
-                    <span class="inline-flex items-center gap-siaf-xxs">
-                      <span
-                      class="siaf-text-body-2-bold whitespace-nowrap"
-                      [class]="tarjetasConError().has(t.id) ? 'text-[var(--sys-color-text-feedback-danger)]' : 'text-[var(--sys-color-text-neutral-high)]'"
-                    >{{ formatoImporte(t.total) }}</span>
-                      @if (tarjetasConError().has(t.id)) {
-                        @let mensaje = mensajeErrorTarjeta(t.id, t.filas, t.total);
-                        <span class="inline-flex text-[var(--sys-color-icon-feedback-light-danger)]" tabindex="0" role="img" [attr.aria-label]="mensaje" [siafTooltip]="mensaje" data-error-tarjeta>
-                          <siaf-icon name="error" [size]="16" />
-                        </span>
-                      }
+                @let saldos = saldosTarjeta(t.libreta?.saldoDisponible ?? 0, t.total);
+                <div card-info class="grid items-center gap-x-siaf-xl gap-y-siaf-sm md:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
+                  <!-- Contador (2026-12-18): solo el número; el tooltip dice «N cuentas de destino/origen». -->
+                  <div class="contents">
+                    <div class="min-w-0">
+                      <p class="siaf-text-body-2-bold m-0 truncate text-text" siafTooltip>{{ t.libreta?.descripcion }}</p>
+                      <p class="siaf-text-caption-1 m-0 truncate" siafTooltip>ID {{ t.id }} · N.° {{ t.libreta?.numero }}</p>
+                    </div>
+                    <!-- El contador va junto a los montos: los nombres de cuenta pueden ser largos (2026-12-18). -->
+                    <span class="inline-flex items-center gap-siaf-xs justify-self-end">
+                    <span class="siaf-text-body-2 inline-flex shrink-0 items-center gap-siaf-xs" tabindex="0" role="img" [attr.aria-label]="textoContador(t.filas.length)" [siafTooltip]="textoContador(t.filas.length)" data-contador><siaf-icon name="account_tree" [size]="20" />{{ t.filas.length }}</span>
+                    @if (tarjetasConError().has(t.id)) {
+                      @let mensaje = mensajeErrorTarjeta(t.id, t.filas, t.total);
+                      <span class="inline-flex shrink-0 text-[var(--sys-color-icon-feedback-light-danger)]" tabindex="0" role="img" [attr.aria-label]="mensaje" [siafTooltip]="mensaje" data-error-tarjeta>
+                        <siaf-icon name="error" [size]="16" />
+                      </span>
+                    }
                     </span>
+                  </div>
+                  <!-- Saldo actual → Saldo final (2026-12-18): antes y después del traslado; reemplazan a los indicadores. -->
+                  <div class="flex min-w-[140px] flex-col items-end gap-0.5 border-l border-[var(--sys-color-divider-default)] pl-siaf-lg text-right">
+                    <span class="siaf-text-caption-1 text-[var(--sys-color-text-neutral-medium)]" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</span>
+                    <span class="siaf-text-body-2-bold text-text">{{ saldos.actual }}</span>
+                  </div>
+                  <div class="flex min-w-[140px] flex-col items-end gap-0.5 border-l border-[var(--sys-color-divider-default)] pl-siaf-lg text-right">
+                    <span class="siaf-text-caption-1 text-[var(--sys-color-text-neutral-medium)]">Saldo final</span>
+                    <span class="siaf-text-body-2-bold" [class]="saldos.negativo ? 'text-[var(--sys-color-text-feedback-danger)]' : 'text-text'">{{ saldos.final }}</span>
                   </div>
                 </div>
 
@@ -217,8 +184,7 @@
                                 <input class="size-4 cursor-pointer accent-brand-primary" type="checkbox" [attr.aria-label]="'Seleccionar todas las cuentas de ' + t.id" [checked]="marcadasT.length === t.filas.length" [indeterminate]="marcadasT.length > 0 && marcadasT.length < t.filas.length" (change)="marcarTodas(t.id, t.filas.map(idFila), $any($event.target).checked)" />
                               }
                             </th>
-                            <th class="siaf-table-th">Descripción</th>
-                            <th class="siaf-table-th w-[300px]">Número</th>
+                            <th class="siaf-table-th min-w-[360px]">Cuenta</th>
                             <th class="siaf-table-th w-[170px] text-right" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</th>
                             <th class="siaf-table-th siaf-table-sticky-cell siaf-table-sticky-cell--borde w-[200px]" [style.right.px]="soloLectura() ? 0 : 64" [siafTooltip]="textos().importeSecundariaTermino">{{ textos().importeSecundaria }}</th>
                             @if (!soloLectura()) {
@@ -236,8 +202,10 @@
                                   <input class="size-4 cursor-pointer accent-brand-primary" type="checkbox" [attr.aria-label]="'Seleccionar ' + f.id" [checked]="estaMarcada(t.id, f.id)" (change)="marcar(t.id, f.id, $any($event.target).checked)" />
                                 }
                               </td>
-                              <td class="siaf-table-td">{{ f.id }} - {{ f.libreta?.descripcion }}</td>
-                              <td class="siaf-table-td">{{ f.libreta?.numero }}</td>
+  <td class="siaf-table-td">
+                                <p class="siaf-text-body-2-bold m-0 text-text">{{ f.libreta?.descripcion }}</p>
+                                <p class="siaf-text-caption-1 m-0">ID {{ f.id }} · N.° {{ f.libreta?.numero }}</p>
+                              </td>
                               <td class="siaf-table-td text-right">{{ formatoImporte(f.libreta?.saldoDisponible ?? 0) }}</td>
                               @if (soloLectura()) {
                                 <td class="siaf-table-td siaf-table-sticky-cell siaf-table-sticky-cell--borde text-right">{{ formatoImporte(f.importe) }}</td>
@@ -260,6 +228,17 @@
                             </tr>
                           }
                         </tbody>
+                        <!-- Total de los importes de la tarjeta (2026-12-18). -->
+                        <tfoot>
+                          <tr class="siaf-table-row">
+                            <td class="siaf-table-td"></td>
+                            <th class="siaf-table-td siaf-text-body-2-bold text-left" scope="row" colspan="2">Total</th>
+                            <td class="siaf-table-td siaf-table-sticky-cell siaf-table-sticky-cell--borde siaf-text-body-2-bold text-right" [style.right.px]="soloLectura() ? 0 : 64">{{ formatoImporte(t.total) }}</td>
+                            @if (!soloLectura()) {
+                              <td class="siaf-table-td siaf-table-sticky-cell"></td>
+                            }
+                          </tr>
+                        </tfoot>
                       </table>
                     </div>
                   }
@@ -267,6 +246,22 @@
               </siaf-collapsible-card>
             }
           }
+        }
+        <!-- Procesamiento: solo con el traslado aprobado (sale de su registro, 2026-12-16). -->
+        @if (registroTraslado(); as r) {
+          <div class="grid gap-siaf-md border-t border-[var(--sys-color-divider-default)] pt-siaf-md md:grid-cols-3">
+            <div class="flex flex-col gap-siaf-xxs">
+              <span class="siaf-text-caption-1 text-[var(--sys-color-text-neutral-medium)]">Fecha de traslado</span>
+              <span class="siaf-text-body-2 text-text">{{ fechaProcesamiento() }}</span>
+            </div>
+            <div class="flex flex-col items-start gap-siaf-xxs md:col-span-2">
+              <span class="siaf-text-caption-1 text-[var(--sys-color-text-neutral-medium)]">Estado de procesamiento</span>
+              <siaf-status-tag appearance="solid" size="small" [tone]="tonoProcesamiento(r.procesamiento)">{{ r.procesamiento }}</siaf-status-tag>
+              @if (motivoRechazoProcesamiento()) {
+                <span class="siaf-text-caption-1 text-[var(--sys-color-text-feedback-danger)]">Motivo: {{ motivoRechazoProcesamiento() }}</span>
+              }
+            </div>
+          </div>
         }
       </siaf-solicitude-form-card>
 
@@ -367,16 +362,20 @@
     (closed)="panelLibretas.set(null)"
     (accepted)="aceptarLibretas($event)"
   >
+    <!-- Filtro rápido (2026-12-18): Entidad administradora del ingreso, una sola, en dos líneas (nombre y código); aplica al instante. -->
+    <div filtrosRapidos class="flex flex-wrap gap-siaf-xs" role="group" aria-label="Filtros rápidos">
+      <siaf-filter-pill label="Entidad administradora del ingreso" [options]="opcionesEntidadRapida()" [selectedValue]="filtrosLibreta().beneficiario" (selectedValueChange)="elegirEntidadRapida($event)" />
+    </div>
     <!-- RN-1044 (MFD v1.12, 4.6 G): filtros opcionales del Clasificador Institucional, iguales para origen y destino. -->
     <div filtros class="grid gap-siaf-md">
       <siaf-input label="Grupo" type="select" [options]="opcionesFiltros().grupo" [value]="filtrosEnEdicion().grupo" (valueChange)="editarFiltro('grupo', $event)" />
       <siaf-input label="Subgrupo" type="select" [options]="opcionesFiltros().subgrupo" [value]="filtrosEnEdicion().subgrupo" [disabled]="!filtrosEnEdicion().grupo" (valueChange)="editarFiltro('subgrupo', $event)" />
-      <siaf-input label="Entidad Administradora del Ingreso" type="select-multiple" [searchable]="true" [clearable]="true" [options]="opcionesFiltros().beneficiario" [value]="entidadesElegidas()" (valueChange)="editarFiltro('beneficiario', $event)" />
     </div>
   </siaf-selection-side-nav>
 
   <siaf-request-approval-modals
     [saveOpen]="modalGrabar()"
+    [saveFromObserved]="estado() === 'OBSERVADO'"
     [verifyOpen]="modalVerificar()"
     [deleteOpen]="modalEliminar()"
     [approveOpen]="modalAprobar()"
@@ -438,21 +437,6 @@
   (confirmed)="confirmarCambio()"
 />
 
-<!-- Tras grabar (RN-1043): Sí verifica el documento; No lo deja Elaborado, donde se puede eliminar. -->
-<siaf-modal
-  variant="custom"
-  title="¿Desea continuar?"
-  description="El documento quedó Elaborado. Continúe para verificarlo o hágalo más tarde (también puede eliminarlo)."
-  [open]="modalContinuar()"
-  confirmVariant="primary"
-  confirmLabel="Sí, verificar"
-  cancelLabel="No"
-  [showIllustration]="true"
-  illustrationSrc="assets/figma/modals/undo.svg"
-  (canceled)="modalContinuar.set(false)"
-  (closed)="modalContinuar.set(false)"
-  (confirmed)="continuarVerificando()"
-/>
 
 <!-- Cancelar con datos o cambios sin grabar (también la flecha atrás del navegador): salidaProtegidaGuard. -->
 <siaf-modal

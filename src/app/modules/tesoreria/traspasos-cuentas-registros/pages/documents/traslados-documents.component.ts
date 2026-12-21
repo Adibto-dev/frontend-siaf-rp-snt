@@ -1,6 +1,7 @@
+import { formatFechaHora } from '../../../../../shared/utils/fecha.util';
 import { TrasladoCuentasPanelComponent } from '../../components/traslado-cuentas-panel.component';
 import { ABREVIATURAS } from '../../../../../shared/utils/abreviaturas.util';
-import { NOMBRE_TIPO_TRASLADO, asignacionesDe, tipoTrasladoDe } from '../../models/traslado.model';
+import { NOMBRE_TIPO_TRASLADO, anioMesDePeriodo, asignacionesDe, tipoTrasladoDe } from '../../models/traslado.model';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 
 import { Router } from '@angular/router';
@@ -51,7 +52,7 @@ const tooltipCuentas = (ids: string[]): string =>
     <!-- Historial del registro (como en saldos iniciales): el documento que lo creó y sus movimientos. -->
     <siaf-registro-historial-panel [registro]="registroHistorial()" (closed)="registroHistorial.set(null)" />
     <!-- Ver detalle del traslado: solo sus cuentas de origen y destino, como «Saldos iniciales libretas». -->
-    <siaf-traslado-cuentas-panel [registro]="registroCuentas()" (closed)="registroCuentas.set(null)" />
+    <siaf-traslado-cuentas-panel [opciones]="opcionesPanel()" [registro]="registroCuentas()" (closed)="registroCuentas.set(null)" />
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -71,6 +72,11 @@ export class TrasladosDocumentsComponent implements OnInit {
 
   /** Registro cuyas cuentas de origen y destino se ven en el panel lateral. */
   readonly registroCuentas = signal<TrasladoRegistro | null>(null);
+  /** El panel muestra la Fecha de traslado (procesamiento del Motor) en lugar de la de operación. */
+  readonly opcionesPanel = computed(() => {
+    const f = this.registroCuentas()?.solicitudProcesamiento?.fechaProcesamiento;
+    return { fecha: { caption: ABREVIATURAS.fechaTraslado.termino, value: f ? new Date(f).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—' } };
+  });
 
   onRecordAction({ actionId, row }: DocumentsRecordsRowActionEvent): void {
     // «Ver detalle del traslado» abre el panel lateral con sus cuentas; el historial, el panel con la línea de tiempo.
@@ -97,7 +103,18 @@ export class TrasladosDocumentsComponent implements OnInit {
         importeOrigen: ABREVIATURAS.importeDebitar,
         motivo: 'Motivo del traslado',
       },
-      campos: [{ caption: 'Tipo de traslado', value: NOMBRE_TIPO_TRASLADO[tipoTrasladoDe(r) ?? 'origen'] }],
+      campos: [
+        { caption: 'Año', value: anioMesDePeriodo(r.periodo, r.fechaRegistro).anio },
+        { caption: 'Mes', value: anioMesDePeriodo(r.periodo, r.fechaRegistro).mes },
+      ],
+      procesamiento: {
+        fechaCaption: 'Fecha de traslado',
+        fecha: r.solicitudProcesamiento?.fechaProcesamiento ? formatFechaHora(r.solicitudProcesamiento.fechaProcesamiento) : '—',
+        estado: r.procesamiento,
+        motivo: r.procesamiento === 'Rechazado'
+          ? [r.solicitudProcesamiento?.codigoError, r.solicitudProcesamiento?.descripcionError].filter(Boolean).join(' - ') || undefined
+          : undefined,
+      },
       movimientos: r.movimientos,
       asignaciones: asignacionesDe(r),
       saldosAntes: () => this.trasladosApi.saldosAntes(r.id),
@@ -164,7 +181,9 @@ export class TrasladosDocumentsComponent implements OnInit {
     const recordRows: DocumentsRecordsRow[] = this.registros().flatMap((r) => {
       const cuentas = new Map(cuentasRegistroDe(r.cuentaBancaria).map((c) => [c.idCorrelativo, c]));
       const destinos = idsDe(r, 'Crédito');
-      const fecha = new Date(r.fechaRegistro).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+      // F. Traslado: la fecha en que el Motor procesó el traslado; vacía mientras está Pendiente o Registrado (2026-12-16).
+      const procesado = r.solicitudProcesamiento?.fechaProcesamiento;
+      const fecha = procesado ? new Date(procesado).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
       return r.movimientos
         .filter((m) => m.naturaleza === 'Débito')
         .map((m) => ({
@@ -173,7 +192,7 @@ export class TrasladosDocumentsComponent implements OnInit {
           entity: etiquetaEntidad(r.entidadSiglas),
           status: r.estado,
           procesamiento: r.procesamiento ?? '',
-          fechaOperacion: fecha,
+          fechaTraslado: fecha,
           origenId: m.idCorrelativo,
           origenDescripcion: cuentas.get(m.idCorrelativo)?.descripcion ?? '—',
           origenNumero: cuentas.get(m.idCorrelativo)?.numero ?? '—',

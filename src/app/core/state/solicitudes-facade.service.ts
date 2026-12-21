@@ -21,6 +21,7 @@ import {
 import type { SolicitudeHeaderRole } from '../../shared/components/solicitude-header/solicitude-header.component';
 import { ESTADO, EstadoDocumento } from '../models/documento.model';
 
+import { formatFechaHora } from '../../shared/utils/fecha.util';
 /** Intervalo de refresco automático de la bandeja del aprobador (ms). */
 const BANDEJA_POLLING_INTERVAL_MS = 30_000;
 
@@ -117,7 +118,7 @@ function mapHistorial(h: HistorialItem): HistorialDemo {
 
   return {
     estado: mapEstado(h.estadoNuevo),
-    fecha: new Date(h.createdAt).toLocaleString('es-PE'),
+    fecha: formatFechaHora(h.createdAt),
     usuario: nombreUsuario,
     perfil,
     comentario: h.comentario ?? undefined,

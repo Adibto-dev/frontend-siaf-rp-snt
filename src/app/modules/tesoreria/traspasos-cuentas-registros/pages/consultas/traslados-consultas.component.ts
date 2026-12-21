@@ -16,6 +16,7 @@ import { CONSULTAS_PROCESS_ID, CONSULTAS_ROUTE, REQUEST_ROUTE } from '../../conf
 import { NOMBRE_TIPO_TRASLADO, TIPOS_TRASLADO, tipoTrasladoDe } from '../../models/traslado.model';
 import { exportarTraslados } from '../../utils/traslados-export.util';
 
+import { formatHora } from '../../../../../shared/utils/fecha.util';
 type DocumentoConsulta = DocumentoTrasladoConsulta;
 type Agrupacion = 'cuenta' | 'documento' | 'ninguna';
 type Rol = 'ambos' | 'origen' | 'destino';
@@ -26,10 +27,10 @@ const solo = (opcion: string) => ({ key: 'opcion', values: [opcion] });
 
 const ANIO_ACTUAL = String(new Date().getFullYear());
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-const MONEDAS: TextFieldOption[] = [{ value: 'PEN', label: 'PEN – Soles' }, { value: 'USD', label: 'USD – Dólares' }];
+const MONEDAS: TextFieldOption[] = [{ value: 'PEN', label: 'PEN' }, { value: 'USD', label: 'USD' }];
 const SIMBOLO: Record<MonedaSaldo, string> = { PEN: 'S/', USD: 'US$' };
-const EN_MONEDA: Record<MonedaSaldo, string> = { PEN: 'en soles', USD: 'en dólares' };
-const NOMBRE_MONEDA: Record<MonedaSaldo, string> = { PEN: 'Soles (PEN)', USD: 'Dólares (USD)' };
+const EN_MONEDA: Record<MonedaSaldo, string> = { PEN: 'en PEN', USD: 'en USD' };
+const NOMBRE_MONEDA: Record<MonedaSaldo, string> = { PEN: 'PEN', USD: 'USD' };
 const ESTADOS_DOCUMENTO = ['ELABORADO', 'VERIFICADO', 'OBSERVADO', 'APROBADO', 'RECHAZADO', 'ELIMINADO'];
 const ESTADOS_PROCESAMIENTO = ['Pendiente', 'Registrado', 'Procesado', 'Rechazado'];
 /** Colores del UI Kit, como en el detalle del registro: Pendiente amarillo, Registrado gris, Procesado verde, Rechazado rojo. */
@@ -60,7 +61,8 @@ const dia = (iso: string): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 const descripcionCuenta = (id: string): string => CUENTAS_REGISTRO.find((c) => c.idCorrelativo === id)?.descripcion ?? nombreCuentaRegistro(id);
-const opcionCuenta = (id: string): TextFieldOption => ({ value: id, label: `${prefijoCuentaRegistro(id)} ${descripcionCuenta(id)}` });
+// Como la lista de referencia (Figma 2435:49701): el nombre arriba y el número debajo (2026-12-17).
+const opcionCuenta = (id: string): TextFieldOption => ({ value: id, label: descripcionCuenta(id), descripcion: prefijoCuentaRegistro(id) });
 /** «0000007996 · Fondo de Compensación Municipal – …». */
 const cuentaCorta = (id: string): string => `${id} · ${descripcionCuenta(id)}`;
 
@@ -102,6 +104,16 @@ function combinacionDe(d: DocumentoConsulta): string {
 }
 
 /** «Enero – Marzo» si los meses son seguidos; si no, la lista. */
+/** «Ene – Mar 2026» (o «Ene, Mar 2026» si no son seguidos): el período de una fila del consolidado. */
+function periodoCorto(meses: number[], anio: string): string {
+  const orden = [...meses].sort((a, b) => a - b);
+  const corto = (m: number) => MESES[m - 1].slice(0, 3);
+  if (!orden.length) return anio;
+  const seguidos = orden.every((m, i) => i === 0 || m === orden[i - 1] + 1);
+  const texto = orden.length === 1 ? corto(orden[0]) : seguidos ? `${corto(orden[0])} – ${corto(orden[orden.length - 1])}` : orden.map(corto).join(', ');
+  return `${texto} ${anio}`;
+}
+
 function rangoMeses(meses: number[]): string {
   const orden = [...meses].sort((a, b) => a - b);
   if (orden.length <= 1) return orden.length ? MESES[orden[0] - 1] : '';
@@ -122,7 +134,7 @@ function camposParametros(): QueryReportParameterField[] {
   const anios = ['2025', '2026', '2027'].map((a) => ({ value: a, label: a }));
   const cuentasRegistro = CUENTAS_REGISTRO.map((c) => opcionCuenta(c.idCorrelativo));
   return [
-    { key: 'opcion', label: 'Opción', type: 'select', icon: 'list_alt', required: true, defaultValue: OPCION_DOCUMENTOS, options: [
+    { key: 'opcion', label: 'Tipo de reporte', type: 'select', icon: 'list_alt', required: true, defaultValue: OPCION_CONSOLIDADO, options: [
       { value: OPCION_DOCUMENTOS, label: '01 – Consulta de Documentos de Traslado' },
       { value: OPCION_CONSOLIDADO, label: '02 – Reporte consolidado de recursos por Cuenta de Registro' },
     ] },
@@ -146,7 +158,7 @@ function camposParametros(): QueryReportParameterField[] {
     // 02 – Reporte consolidado (RN-1048)
     { key: 'presentacion', label: 'Presentación', type: 'select', icon: 'view_agenda', required: true, defaultValue: 'acumulada', visibleWhen: solo(OPCION_CONSOLIDADO),
       options: [{ value: 'acumulada', label: 'Acumulada' }, { value: 'mensual', label: 'Mensual' }] },
-    { key: 'meses', label: 'Meses', type: 'select-multiple', icon: 'date_range', required: true, visibleWhen: solo(OPCION_CONSOLIDADO),
+    { key: 'meses', label: 'Mes', type: 'select-multiple', icon: 'date_range', required: true, visibleWhen: solo(OPCION_CONSOLIDADO),
       options: MESES.map((m, i) => ({ value: String(i + 1).padStart(2, '0'), label: m })) },
     { key: 'cuentasRegistro', label: 'Cuentas de Registro', type: 'select-multiple', icon: 'account_balance', required: true, visibleWhen: solo(OPCION_CONSOLIDADO), options: cuentasRegistro },
   ];
@@ -189,10 +201,10 @@ function columnasConsolidado(mensual: boolean): QueryReportColumn[] {
   return [
     { key: 'numeroCuenta', label: 'Número', group: 'Cuenta de Registro', width: 260 },
     { key: 'denominacion', label: 'Denominación', group: 'Cuenta de Registro', width: 300 },
+    // Sin columna Período (2026-12-17: el rango ya está en el título); en Mensual, el mes de cada fila.
     ...(mensual ? [{ key: 'mes', label: 'Mes', width: 130 }] : []),
-    { key: 'documentos', label: 'Documentos', align: 'right', width: 120, summable: false },
-    { key: 'creditos', label: 'Créditos del período', align: 'right', width: 180 },
-    { key: 'debitos', label: 'Débitos del período', align: 'right', width: 180 },
+    { key: 'creditos', label: 'Crédito', align: 'right', width: 180 },
+    { key: 'debitos', label: 'Débito', align: 'right', width: 180 },
     { key: 'neto', label: 'Importe neto', align: 'right', width: 180, toneBySign: true, fixed: true },
   ];
 }
@@ -243,7 +255,7 @@ export class TrasladosConsultasComponent {
 
   readonly resultado = signal<QueryReportResult | null>(null);
   readonly cargando = signal(false);
-  readonly config = signal<QueryReportConfig>(this.armarConfig(OPCION_DOCUMENTOS, { agrupacion: 'cuenta', rol: 'ambos', mensual: false }));
+  readonly config = signal<QueryReportConfig>(this.armarConfig(OPCION_CONSOLIDADO, { agrupacion: 'cuenta', rol: 'ambos', mensual: false }));
 
   /** Documentos de la última consulta de la opción 01 (ya filtrados) y sus parámetros. */
   private documentos: DocumentoConsulta[] = [];
@@ -281,7 +293,7 @@ export class TrasladosConsultasComponent {
   }
 
   consultar(p: QueryReportParameters): void {
-    const opcion = String(p['opcion'] ?? OPCION_DOCUMENTOS);
+    const opcion = String(p['opcion'] ?? OPCION_CONSOLIDADO);
     this.agrupacion = 'cuenta';
     this.rol = 'ambos';
     this.config.set(this.armarConfig(opcion, { agrupacion: this.agrupacion, rol: this.rol, mensual: p['presentacion'] === 'mensual' }));
@@ -510,18 +522,17 @@ export class TrasladosConsultasComponent {
         const subtotal = vacio();
         for (const mes of meses) {
           const a = porClave.get(`${id}|${mes}`) ?? vacio();
-          filas.push(fila(id, { mes: MESES[mes - 1] }, a));
+          filas.push(fila(id, { mes: MESES[mes - 1], periodo: periodoCorto([mes], anio) }, a));
           subtotal.creditos += a.creditos;
           subtotal.debitos += a.debitos;
           a.documentos.forEach((x) => subtotal.documentos.add(x));
         }
-        if (meses.length > 1) filas.push({ ...fila(id, { mes: 'Subtotal' }, subtotal), id: `${id}-subtotal` });
         total.creditos += subtotal.creditos;
         total.debitos += subtotal.debitos;
         subtotal.documentos.forEach((x) => total.documentos.add(x));
       } else {
         const a = porClave.get(id) ?? vacio();
-        filas.push(fila(id, {}, a));
+        filas.push(fila(id, { periodo: periodoCorto(meses, anio) }, a));
         total.creditos += a.creditos;
         total.debitos += a.debitos;
         a.documentos.forEach((x) => total.documentos.add(x));
@@ -543,16 +554,9 @@ export class TrasladosConsultasComponent {
     return {
       rows: filas,
       title: `Vista previa · ${rango} ${anio} · ${mensual ? 'Mensual' : 'Acumulado'} ${EN_MONEDA[moneda]}`,
-      totals: {
-        numeroCuenta: `TOTAL ${SIMBOLO[moneda]}`,
-        documentos: String(total.documentos.size),
-        creditos: formatoImporte(total.creditos),
-        debitos: formatoImporte(total.debitos),
-        neto: formatoImporte(total.creditos - total.debitos),
-      },
       footnote:
         'Los importes se calculan únicamente sobre las cuentas y meses seleccionados. Solo traslados con estado de procesamiento Procesado (registrados en las Libretas). ' +
-        'Propuesta: la columna Documentos, el subtotal por cuenta en la presentación mensual y las cuentas sin movimientos en 0.00.',
+        'Propuesta: las cuentas sin movimientos en 0.00.',
     };
   }
 
@@ -560,7 +564,7 @@ export class TrasladosConsultasComponent {
   private armarEncabezado(lineas: string[]): string[] {
     const ahora = new Date();
     const usuario = this.usuario.user().nombreCompleto ?? '';
-    return [...lineas, `Generado el ${fechaCorta(ahora.toISOString())} a las ${ahora.toLocaleTimeString('es-PE')}${usuario ? ` por ${usuario}` : ''}`];
+    return [...lineas, `Generado el ${fechaCorta(ahora.toISOString())} a las ${formatHora(ahora)}${usuario ? ` por ${usuario}` : ''}`];
   }
 
   /** El número del documento abre el documento: cabecera, cuentas, historial y trazabilidad. */
@@ -569,7 +573,7 @@ export class TrasladosConsultasComponent {
   }
 
   exportar(evento: QueryReportExportEvent): void {
-    const opcion = String(evento.parameters['opcion'] ?? OPCION_DOCUMENTOS);
+    const opcion = String(evento.parameters['opcion'] ?? OPCION_CONSOLIDADO);
     const etiqueta = (c: QueryReportColumn) => [c.groupTooltip ?? c.group, c.tooltip ?? c.label].filter(Boolean).join(' - ');
     if (opcion === OPCION_CONSOLIDADO) {
       // Las mismas filas e importes que la vista previa (RN-1030); el formato oficial no trae la columna Documentos.

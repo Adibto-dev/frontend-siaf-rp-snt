@@ -35,15 +35,13 @@ const documentColumns: DocumentsRecordsColumn[] = [
 
 /**
  * Registros (Figma 2.10.6.6, nodo 1040:32141; sin Entidad; empieza por F. Operación y la cuenta de origen, 2026-12-11): una fila por cuenta de origen (débito) del traslado aprobado, con la
- * cantidad de destinos, la cuenta bancaria, el documento que lo creó y el importe trasladado (fijo a la derecha).
+ * cuenta bancaria, el documento que lo creó y el importe trasladado (fijo a la derecha).
  */
 const recordColumns: DocumentsRecordsColumn[] = [
-  { key: 'fechaOperacion', label: ABREVIATURAS.fechaOperacion.abreviatura, tooltip: ABREVIATURAS.fechaOperacion.termino, visibility: 'visible', group: 'default', widthClass: 'w-[130px]' },
-  { key: 'origenId', label: ABREVIATURAS.idCorrelativo.abreviatura, tooltip: ABREVIATURAS.idCorrelativo.termino, headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[120px]' },
+  { key: 'origenId', label: ABREVIATURAS.idCorrelativo.abreviatura, tooltip: ABREVIATURAS.idCorrelativo.termino, headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'min-w-[140px]', sinCorte: true },
   { key: 'origenDescripcion', label: 'Descripción', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[380px] min-w-[380px]' },
   { key: 'origenNumero', label: 'Número', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'min-w-[200px]', sinCorte: true },
-  // Pueden ser cientos: la celda muestra la cantidad; el tooltip, los primeros 10 IDs; el Excel, la lista completa.
-  { key: 'destinos', label: 'Destinos', visibility: 'visible', group: 'default', widthClass: 'w-[100px]', align: 'right', cellTooltipKey: 'destinosTooltip', exportKey: 'destinosLista' },
+  { key: 'fechaTraslado', label: ABREVIATURAS.fechaTraslado.abreviatura, tooltip: ABREVIATURAS.fechaTraslado.termino, visibility: 'visible', group: 'default', widthClass: 'w-[130px]' },
   { key: 'procesamiento', label: 'Estado de procesamiento', visibility: 'visible', group: 'default', widthClass: 'w-[160px]', kind: 'status-tag',
     tones: { Pendiente: 'warning', Registrado: 'default', Procesado: 'success', Rechazado: 'danger' } },
   { key: 'cuentaBancaria', label: 'Número', headerGroup: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[220px]' },

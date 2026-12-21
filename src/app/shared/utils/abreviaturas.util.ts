@@ -14,6 +14,7 @@ export interface Abreviatura {
 export const ABREVIATURAS = {
   secuencia: { abreviatura: 'Sec.', termino: 'Secuencia' },
   fechaOperacion: { abreviatura: 'F. Operación', termino: 'Fecha de operación' },
+  fechaTraslado: { abreviatura: 'F. Traslado', termino: 'Fecha de traslado' },
   importeCuenta: { abreviatura: 'Imp. M. Cuenta', termino: 'Importe en moneda de la cuenta' },
   importeNacional: { abreviatura: 'Imp. M. Nacional', termino: 'Importe en moneda nacional' },
   idCorrelativo: { abreviatura: 'ID Corr.', termino: 'ID correlativo' },
@@ -27,6 +28,8 @@ export const ABREVIATURAS = {
   importeAcreditar: { abreviatura: 'Importe', termino: 'Importe' },
   /** Asignación financiera. */
   importeAsignar: { abreviatura: 'Imp. a asignar', termino: 'Importe a asignar' },
+  importeDeducir: { abreviatura: 'Imp. a deducir', termino: 'Importe a deducir' },
+  fechaAsignacion: { abreviatura: 'F. Asignación', termino: 'Fecha de asignación' },
   fuenteFinanciamiento: { abreviatura: 'FF/SUB FF', termino: 'Fuente de financiamiento / Sub fuente de financiamiento' },
 } as const satisfies Record<string, Abreviatura>;
 

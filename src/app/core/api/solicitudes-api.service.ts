@@ -74,6 +74,10 @@ export interface CambiarEstadoDto {
   motivo?: string;
   /** Asignación de una entidad: cuenta de origen que completa el Validador de la DGTP al validar (2026-12-16). */
   origenAsignacion?: string;
+  /** Y la periodicidad que confirma o corrige el Validador sobre la referencial de la entidad (2026-12-17). */
+  periodicidad?: { tipo: string; anio: number; mesAsignacion?: number; semestre?: 1 | 2 } | null;
+  /** E importes de los destinos que corrige el Validador (2026-12-21). */
+  importesAsignacion?: { destino: string; importe: number }[];
 }
 
 // ─────────────────────────────────────────────────────────────

@@ -67,16 +67,16 @@ export interface FiltroChip {
   `,
   template: `
     @if (compact) {
-      <section class="flex flex-col gap-siaf-xs" aria-labelledby="siaf-filtros-aplicados-titulo">
-        <h3 id="siaf-filtros-aplicados-titulo" class="siaf-text-caption-1-bold-caps m-0 tracking-wide text-[var(--sys-color-text-neutral-medium)]">
+      <section class="flex flex-col gap-siaf-xs" [class.contents]="enLinea" aria-labelledby="siaf-filtros-aplicados-titulo">
+        <h3 id="siaf-filtros-aplicados-titulo" class="siaf-text-caption-1-bold-caps m-0 tracking-wide text-[var(--sys-color-text-neutral-medium)]" [class.sr-only]="enLinea">
           Filtros aplicados
         </h3>
-        <div class="flex flex-wrap items-center gap-siaf-xs">
+        <div class="flex flex-wrap items-center gap-siaf-xs" [class.contents]="enLinea">
           @for (chip of chips; track chip.key ?? chip.label) {
             <siaf-tag
               class="min-w-0 max-w-full"
               variant="input"
-              size="small"
+              [size]="enLinea ? 'standard' : 'small'"
               [selected]="true"
               [removable]="removable"
               [removeLabel]="'Quitar filtro ' + chip.label"
@@ -126,6 +126,11 @@ export class ConsultasFiltrosChipsComponent {
   @Input() removable = false;
   /** Forma para paneles laterales: sin tarjeta, chips que pasan de línea y «Limpiar todos» de texto. */
   @Input() compact = false;
+  /**
+   * Con `compact`: sin el título visible «Filtros aplicados» (queda para el lector de pantalla) y los chips se apilan en
+   * la misma fila que el contenedor (p. ej. al costado de los filtros rápidos de un panel).
+   */
+  @Input() enLinea = false;
   @Output() cleared = new EventEmitter<void>();
   @Output() removed = new EventEmitter<string>();
 }

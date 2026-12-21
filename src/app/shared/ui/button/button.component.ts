@@ -90,9 +90,10 @@ const TIPO_POR_VARIANTE: Record<ButtonVariant, TipoFigma> = {
   standalone: true,
   imports: [IconComponent, NgClass, NgTemplateOutlet, TooltipDirective],
   template: `
-    <!-- Deshabilitado con motivo: el envoltorio recibe el puntero y el Tab (un button disabled no) y muestra el tooltip. -->
+    <!-- Deshabilitado con motivo: el envoltorio recibe el puntero y el Tab (un button disabled no) y muestra el tooltip.
+         Detiene el clic: la acción se escucha en el host y no debe ejecutarse con el botón deshabilitado (2026-12-17). -->
     @if (conMotivo) {
-      <span class="inline-flex w-full rounded-siaf-md outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sys-color-border-states-focus)]" tabindex="0" [siafTooltip]="disabledReason">
+      <span class="inline-flex w-full rounded-siaf-md outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sys-color-border-states-focus)]" tabindex="0" [siafTooltip]="disabledReason" (click)="$event.stopPropagation(); $event.preventDefault()">
       <ng-container *ngTemplateOutlet="boton" />
       </span>
     } @else {

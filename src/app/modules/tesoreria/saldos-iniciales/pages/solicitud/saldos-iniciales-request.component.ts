@@ -88,7 +88,7 @@ import {
   type MonedaSaldo,
 } from '../../models/saldo-inicial.model';
 
-import { fechaElaboracion } from '../../../../../shared/utils/fecha.util';
+import { fechaElaboracion, formatFechaHora } from '../../../../../shared/utils/fecha.util';
 import { entidadDeCabecera, soloConsulta } from '../../../../../shared/utils/entidad-cabecera.util';
 
 /** Lo que se está llenando en «Agregar saldo inicial libro bancos». */
@@ -633,15 +633,20 @@ export class SaldosInicialesRequestComponent implements OnInit, ConSalidaProtegi
   );
 
   /** Verificar: en ELABORADO; al editar, con los datos completos (graba lo pendiente antes; un Observado, solo con cambios). */
+  /**
+   * Regla transversal (2026-12-17): Grabar guarda lo que haya desde que se elige la entidad financiera (con cambios al
+   * editar); Verificar, habilitado en cuanto el documento existe, valida todo lo que falte o sea inconsistente. Con un
+   * saldo a medio editar, los dos esperan a que se acepte o cancele.
+   */
+  readonly motivoNoGrabar = computed(() => (this.entidad() ? null : 'Seleccione la entidad financiera.'));
+
   readonly verificarDeshabilitado = computed(() => {
-    if (this.cargando() || this.saving()) return true;
-    if (this.editando()) return !this.entidad() || this.saldos().length === 0 || this.editorAbierto() || (!this.puedeVerificar() && !this.hayCambios());
+    if (this.cargando() || this.saving() || this.editorAbierto()) return true;
+    if (this.editando()) return this.estado() === 'NUEVO' || (!this.puedeVerificar() && !this.hayCambios());
     return !this.puedeVerificar();
   });
 
-  readonly formValido = computed(() =>
-    !this.soloLectura() && !!this.entidad() && this.saldos().length > 0 && !this.editorAbierto() && this.hayCambios(),
-  );
+  readonly formValido = computed(() => !this.soloLectura() && !!this.entidad() && !this.editorAbierto() && this.hayCambios());
 
   // ── Historial y trazabilidad ──────────────────────────────────────
   private readonly fuentesHistorial = computed<HistorialSource[]>(() =>
@@ -658,11 +663,15 @@ export class SaldosInicialesRequestComponent implements OnInit, ConSalidaProtegi
 
   readonly trazabilidad = computed<ActionTrackerSummary[]>(() => {
     const historial = this.solicitud()?.historialEstados ?? [];
-    const ultimo = (estado: string) => [...historial].reverse().find((h) => h.estadoNuevo === estado);
+    // Tras una observación el ciclo se reinicia (2026-12-18): Verificado, Validado, Aprobado y Rechazado solo cuentan si
+    // ocurrieron después de la última observación; las firmas anteriores quedan en el historial.
+    const corte = historial.map((h) => h.estadoNuevo).lastIndexOf('OBSERVADO');
+    const ultimo = (estado: string) =>
+      [...(estado === 'ELABORADO' ? historial : historial.slice(corte + 1))].reverse().find((h) => h.estadoNuevo === estado);
     const quien = (estado: string, label: string): ActionTrackerSummary => {
       const h = ultimo(estado);
       const nombre = h?.creador ? `${h.creador.nombres} ${h.creador.apellidoPaterno} ${h.creador.apellidoMaterno}` : '';
-      return { label, actionBy: nombre.toUpperCase(), date: h ? new Date(h.createdAt).toLocaleString('es-PE') : '' };
+      return { label, actionBy: nombre.toUpperCase(), date: h ? formatFechaHora(h.createdAt) : '' };
     };
     // Observar no es una firma (queda en el historial): el último paso es la aprobación, salvo un rechazo.
     const tercero = this.estado() === 'RECHAZADO' ? quien('RECHAZADO', 'Rechazado por') : quien('APROBADO', 'Aprobado por');

@@ -125,6 +125,18 @@ describe('mockBackendInterceptor', () => {
       }
     }));
 
+    it('grabar guarda el borrador sin cuentas; Verificar exige las cuentas (regla transversal 2026-12-17)', fakeAsync(() => {
+      const ana = entrar('45872163');
+      const tipos = esperar(http.get<{ id: string; codigo: string }[]>(`${API}/tipos-documento`, { headers: ana })).valor!;
+      const tipo = tipos.find((t) => t.codigo === 'RTCR')!;
+      const id = esperar(http.post<SolicitudResponse>(`${API}/solicitudes`, { tipoDocumentoId: tipo.id, tipoAccion: 'creacion', organoLinea: 'DGTP' }, { headers: ana })).valor!.id;
+      const grabado = esperar(http.post(`${API}/solicitudes/${id}/traslado`, { cuentaBancaria: CUT, forma: 'origen', movimientos: [], asignaciones: [] }, { headers: ana }));
+      expect(grabado.error).toBeUndefined();
+      esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
+      const verificar = esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
+      expect(verificar.error?.status).toBe(400);
+    }));
+
     it('tipo de traslado (RN-1045): por origen no admite varios orígenes (N a N tampoco existe)', fakeAsync(() => {
       const ana = entrar('45872163');
       const libretas = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!;
@@ -154,10 +166,10 @@ describe('mockBackendInterceptor', () => {
       expect(esperar(http.post(`${API}/traslados/${id}/bloqueo`, {}, { headers: otro })).error).toBeUndefined();
     }));
 
-    it('estado de procesamiento: las semillas traen Procesado, Registrado, Pendiente y Rechazado (Inactivo, documento Rechazado)', fakeAsync(() => {
+    it('estado de procesamiento: las semillas traen Procesado y Rechazado (Inactivo, documento Rechazado)', fakeAsync(() => {
       const ana = entrar('45872163');
       const registros = esperar(http.get<TrasladoRegistro[]>(`${API}/traslados`, { headers: ana })).valor!;
-      expect(new Set(registros.map((r) => r.procesamiento))).toEqual(new Set(['Procesado', 'Registrado', 'Pendiente', 'Rechazado']));
+      expect(new Set(registros.map((r) => r.procesamiento))).toEqual(new Set(['Procesado', 'Rechazado']));
       const rechazado = registros.find((r) => r.procesamiento === 'Rechazado')!;
       expect(rechazado.estado).toBe('Inactivo');
       const doc = esperar(http.get<SolicitudResponse>(`${API}/solicitudes/${rechazado.documentoId}`, { headers: ana })).valor!;
@@ -261,6 +273,7 @@ describe('mockBackendInterceptor', () => {
       const asignaciones = destinos.map(([destino, importe]) => ({ origen, destino, importe }));
       return {
         cuentaBancaria: CUT,
+        tipoDestino: 'AF',
         periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
         movimientos: movimientosAsignacion(origen, asignaciones),
         clasificadoresIngreso: ['1.4.1.4.1.1'],
@@ -301,7 +314,7 @@ describe('mockBackendInterceptor', () => {
       expect(registro?.secuencia).toBe('000003');
     }));
 
-    it('verificar exige la periodicidad completa y que el importe no supere el saldo del origen', fakeAsync(() => {
+    it('verificar exige el período completo y que el importe no supere el saldo del origen', fakeAsync(() => {
       const ana = entrar('45872163');
       const [origen, destino] = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!;
       const id = crearAsignacion(ana, datos(origen.idCorrelativo, [[destino.idCorrelativo, origen.saldoDisponible + 1]], {
@@ -312,11 +325,11 @@ describe('mockBackendInterceptor', () => {
       const verificar = esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
       const campos = (verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.campo);
       expect(verificar.error?.status).toBe(400);
-      expect(campos).toContain('Periodicidad');
+      expect(campos).toContain('Período');
       expect((verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.regla)).toContain('El débito de cada origen no supera su saldo contable.');
     }));
 
-    it('todos ven todos los documentos, pero solo la entidad que lo creó lo trabaja y solo la DGTP aprueba', fakeAsync(() => {
+    it('la DGTP ve todos; la entidad solo los suyos (ni los de la DGTP); solo la entidad que lo creó lo trabaja y solo la DGTP aprueba', fakeAsync(() => {
       const ana = entrar('45872163');
       const lucia = entrar('43718520');
       const [origen, destino] = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!;
@@ -325,10 +338,12 @@ describe('mockBackendInterceptor', () => {
       const deLaEntidad = crearAsignacion(lucia, datos(origen.idCorrelativo, [[destino.idCorrelativo, 10]]));
       esperar(http.patch(`${API}/solicitudes/${deLaEntidad}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: lucia }));
 
-      // Ver: los dos ven los dos documentos.
+      // Ver: la DGTP ve los dos; la entidad solo el suyo y no puede abrir el de la DGTP (2026-12-17).
       const ids = (h: HttpHeaders) => esperar(http.get<SolicitudResponse[]>(`${API}/solicitudes/bandeja-creador?tipos=RAFI`, { headers: h })).valor!.map((x) => x.id);
-      expect(ids(lucia)).toEqual(jasmine.arrayContaining([deLaDgtp, deLaEntidad]));
+      expect(ids(lucia)).toContain(deLaEntidad);
+      expect(ids(lucia)).not.toContain(deLaDgtp);
       expect(ids(ana)).toEqual(jasmine.arrayContaining([deLaDgtp, deLaEntidad]));
+      expect(esperar(http.get(`${API}/solicitudes/${deLaDgtp}`, { headers: lucia })).error?.status).toBe(403);
 
       // Editar: solo el propio.
       const ajeno = esperar(http.patch(`${API}/solicitudes/${deLaDgtp}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: lucia }));
@@ -369,8 +384,12 @@ describe('mockBackendInterceptor', () => {
 
       // Validar exige la cuenta de origen, que completa el validador de la DGTP (2026-12-16).
       expect(cambiar(diego, 'VALIDADO').error?.status).toBe(400);
-      const validar = esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VALIDADO', origenAsignacion: origen.idCorrelativo }, { headers: diego }));
+      // También confirma o corrige la periodicidad referencial de la entidad (2026-12-17).
+      const periodicidad = { tipo: 'semestral', anio: 2026, semestre: 1 as const };
+      const validar = esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VALIDADO', origenAsignacion: origen.idCorrelativo, periodicidad }, { headers: diego }));
       expect(validar.error).toBeUndefined();
+      expect(estado().detalleAsignacion?.periodicidad).toEqual(jasmine.objectContaining({ tipo: 'semestral', semestre: 1 }));
+      expect(estado().historialEstados?.some((h) => h.estadoNuevo === 'VALIDADO' && !!h.comentario?.includes('Período ajustado'))).toBeTrue();
       // Queda Validado con el origen grabado, deja su fila en el historial y avisa a la DGTP.
       expect(estado().estado).toBe('VALIDADO');
       expect(estado().detalleAsignacion?.movimientos.find((m) => m.naturaleza === 'Débito')?.idCorrelativo).toBe(origen.idCorrelativo);

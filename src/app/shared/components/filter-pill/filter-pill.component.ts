@@ -15,6 +15,8 @@ const sinTildes = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ]/g, 
 export interface FilterPillOption {
   label: string;
   value: string;
+  /** Segunda línea de la opción (p. ej. el código debajo del nombre); también se busca por ella. */
+  descripcion?: string;
 }
 
 /**
@@ -206,8 +208,8 @@ export class FilterPillComponent {
   get menuItems(): MenuItem[] {
     const q = sinTildes(this.busqueda().trim());
     return this.resolvedOptions
-      .filter(o => !q || sinTildes(o.label).includes(q))
-      .map(o => ({ label: o.label, value: o.value }));
+      .filter(o => !q || sinTildes(`${o.label} ${o.descripcion ?? ''}`).includes(q))
+      .map(o => ({ label: o.label, value: o.value, descripcion: o.descripcion }));
   }
 
   /** Abre o cierra. Al abrir, siafFoco lleva el foco a la primera opción; al cerrar, lo devuelve a la píldora. */

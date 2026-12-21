@@ -16,6 +16,7 @@ import { SummaryCardComponent, SummaryCardField } from '../../ui/summary-card/su
 import { TooltipDirective } from '../../ui/tooltip/tooltip.directive';
 import { FocoDirective } from '../../ui/foco/foco.directive';
 
+import { formatHora } from '../../../shared/utils/fecha.util';
 type EntityRow = {
   code: string;
   name: string;
@@ -339,7 +340,7 @@ export class AccountHistoryPanelComponent implements OnChanges {
   get stepperSummary(): HistoryField[] {
     const e = this.creacionEntry;
     const fecha = e?.fechaRequerimiento
-      ? new Date(e.fechaRequerimiento).toLocaleDateString('es-PE') + '\n' + new Date(e.fechaRequerimiento).toLocaleTimeString('es-PE', { hour12: false })
+      ? new Date(e.fechaRequerimiento).toLocaleDateString('es-PE') + '\n' + formatHora(new Date(e.fechaRequerimiento))
       : '--';
     return [
       { label: 'Nro Documento', value: e?.numeroDocumento ?? '--' },
@@ -407,7 +408,7 @@ export class AccountHistoryPanelComponent implements OnChanges {
       const actor = h.creador
         ? `${h.creador.nombres} ${h.creador.apellidoPaterno} ${h.creador.apellidoMaterno ?? ''}`.trim().toUpperCase()
         : '--';
-      const fecha = new Date(h.createdAt).toLocaleDateString('es-PE') + '\n' + new Date(h.createdAt).toLocaleTimeString('es-PE', { hour12: false });
+      const fecha = new Date(h.createdAt).toLocaleDateString('es-PE') + '\n' + formatHora(new Date(h.createdAt));
       return { actionBy: actor, date: fecha };
     };
     return [

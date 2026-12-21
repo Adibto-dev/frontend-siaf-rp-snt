@@ -376,8 +376,25 @@ input[type="checkbox"]:disabled:checked {
     background-image: linear-gradient(var(--siaf-fila-capa, transparent), var(--siaf-fila-capa, transparent));
   }
 
+  /* Fila de total (tfoot): el mismo fondo en todas sus celdas, también en las fijas (2026-12-18). */
+  .siaf-table tfoot > tr > td,
+  .siaf-table tfoot > tr > th,
+  .siaf-table tfoot > .siaf-table-row > td.siaf-table-sticky-cell {
+    /* El gris es translúcido: va como capa sobre la superficie opaca para que la celda fija no deje ver lo de abajo. */
+    background-color: var(--sys-color-bg-surfaces-surface);
+    background-image: linear-gradient(var(--sys-color-bg-surfaces-surface-low), var(--sys-color-bg-surfaces-surface-low));
+  }
+
   .siaf-table-sticky-cell--borde {
     box-shadow: inset 1px 0 0 var(--sys-color-divider-strong);
+  }
+
+  /* Fila de total: sin el borde de la columna fija ni la línea inferior (2026-12-18). */
+  .siaf-table tfoot > tr,
+  .siaf-table tfoot > tr > td,
+  .siaf-table tfoot > tr > th {
+    border-bottom: 0;
+    box-shadow: none;
   }
 
   th.siaf-table-sticky-cell--borde {

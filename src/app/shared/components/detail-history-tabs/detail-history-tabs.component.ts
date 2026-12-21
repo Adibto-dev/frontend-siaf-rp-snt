@@ -12,7 +12,7 @@ export interface DetailHistoryComment {
 export interface DetailHistoryEntry {
   /** Iteración del flujo (1, 2, 3, ...). */
   iteracion: number;
-  /** Acción ejecutada (ej. "Observar Solicitud"). */
+  /** Acción ejecutada (ej. "Creación - Observado"). */
   proceso: string;
   /** Encabezado del comentario (ej. "Comentario de Observación"). */
   comentario: string;
@@ -103,28 +103,25 @@ export interface DetailHistoryEntry {
                 <table class="siaf-dht__table">
                   <thead>
                     <tr>
-                      <th class="siaf-dht__th siaf-dht__th--first" style="width:130px">Iteración</th>
-                      <th class="siaf-dht__th" style="width:140px">Proceso</th>
-                      <th class="siaf-dht__th" style="width:220px">Comentario / Motivo</th>
-                      <th class="siaf-dht__th" style="min-width:200px">Descripción</th>
-                      <th class="siaf-dht__th" style="width:130px">Fecha</th>
-                      <th class="siaf-dht__th" style="width:130px">Rol</th>
-                      <th class="siaf-dht__th siaf-dht__th--last" style="width:160px">Usuario</th>
+                      <th class="siaf-dht__th siaf-dht__th--first">Iteración</th>
+                      <th class="siaf-dht__th">Proceso</th>
+                      <th class="siaf-dht__th">Comentario / Motivo</th>
+                      <th class="siaf-dht__th" style="min-width:280px">Descripción</th>
+                      <th class="siaf-dht__th">Fecha</th>
+                      <th class="siaf-dht__th">Rol</th>
+                      <th class="siaf-dht__th siaf-dht__th--last">Usuario</th>
                     </tr>
                   </thead>
                   <tbody>
                     @for (entry of entries; track $index) {
                       <tr>
-                        <td class="siaf-dht__td">{{ entry.iteracion }}</td>
-                        <td class="siaf-dht__td siaf-dht__td--wrap">{{ entry.proceso }}</td>
-                        <td class="siaf-dht__td siaf-dht__td--wrap">{{ entry.comentario }}</td>
-                        <td class="siaf-dht__td">{{ entry.descripcion || '—' }}</td>
-                        <td class="siaf-dht__td">
-                          <div>{{ entry.fecha }}</div>
-                          <div>{{ entry.hora }}</div>
-                        </td>
-                        <td class="siaf-dht__td siaf-dht__td--wrap">{{ entry.rol }}</td>
-                        <td class="siaf-dht__td">{{ entry.usuario }}</td>
+                        <td class="siaf-dht__td siaf-dht__td--una">{{ entry.iteracion }}</td>
+                        <td class="siaf-dht__td siaf-dht__td--una">{{ entry.proceso }}</td>
+                        <td class="siaf-dht__td siaf-dht__td--una">{{ entry.comentario }}</td>
+                        <td class="siaf-dht__td siaf-dht__td--wrap">{{ entry.descripcion || '—' }}</td>
+                        <td class="siaf-dht__td siaf-dht__td--una">{{ entry.fecha }} {{ entry.hora }}</td>
+                        <td class="siaf-dht__td siaf-dht__td--una">{{ entry.rol }}</td>
+                        <td class="siaf-dht__td siaf-dht__td--una">{{ entry.usuario }}</td>
                       </tr>
                     }
                   </tbody>
@@ -212,7 +209,8 @@ export interface DetailHistoryEntry {
       width: 100%;
       border-collapse: separate;
       border-spacing: 0;
-      table-layout: fixed;
+      /* Cada columna toma el ancho de su contenido (2026-12-18): solo la Descripción pasa de línea. */
+      table-layout: auto;
     }
     .siaf-dht__th {
       height: 40px;
@@ -245,6 +243,9 @@ export interface DetailHistoryEntry {
       letter-spacing: 0.0249px;
       vertical-align: top;
       line-height: 1.4;
+    }
+    .siaf-dht__td--una {
+      white-space: nowrap;
     }
     .siaf-dht__td--wrap {
       white-space: pre-wrap;

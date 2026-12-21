@@ -1167,6 +1167,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       },
       {
+        "nombre": "icon",
+        "tipo": "string",
+        "porDefecto": "''",
+        "requerida": false,
+        "descripcion": "Ícono propio (Material Icons); vacío = el del tono. Útil para un aviso neutro que no repita el (i) de las ayudas."
+      },
+      {
         "nombre": "leadingIcon",
         "tipo": "boolean",
         "porDefecto": "true",
@@ -3432,6 +3439,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "porDefecto": "false",
         "requerida": false,
         "descripcion": "Forma para paneles laterales: sin tarjeta, chips que pasan de línea y «Limpiar todos» de texto."
+      },
+      {
+        "nombre": "enLinea",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Con `compact`: sin el título visible «Filtros aplicados» (queda para el lector de pantalla) y los chips se apilan en la misma fila que el contenedor (p. ej. al costado de los filtros rápidos de un panel)."
       },
       {
         "nombre": "removable",
@@ -11461,6 +11475,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "porDefecto": "''",
         "requerida": false,
         "descripcion": "Tipo de acción real ('modificación', 'reversión', …) — pisa la palabra del preset para que el snackbar no diga siempre \"creación\"."
+      },
+      {
+        "nombre": "saveFromObserved",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Grabar una solicitud observada: «¿Grabar cambios?», porque vuelve a Elaborado (2026-12-18)."
       },
       {
         "nombre": "saveOpen",

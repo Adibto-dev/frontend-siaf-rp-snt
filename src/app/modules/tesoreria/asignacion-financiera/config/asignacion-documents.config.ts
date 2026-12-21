@@ -40,13 +40,15 @@ const documentColumns: DocumentsRecordsColumn[] = [
 export const ACCION_VER_DESTINOS = 'ver-destinos';
 
 const recordColumns: DocumentsRecordsColumn[] = [
-  { key: 'fechaOperacion', label: ABREVIATURAS.fechaOperacion.abreviatura, tooltip: ABREVIATURAS.fechaOperacion.termino, visibility: 'visible', group: 'default', widthClass: 'w-[130px]' },
-  { key: 'origenId', label: ABREVIATURAS.idCorrelativo.abreviatura, tooltip: ABREVIATURAS.idCorrelativo.termino, headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[120px]' },
+  { key: 'fechaAsignacion', label: ABREVIATURAS.fechaAsignacion.abreviatura, tooltip: ABREVIATURAS.fechaAsignacion.termino, visibility: 'visible', group: 'default', widthClass: 'w-[130px]' },
+  // Propuesta 2026-12-18: procesamiento simulado como en Traslado.
+  { key: 'procesamiento', label: 'Estado de procesamiento', visibility: 'visible', group: 'default', widthClass: 'w-[160px]', kind: 'status-tag',
+    tones: { Pendiente: 'warning', Registrado: 'default', Procesado: 'success', Rechazado: 'danger' } },
+  { key: 'origenId', label: ABREVIATURAS.idCorrelativo.abreviatura, tooltip: ABREVIATURAS.idCorrelativo.termino, headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'min-w-[140px]', sinCorte: true },
   { key: 'origenDescripcion', label: 'Descripción', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[380px] min-w-[380px]' },
   { key: 'origenNumero', label: 'Número', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'min-w-[200px]', sinCorte: true },
-  // Pueden ser cientos (carga masiva): el ID si es uno o la cantidad; tooltip con los primeros 10; el Excel, todos.
-  { key: 'destinos', label: 'Destinos', visibility: 'visible', group: 'default', widthClass: 'w-[100px]', align: 'right', cellTooltipKey: 'destinosTooltip', exportKey: 'destinosLista' },
-  { key: 'periodo', label: 'Periodicidad', visibility: 'visible', group: 'default', widthClass: 'min-w-[280px]', sinCorte: true },
+  { key: 'tipoDestino', label: 'Tipo de destino', visibility: 'visible', group: 'default', widthClass: 'min-w-[140px]', sinCorte: true },
+  { key: 'periodo', label: 'Período', visibility: 'visible', group: 'default', widthClass: 'min-w-[280px]', sinCorte: true },
   { key: 'cuentaBancaria', label: 'Número', headerGroup: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[220px]' },
   { key: 'moneda', label: 'Moneda', headerGroup: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[100px]' },
   { key: 'status', label: 'Estado de registro', visibility: 'visible', group: 'default', widthClass: 'w-[120px]', kind: 'record-status' },
@@ -106,16 +108,17 @@ export const ASIGNACION_DOCUMENTS_CONFIG: DocumentsRecordsConfig = {
   filterCampoOptions,
   filterValorOptions,
   fieldsMenuOptions,
-  recordFilter1Label: 'Periodicidad',
+  recordFilter1Label: 'Período',
   recordFilter1Key: 'tipoPeriodicidad',
-  recordFilter1Options: ['Mensual', 'Semestral', 'Anual'],
+  recordFilter1Options: ['Mensual', 'Anual'],
   recordFilter2Label: 'Moneda',
   recordFilter2Key: 'moneda',
   recordFilter2Options: ['PEN', 'USD'],
   recordFilterCampoOptions: [
     { label: 'Cuenta bancaria', value: 'cuentaBancaria' },
-    { label: 'Periodicidad', value: 'tipoPeriodicidad' },
+    { label: 'Período', value: 'tipoPeriodicidad' },
     { label: 'Moneda', value: 'moneda' },
+    { label: 'Tipo de destino', value: 'tipoDestino' },
   ],
   recordFilterValorOptions: [
     { label: 'Mensual', value: 'Mensual' },
@@ -123,5 +126,7 @@ export const ASIGNACION_DOCUMENTS_CONFIG: DocumentsRecordsConfig = {
     { label: 'Anual', value: 'Anual' },
     { label: 'PEN', value: 'PEN' },
     { label: 'USD', value: 'USD' },
+    { label: 'Asignación', value: 'Asignación' },
+    { label: 'Deducción', value: 'Deducción' },
   ],
 };

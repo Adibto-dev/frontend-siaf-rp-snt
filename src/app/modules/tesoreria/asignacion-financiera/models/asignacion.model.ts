@@ -34,12 +34,12 @@ export const MESES = [
  * Orden en pantalla (lista y ayuda): de la más frecuente a la menos, Mensual → Semestral → Anual → Anual (adelanto).
  * Los códigos PER01 no cambian (01 Anual (adelanto), 02 Anual, 03 Semestral, 04 Mensual).
  */
-export const ORDEN_PERIODICIDAD: TipoPeriodicidad[] = ['mensual', 'semestral', 'anual', 'anual-adelanto'];
+export const ORDEN_PERIODICIDAD: TipoPeriodicidad[] = ['mensual', 'anual']; // Solo Mensual y Anual (2026-12-21); el tipo se conserva para documentos grabados.
 
 export const NOMBRE_PERIODICIDAD: Record<TipoPeriodicidad, string> = {
   'anual-adelanto': 'Anual (adelanto)',
   anual: 'Anual',
-  semestral: 'Semestral',
+  semestral: 'Período', // Antes «Semestral» (2026-12-21): pide el año y el semestre.
   mensual: 'Mensual',
 };
 
@@ -80,8 +80,27 @@ export function textoPeriodo(p: Periodicidad | null | undefined): string {
 }
 
 /** Lo que el creador registra en el documento. */
+/** Tipo de destino (propuesta 2026-12-21): Asignación (AF, crédito) o Deducción (DD, débito; lógica por definir). */
+export type TipoDestino = 'AF' | 'DD';
+export const NOMBRE_TIPO_DESTINO: Record<TipoDestino, string> = { AF: 'Asignación', DD: 'Deducción' };
+/** Movimiento interno de cada tipo (Deducción: AF0002, definido el 2026-12-21). */
+export const MOVIMIENTO_INTERNO_DESTINO: Record<TipoDestino, { codigo: string; denominacion: string; naturaleza: string; sigla: string }> = {
+  AF: { codigo: 'AF0001', denominacion: 'ASIGNACIÓN FINANCIERA', naturaleza: 'CRÉDITO', sigla: 'AF' },
+  DD: { codigo: 'AF0002', denominacion: 'ASIGNACIÓN FINANCIERA - DEDUCCIÓN', naturaleza: 'CRÉDITO', sigla: 'AF' },
+};
+
+export interface FuenteFinanciamiento {
+  fuente: string;
+  subfuente: string;
+  concepto: string;
+}
+
 export interface AsignacionDatos {
   cuentaBancaria: string;
+  /** Fuente de financiamiento (propuesta 2026-12-21): solo un dato del documento; una sola. */
+  fuenteFinanciamiento?: FuenteFinanciamiento | null;
+  /** Tipo de destino (propuesta 2026-12-21; los documentos antiguos no lo traen: Asignación). */
+  tipoDestino?: TipoDestino | null;
   periodicidad: Periodicidad | null;
   /** Resumen por cuenta: un débito (el origen) y un crédito por destino. */
   movimientos: MovimientoTraslado[];
@@ -94,6 +113,7 @@ export interface AsignacionDatos {
 /** Una asignación aprobada: la pestaña Registros. */
 export interface AsignacionRegistro {
   id: string;
+  tipoDestino?: TipoDestino | null;
   secuencia: string;
   estado: 'Activo' | 'Inactivo';
   cuentaBancaria: string;
@@ -105,15 +125,30 @@ export interface AsignacionRegistro {
   documentoId: string;
   numeroDocumento: string;
   fechaRegistro: string;
+  /** Procesamiento simulado como en Traslado (propuesta 2026-12-18; el MFD de Asignación no lo define). */
+  procesamiento?: 'Pendiente' | 'Registrado' | 'Procesado' | 'Rechazado';
+  procesamientoEn?: string;
+  procesamientoAutomatico?: boolean;
+  fechaProcesamiento?: string | null;
+  codigoError?: string | null;
+  descripcionError?: string | null;
 }
 
 /**
  * Un par por destino, todos desde el mismo origen. Sin origen (formato de entidad o UE, 2026-12-15: el origen se
  * agrega en otro flujo), solo los créditos de los destinos.
  */
-export function movimientosAsignacion(origen: string, asignaciones: AsignacionTraslado[]): MovimientoTraslado[] {
+export function movimientosAsignacion(origen: string, asignaciones: AsignacionTraslado[], tipo: TipoDestino | null = 'AF'): MovimientoTraslado[] {
   const con = asignaciones.filter((a) => a.importe > 0);
   if (!con.length) return [];
+  // Deducción (propuesta 2026-12-21): flujo inverso. La cuenta principal (Tesoro público) recibe el crédito y cada
+  // cuenta de la lista entrega su importe (débito); el saldo de cada una se valida al verificar.
+  if (tipo === 'DD') {
+    return [
+      ...(origen ? [{ idCorrelativo: origen, naturaleza: 'Crédito' as const, importe: redondear(con.reduce((t, a) => t + a.importe, 0)) }] : []),
+      ...con.map((a): MovimientoTraslado => ({ idCorrelativo: a.destino, naturaleza: 'Débito', importe: a.importe })),
+    ];
+  }
   if (!origen) return con.map((a): MovimientoTraslado => ({ idCorrelativo: a.destino, naturaleza: 'Crédito', importe: a.importe }));
   return [
     { idCorrelativo: origen, naturaleza: 'Débito', importe: redondear(con.reduce((t, a) => t + a.importe, 0)) },
@@ -128,14 +163,14 @@ export function movimientosAsignacion(origen: string, asignaciones: AsignacionTr
 export function validarAsignacion(d: AsignacionDatos | null | undefined, libretas: LibretaSaldo[], sinOrigen = false): ErrorTraslado[] {
   if (sinOrigen) return [...validarDestinos(d, libretas), ...validarComunes(d)];
   // El tipo de traslado y el período AAAA-MM son del traslado: la asignación usa su periodicidad.
-  const errores = validarTraslado(d, libretas).filter((e) => e.campo !== 'Tipo de traslado' && e.campo !== 'Período').map((e) =>
+  const errores = validarTraslado(d, libretas).filter((e) => e.campo !== 'Tipo de traslado' && e.campo !== 'Período' && !e.regla.includes('ID correlativo hasta')).map((e) =>
     e.campo === 'Cuentas de origen y destino'
       ? { ...e, motivo: 'Elija la cuenta de origen y al menos una de destino.', regla: 'La asignación tiene un origen y al menos un destino.' }
       : e,
   );
   if (!d) return errores;
   const origenes = d.movimientos.filter((m) => m.naturaleza === 'Débito').length;
-  if (origenes > 1) {
+  if (d.tipoDestino !== 'DD' && origenes > 1) {
     errores.push({ campo: 'Cuenta de origen', valor: String(origenes), motivo: 'Solo se admite una cuenta de origen.', regla: 'La asignación tiene una sola cuenta de origen.' });
   }
   return [...errores, ...validarComunes(d)];
@@ -147,7 +182,7 @@ export function validarAsignacion(d: AsignacionDatos | null | undefined, libreta
  */
 function validarDestinos(d: AsignacionDatos | null | undefined, libretas: LibretaSaldo[]): ErrorTraslado[] {
   if (!d?.cuentaBancaria) {
-    return [{ campo: 'Moneda', valor: '--', motivo: 'Seleccione la moneda.', regla: 'La asignación indica su moneda (Soles o Dólares).' }];
+    return [{ campo: 'Moneda', valor: '--', motivo: 'Seleccione la moneda.', regla: 'La asignación indica su moneda (PEN o USD).' }];
   }
   const errores: ErrorTraslado[] = [];
   const creditos = d.movimientos.filter((m) => m.naturaleza === 'Crédito');
@@ -172,6 +207,9 @@ function validarDestinos(d: AsignacionDatos | null | undefined, libretas: Libret
 function validarComunes(d: AsignacionDatos | null | undefined): ErrorTraslado[] {
   if (!d) return [];
   const errores: ErrorTraslado[] = [];
+  if (!d.tipoDestino) {
+    errores.push({ campo: 'Tipo de destino', valor: '--', motivo: 'Seleccione el tipo de destino.', regla: 'La asignación indica su tipo de destino: Asignación o Deducción (propuesta).' });
+  }
   if (!(d.clasificadoresIngreso ?? []).some((c) => clasificadorIngresoPorCodigo(c))) {
     errores.push({ campo: 'Clasificador de ingresos', valor: '--', motivo: 'Seleccione al menos un clasificador de ingresos.', regla: 'La asignación indica uno o más clasificadores de ingresos (propuesta).' });
   }
@@ -179,10 +217,10 @@ function validarComunes(d: AsignacionDatos | null | undefined): ErrorTraslado[] 
   const completo = !!p && !!p.anio && (!pideMes(p.tipo) || !!p.mesAsignacion) && (!pideSemestre(p.tipo) || !!p.semestre);
   if (!completo) {
     errores.push({
-      campo: 'Periodicidad',
+      campo: 'Período',
       valor: textoPeriodo(p),
-      motivo: 'Complete la periodicidad, el año y, según corresponda, el mes (Mensual) o el semestre (Semestral).',
-      regla: 'La asignación indica su periodicidad y año; la Mensual, su mes, y la Semestral, su semestre.',
+      motivo: 'Complete el tipo de período, el año y, si es Mensual, el mes.',
+      regla: 'La asignación indica su tipo de período y año; la Mensual, además, su mes.',
     });
   }
   return errores;

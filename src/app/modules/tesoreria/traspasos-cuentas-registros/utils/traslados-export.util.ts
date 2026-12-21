@@ -1,3 +1,4 @@
+import { EXCEL_COLORES, estilarCabecera, estilarCuerpo } from '../../../../shared/utils/excel-siaf.util';
 import type { QueryReportColumn, QueryReportExportFormat, QueryReportRow } from '../../../../shared/types/query-report.types';
 
 /** Descarga un Blob como archivo. */
@@ -48,25 +49,41 @@ export async function exportarTraslados(
   }
 
   if (formato === 'excel') {
+    // Mismo formato SIAF que la plantilla de carga masiva de Asignación (excel-siaf.util, 2026-12-17).
     const { Workbook } = await import('exceljs');
     const libro = new Workbook();
     const hoja = libro.addWorksheet(opciones.hoja ?? 'Traslados');
+    const total = columnas.length;
     encabezado.forEach((linea, i) => {
-      hoja.addRow([linea]).font = { bold: i === 0 };
+      hoja.addRow([linea]).font = i === 0 ? { name: 'Calibri', size: 12, bold: true, color: { argb: EXCEL_COLORES.marca } } : { name: 'Calibri', size: 10 };
     });
     if (encabezado.length) hoja.addRow([]);
-    const filaCabecera = hoja.addRow(encabezados);
-    filaCabecera.font = { bold: true };
-    columnas.forEach((c, i) => {
-      hoja.getColumn(i + 1).width = Math.max(14, Math.round((c.width ?? 140) / 7));
-      if (c.align === 'right') hoja.getColumn(i + 1).alignment = { horizontal: 'right' };
-    });
-    valores.forEach((linea, i) => {
-      const fila = hoja.addRow(linea);
-      if (opciones.total && i === valores.length - 1) fila.font = { bold: true };
-    });
+    const filaCabecera = hoja.addRow(encabezados).number;
+    estilarCabecera(hoja, [filaCabecera], total);
+    columnas.forEach((c, i) => (hoja.getColumn(i + 1).width = Math.max(14, Math.round((c.width ?? 140) / 7))));
+    // Importes como número: «1,234.56» → 1234.56; «—» o vacío queda como texto.
+    const numero = (v: unknown): string | number => {
+      const t = String(v ?? '').trim();
+      return /^-?[\d,]+(\.\d+)?$/.test(t) ? Number(t.replace(/,/g, '')) : t;
+    };
+    valores.forEach((linea) => hoja.addRow(linea.map((v, i) => (columnas[i].align === 'right' ? numero(v) : v))));
+    const ultima = hoja.rowCount;
+    estilarCuerpo(hoja, filaCabecera + 1, ultima, total);
+    for (let n = filaCabecera + 1; n <= ultima; n++) {
+      columnas.forEach((c, i) => {
+        const celda = hoja.getCell(n, i + 1);
+        if (c.align === 'right') {
+          celda.alignment = { horizontal: 'right', vertical: 'middle' };
+          if (typeof celda.value === 'number') celda.numFmt = '#,##0.00';
+        } else {
+          celda.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+        }
+      });
+      if (opciones.total && n === ultima) hoja.getRow(n).eachCell((celda) => (celda.font = { ...celda.font, bold: true }));
+    }
+    hoja.views = [{ state: 'frozen', ySplit: filaCabecera }];
     if (notas.length) hoja.addRow([]);
-    notas.forEach((nota) => { hoja.addRow([nota]).font = { italic: true }; });
+    notas.forEach((nota) => { hoja.addRow([nota]).font = { name: 'Calibri', size: 10, italic: true }; });
     const buffer = await libro.xlsx.writeBuffer();
     descargar(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${nombre}.xlsx`);
     return;

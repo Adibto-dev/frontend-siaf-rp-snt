@@ -202,19 +202,16 @@ export type SelectionMode = 'single' | 'multiple';
               (valueChange)="searchChange.emit($event)"
               (filter)="filtrosAbiertos.set(!filtrosAbiertos())"
             />
-            <!-- Filtros rápidos (p. ej. siaf-filter-pill), debajo del buscador. -->
-            <div class="shrink-0 empty:hidden [&>*]:mt-siaf-sm"><ng-content select="[filtrosRapidos]" /></div>
-
-            @if (filterChips.length > 0 && !filtrosVisibles()) {
-              <siaf-consultas-filtros-chips
-                class="mt-siaf-sm block shrink-0"
+            <!-- Filtros rápidos (p. ej. siaf-filter-pill) y, a su costado, los filtros aplicados (sin título, 2026-12-18). -->
+            <div class="mt-siaf-sm flex shrink-0 flex-wrap items-center gap-siaf-xs empty:hidden"><ng-content select="[filtrosRapidos]" />@if (filterChips.length > 0 && !filtrosVisibles()) {<siaf-consultas-filtros-chips
+                class="contents"
                 [chips]="filterChips"
                 [compact]="true"
+                [enLinea]="true"
                 [removable]="true"
                 (removed)="filterRemoved.emit($event)"
                 (cleared)="filtersClearedAll.emit()"
-              />
-            }
+              />}</div>
 
             @if (mode === 'multiple' && (showSelectAll || !customTable)) {
               <div class="mt-siaf-md shrink-0">

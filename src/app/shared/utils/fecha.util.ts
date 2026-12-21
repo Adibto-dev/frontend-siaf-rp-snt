@@ -21,15 +21,22 @@ export function isoToDdmmyyyy(iso: string): string {
   return `${dd}/${mm}/${yyyy}`;
 }
 
-/** ISO datetime → "dd/mm/yyyy, hh:mm" (es-PE). '—' si viene vacío. */
-export function formatFechaHora(iso?: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('es-PE', {
-    day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-  });
+const dos = (n: number): string => String(n).padStart(2, '0');
+
+/**
+ * Estándar de fecha y hora del proyecto: "dd/mm/aaaa hh:mm:ss", reloj de 24 horas (sin a. m. ni p. m.) y la fecha
+ * separada de la hora con un espacio (sin coma). '—' si viene vacía.
+ */
+export function formatFechaHora(valor?: string | number | Date | null): string {
+  if (valor === null || valor === undefined || valor === '') return '—';
+  const d = valor instanceof Date ? valor : new Date(valor);
+  if (Number.isNaN(d.getTime())) return String(valor);
+  return `${dos(d.getDate())}/${dos(d.getMonth() + 1)}/${d.getFullYear()} ${formatHora(d)}`;
+}
+
+/** Hora en el estándar del proyecto: "hh:mm:ss", reloj de 24 horas. */
+export function formatHora(d: Date): string {
+  return `${dos(d.getHours())}:${dos(d.getMinutes())}:${dos(d.getSeconds())}`;
 }
 
 /** ISO datetime → "dd/mm/yyyy" (es-PE). '—' si viene vacío. */

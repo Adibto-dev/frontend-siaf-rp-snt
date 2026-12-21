@@ -276,7 +276,7 @@ const MODAL_PRESETS: Record<Exclude<ModalVariant, "custom">, ModalPreset> = {
                   </p>
                 }
                 @if (descriptionHighlight) {
-                  <p class="siaf-text-body-2-bold m-0 w-full text-text">{{ descriptionHighlight }}</p>
+                  <p class="siaf-text-body-2-bold m-0 w-full whitespace-pre-line text-text">{{ descriptionHighlight }}</p>
                 }
               </div>
             }

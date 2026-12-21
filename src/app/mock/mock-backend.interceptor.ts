@@ -8,7 +8,7 @@ import type { SolicitudResponse } from '../core/api/solicitudes-api.service';
 import { APP_CONFIG } from '../core/config/app.config';
 import type { EstadoDocumento } from '../core/models/documento.model';
 import { CODIGO_DOCUMENTO as CODIGO_TRASLADO, TrasladoDatos, validarTraslado } from '../modules/tesoreria/traspasos-cuentas-registros/models/traslado.model';
-import { AsignacionDatos, CODIGO_DOCUMENTO as CODIGO_ASIGNACION, movimientosAsignacion, validarAsignacion } from '../modules/tesoreria/asignacion-financiera/models/asignacion.model';
+import { AsignacionDatos, CODIGO_DOCUMENTO as CODIGO_ASIGNACION, Periodicidad, movimientosAsignacion, textoPeriodo, validarAsignacion } from '../modules/tesoreria/asignacion-financiera/models/asignacion.model';
 import { AutorizacionDatos, AutorizacionVigente, CODIGO_DOCUMENTO as CODIGO_AUTORIZACION, PERMISO_AUTORIZAR, PROCEDIMIENTOS, USUARIO_AJUSTE_SALDO, autorizacionSuperpuesta, cuentaDeAutorizacion, errorAmpliacion, errorVigencia, estaVigente, responsablePorUsuario } from '../modules/tesoreria/autorizaciones/models/autorizacion.model';
 import { CODIGO_DOCUMENTO as CODIGO_SALDOS, SaldoInicial, SaldosInicialesDatos, calcularAjuste, calcularSaldo, cuentaPorNumero, entidadPorCodigo, erroresSaldoSuficiente, saldoOrigen, saldoVigente } from '../modules/tesoreria/saldos-iniciales/models/saldo-inicial.model';
 import {
@@ -29,7 +29,7 @@ import {
   nuevoId,
   numeroDocumento,
   registrarAutorizacion,
-  registrarSaldos, ROL_SISTEMA, avanzarProcesamientoTraslados, notificarProcesamientoTraslado, saldosAntesDeTraslado, USUARIO_SISTEMA, avisarAutorizacionAjuste, cuentasConSaldoInicial } from './mock-db';
+  registrarSaldos, ROL_SISTEMA, avanzarProcesamientoTraslados, avanzarProcesamientoAsignaciones, notificarProcesamientoTraslado, saldosAntesDeTraslado, USUARIO_SISTEMA, avisarAutorizacionAjuste, cuentasConSaldoInicial } from './mock-db';
 import { CONTRASENA_DEMO, USUARIOS_DEMO, UsuarioDemo, buscarUsuarioPorPerfil } from './usuarios-demo';
 
 /**
@@ -122,6 +122,17 @@ function bloqueoEntidad(s: SolicitudResponse, sesion: Sesion | null, aprobar = f
 }
 
 /** Validador de la DGTP (Renato): perfil con permiso de validar los formatos de Asignación financiera de entidades y UE. */
+/**
+ * Asignación financiera (2026-12-17): una entidad o UE solo ve los formatos que creó; no ve los de la DGTP ni los de
+ * otras entidades. La DGTP ve todos.
+ */
+function ocultaParaEntidad(s: SolicitudResponse, sesion: Sesion | null): boolean {
+  // El Validador DGTP solo ve los formatos de entidades y UE, no los que crea la DGTP (2026-12-21).
+  if (esValidadorEntidad(sesion) && s.catDocumento?.codigo === CODIGO_ASIGNACION) return !requiereValidacion(s);
+  if (!sesion || sesion.perfil.entidadId === ENTIDAD_CREADORA.id) return false;
+  return s.catDocumento?.codigo === CODIGO_ASIGNACION && s.entidadCreadora?.id !== sesion.perfil.entidadId;
+}
+
 function esValidadorEntidad(sesion: Sesion | null): boolean {
   return !!sesion?.perfil.permisos?.includes('document.validate');
 }
@@ -308,7 +319,7 @@ function bandeja(ctx: Contexto, estados?: EstadoDocumento[]): Respuesta {
 
   // Los documentos automáticos (RASA) en REGISTRADO también se listan (en consulta), como pide CP18.
   // Todos ven los documentos de la DGTP y de las entidades; solo la entidad que lo creó lo trabaja (bloqueoEntidad).
-  let lista = datos.solicitudes.filter((s) => s.estado !== 'NUEVO');
+  let lista = datos.solicitudes.filter((s) => s.estado !== 'NUEVO' && !ocultaParaEntidad(s, sesion));
   if (estados) lista = lista.filter((s) => estados.includes(s.estado));
   if (tipos.length) lista = lista.filter((s) => tipos.includes(s.catDocumento?.codigo ?? ''));
   if (busqueda) {
@@ -342,8 +353,9 @@ const bandejaAprobador: Manejador = (ctx) => {
   return ok({ ...cuerpo, data, total: cuerpo.total - (cuerpo.data.length - data.length) });
 };
 
-const detalleSolicitud: Manejador = ({ datos, params }) => {
+const detalleSolicitud: Manejador = ({ datos, params, sesion }) => {
   const s = buscarSolicitud(datos, params[0]);
+  if (s && ocultaParaEntidad(s, sesion)) return error(403, 'El documento no es de su entidad.');
   return s ? ok(s) : error(404, 'La solicitud no existe.');
 };
 
@@ -440,8 +452,8 @@ const guardarTraslado: Manejador = ({ req, datos, params, sesion }) => {
   if (!['NUEVO', 'ELABORADO', 'OBSERVADO'].includes(s.estado)) return error(409, 'La solicitud ya no admite cambios.');
   const dto = req.body as TrasladoDatos;
   if (!cuentaPorNumero(dto?.cuentaBancaria)) return error(400, 'Seleccione la cuenta bancaria.');
-  if (!dto.movimientos?.length) return error(400, 'Agregue al menos una cuenta de registro.');
-  s.detalleTraslado = { documentoId: s.id, cuentaBancaria: dto.cuentaBancaria, movimientos: dto.movimientos, asignaciones: dto.asignaciones, forma: dto.forma, periodo: dto.periodo };
+  // Grabar guarda el borrador (regla transversal 2026-12-17): las cuentas faltantes las exige Verificar.
+  s.detalleTraslado = { documentoId: s.id, cuentaBancaria: dto.cuentaBancaria, movimientos: dto.movimientos ?? [], asignaciones: dto.asignaciones ?? [], forma: dto.forma, periodo: dto.periodo };
   s.updatedAt = new Date().toISOString();
   guardarDatos(datos);
   return ok({ message: 'Traslado guardado' });
@@ -456,10 +468,12 @@ const guardarAsignacion: Manejador = ({ req, datos, params, sesion }) => {
   if (!['NUEVO', 'ELABORADO', 'OBSERVADO'].includes(s.estado)) return error(409, 'La solicitud ya no admite cambios.');
   const dto = req.body as AsignacionDatos;
   if (!cuentaPorNumero(dto?.cuentaBancaria)) return error(400, 'Seleccione la cuenta bancaria.');
-  if (!dto.movimientos?.length) return error(400, 'Agregue la cuenta de origen y al menos una de destino.');
+  // Grabar guarda el borrador (regla transversal 2026-12-17): las cuentas faltantes las exige Verificar.
   s.detalleAsignacion = {
     documentoId: s.id,
     cuentaBancaria: dto.cuentaBancaria,
+    tipoDestino: dto.tipoDestino ?? null,
+    fuenteFinanciamiento: dto.fuenteFinanciamiento ?? null,
     periodicidad: dto.periodicidad,
     movimientos: dto.movimientos,
     asignaciones: dto.asignaciones,
@@ -514,7 +528,7 @@ const guardarSaldosIniciales: Manejador = ({ req, datos, params, sesion }) => {
   const dto = req.body as SaldosInicialesDatos;
   if (dto?.saldos?.some((x) => x.ajuste)) return guardarAjusteSaldo(datos, s, dto);
   if (!entidadPorCodigo(dto?.entidadFinanciera)) return error(400, 'Seleccione la entidad financiera.');
-  if (!dto.saldos?.length) return error(400, 'Agregue al menos un saldo inicial.');
+  // Grabar guarda el borrador (regla transversal 2026-12-17): el saldo faltante lo exige Verificar.
   const cuentas = dto.saldos.map((x) => x.cuentaBancaria);
   if (new Set(cuentas).size !== cuentas.length) return error(400, 'Una cuenta bancaria no puede repetirse en el documento.');
   for (const saldo of dto.saldos) {
@@ -707,7 +721,7 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
   if (!sesion) return error(401, 'Sesión expirada.');
   const s = buscarSolicitud(datos, params[0]);
   if (!s) return error(404, 'La solicitud no existe.');
-  const dto = (req.body ?? {}) as { estadoNuevo?: EstadoDocumento; comentario?: string; motivo?: string; origenAsignacion?: string };
+  const dto = (req.body ?? {}) as { estadoNuevo?: EstadoDocumento; comentario?: string; motivo?: string; origenAsignacion?: string; periodicidad?: Periodicidad | null; importesAsignacion?: { destino: string; importe: number }[] };
   const nuevo = dto.estadoNuevo;
   const rol = sesion.perfil.rolCodigo as 'CREADOR' | 'APROBADOR';
   const validador = esValidadorEntidad(sesion);
@@ -743,15 +757,17 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
     // Sin sustento: basta con los datos de la autorización.
     if (!s.detalleAutorizacion) return error(400, 'Registre los datos de la autorización.');
   } else if (nuevo === 'ELABORADO') {
+    // Regla transversal (2026-12-17): Grabar deja Elaborado el borrador con su dato inicial (entidad o cuenta
+    // bancaria); los saldos y las cuentas que falten los exige Verificar.
     if (s.catDocumento?.codigo === CODIGO_SALDOS) {
-      // En saldos iniciales el sustento es opcional.
-      if (!s.detalleSaldosIniciales?.saldos.length) return error(400, 'Agregue al menos un saldo inicial.');
+      if (!s.detalleSaldosIniciales) return error(400, 'Seleccione la entidad financiera.');
     } else if (s.catDocumento?.codigo === CODIGO_TRASLADO) {
-      // En el traslado el sustento es opcional.
-      if (!s.detalleTraslado?.movimientos.length) return error(400, 'Registre la cuenta bancaria y las cuentas de registro.');
+      if (!s.detalleTraslado) return error(400, 'Seleccione la cuenta bancaria.');
     } else if (s.catDocumento?.codigo === CODIGO_ASIGNACION) {
-      if (!s.detalleAsignacion?.movimientos.length) return error(400, 'Registre la cuenta bancaria y las cuentas de registro.');
+      if (!s.detalleAsignacion) return error(400, 'Seleccione la cuenta bancaria.');
     }
+  } else if (nuevo === 'VERIFICADO' && s.catDocumento?.codigo === CODIGO_SALDOS && !s.detalleSaldosIniciales?.saldos.length) {
+    return error(400, 'Agregue al menos un saldo inicial.', { errores: ['Agregue al menos un saldo inicial.'] });
   }
   // Traslado: el sistema revisa todas las reglas al verificar y revalida el saldo al aprobar.
   if (s.catDocumento?.codigo === CODIGO_TRASLADO && (nuevo === 'VERIFICADO' || nuevo === 'APROBADO')) {
@@ -763,21 +779,32 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
   }
 
   // Formato de entidad o UE: el Validador de la DGTP completa la cuenta de origen al validar (definición del usuario,
-  // 2026-12-16). Solo agrega el origen: destinos, importes y periodicidad quedan como los registró la entidad.
+  // 2026-12-16) y confirma o corrige la periodicidad referencial de la entidad (2026-12-17). Destinos e importes quedan
+  // como los registró la entidad.
   let origenCompletado = '';
+  let periodicidadAjustada = '';
   if (validador && nuevo === 'VALIDADO' && s.catDocumento?.codigo === CODIGO_ASIGNACION) {
     const origen = dto.origenAsignacion?.trim() ?? '';
     if (!origen || !s.detalleAsignacion) {
       return error(400, 'Seleccione la cuenta de origen.', {
-        errores: [{ campo: 'Cuenta de origen', valor: '--', motivo: 'Seleccione la cuenta de origen.', regla: 'El Validador de la DGTP completa la cuenta de origen al validar.' }],
+        errores: [{ campo: 'Cuenta de origen', valor: '--', motivo: 'Seleccione la cuenta de origen.', regla: 'El Evaluador de la DGTP completa la cuenta de origen al validar.' }],
       });
     }
-    const asignaciones = s.detalleAsignacion.asignaciones.map((a) => ({ ...a, origen }));
-    const detalle = { ...s.detalleAsignacion, asignaciones, movimientos: movimientosAsignacion(origen, asignaciones) };
+    // El validador también corrige los importes de los destinos (2026-12-21); no agrega ni quita destinos.
+    const importes = new Map((dto.importesAsignacion ?? []).map((i) => [i.destino, i.importe]));
+    const origenAntes = s.detalleAsignacion.asignaciones[0]?.origen ?? '';
+    const asignaciones = s.detalleAsignacion.asignaciones.map((a) => ({ ...a, origen, importe: importes.get(a.destino) ?? a.importe }));
+    const importesCambiados = asignaciones.filter((a, i) => a.importe !== s.detalleAsignacion!.asignaciones[i].importe).length;
+    const periodicidad = dto.periodicidad ?? s.detalleAsignacion.periodicidad;
+    const antes = textoPeriodo(s.detalleAsignacion.periodicidad);
+    const despues = textoPeriodo(periodicidad);
+    const detalle = { ...s.detalleAsignacion, periodicidad, asignaciones, movimientos: movimientosAsignacion(origen, asignaciones, s.detalleAsignacion.tipoDestino ?? 'AF') };
     const errores = validarAsignacion(detalle, libretasConSaldo(datos, detalle.cuentaBancaria));
     if (errores.length) return error(400, 'La cuenta de origen no permite validar el formato.', { errores });
     s.detalleAsignacion = detalle;
-    origenCompletado = origen;
+    origenCompletado = !origenAntes ? `Cuenta de origen completada: ${origen}` : origenAntes !== origen ? `Cuenta de origen cambiada: ${origenAntes} → ${origen}` : '';
+    if (antes !== despues) periodicidadAjustada = `Período ajustado: ${antes} → ${despues}`;
+    if (importesCambiados) periodicidadAjustada = [periodicidadAjustada, `Importes ajustados: ${importesCambiados} ${importesCambiados === 1 ? 'cuenta' : 'cuentas'} de destino`].filter(Boolean).join('. ');
   }
 
   // Asignación financiera: mismas reglas que el traslado más un solo origen y la periodicidad completa.
@@ -820,7 +847,7 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
     // Volver a grabar un ELABORADO no deja fila en el historial.
     const texto = nuevo === 'RECHAZADO' && dto.motivo
       ? `[${dto.motivo}] ${comentario}`
-      : origenCompletado ? `Cuenta de origen completada: ${origenCompletado}` : comentario || null;
+      : origenCompletado || periodicidadAjustada ? [origenCompletado, periodicidadAjustada].filter(Boolean).join('. ') : comentario || null;
     s.historialEstados = [...(s.historialEstados ?? []), filaHistorial(datos, anterior, nuevo, ahora, sesion.usuario, rolDe(sesion.perfil), texto)];
   }
   s.estado = nuevo;
@@ -886,9 +913,14 @@ const saldosDeAsignacion: Manejador = ({ datos, params }) => {
   return r ? ok(saldosAntesDeTraslado(datos, r)) : error(404, 'No se encontró el registro de asignación.');
 };
 
-const registrosAsignacion: Manejador = ({ datos, sesion }) =>
-  // Los registros de la DGTP y de las entidades los ven todos.
-  ok(sesion ? datos.registrosAsignacion : []);
+const registrosAsignacion: Manejador = ({ datos, sesion }) => {
+  if (!sesion) return ok([]);
+  // La DGTP ve todos los registros; una entidad o UE, solo los de sus formatos (2026-12-17).
+  return ok(datos.registrosAsignacion.filter((r) => {
+    const s = buscarSolicitud(datos, r.documentoId);
+    return !s || !ocultaParaEntidad(s, sesion);
+  }));
+};
 
 const registrosSaldos: Manejador = ({ datos, sesion }) =>
   ok(sesion ? datos.registrosSaldos : []);
@@ -1041,6 +1073,7 @@ export const mockBackendInterceptor: HttpInterceptorFn = (req, next): Observable
       procesados.forEach((r) => notificarProcesamientoTraslado(datos, r, buscarSolicitud(datos, r.documentoId)?.creador?.id, r.procesamientoEn));
       guardarDatos(datos);
     }
+    if (avanzarProcesamientoAsignaciones(datos)) guardarDatos(datos);
     const respuesta = manejador({ req, params: coincidencia.slice(1), query, sesion: sesionDelToken(token), datos });
     return responder(req, respuesta);
   }

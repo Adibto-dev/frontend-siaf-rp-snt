@@ -8,6 +8,7 @@ import { SolicitudesApiService } from '../../../core/api/solicitudes-api.service
 import { ESTADO } from '../../../core/models/documento.model';
 import { FocoDirective } from '../../ui/foco/foco.directive';
 
+import { formatHora } from '../../../shared/utils/fecha.util';
 export type DocumentHistoryRow = {
   usuario: string;
   rol: string;
@@ -304,7 +305,7 @@ export class DocumentHistoryPanelComponent implements OnChanges {
             usuario: nombreUsuario,
             rol: rolNombre,
             fecha: d.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }),
-            hora: d.toLocaleTimeString('es-PE', { hour12: false }),
+            hora: formatHora(d),
             estado: (h.estadoNuevo ?? '').toUpperCase(),
             comentario: h.comentario ?? '',
           };

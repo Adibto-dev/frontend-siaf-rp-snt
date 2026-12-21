@@ -191,10 +191,10 @@ type ViewTransitionDocument = Document & {
                       >
                         @if (perfilActivoId() === perfil.id) {
                           <siaf-icon class="shrink-0 text-brand-primary" name="radio_button_checked" [size]="18" />
-                          <span class="min-w-0 flex-1 truncate font-bold text-brand-primary" siafTooltip>{{ perfil.rol }} — {{ perfil.entidad }}</span>
+                          <span class="min-w-0 flex-1 truncate font-bold text-brand-primary" siafTooltip>{{ perfil.rol }}</span>
                         } @else {
                           <siaf-icon class="shrink-0" name="radio_button_unchecked" [size]="18" />
-                          <span class="min-w-0 flex-1 truncate" siafTooltip>{{ perfil.rol }} — {{ perfil.entidad }}</span>
+                          <span class="min-w-0 flex-1 truncate" siafTooltip>{{ perfil.rol }}</span>
                         }
                       </button>
                     }
@@ -232,14 +232,19 @@ export class NavbarComponent {
   private readonly currentUserService = inject(CurrentUserService);
 
   readonly perfilMenuOpen = signal(false);
-  readonly perfilActivoId = signal<string | null>(null);
+  /** Perfil marcado en «Seleccionar perfil»: el activo de la sesión (al entrar, el que le corresponde al usuario). */
+  get perfilActivoId() {
+    return this.authService.perfilActivoId;
+  }
 
   cambiarPerfil(perfilId: string): void {
     this.authService.cambiarPerfil(perfilId).subscribe({
       next: () => {
-        this.perfilActivoId.set(perfilId);
         this.perfilMenuOpen.set(false);
         this.userMenuOpen.set(false);
+        // Con otro perfil cambian las acciones: se vuelve a la pestaña Documentos del proceso abierto.
+        const proceso = /^\/procesos\/[^/?#]+/.exec(this.router.url)?.[0];
+        if (proceso && this.router.url !== proceso) void this.router.navigateByUrl(proceso);
       },
     });
   }

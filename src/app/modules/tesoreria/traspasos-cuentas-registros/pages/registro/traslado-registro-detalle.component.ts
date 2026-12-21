@@ -19,7 +19,7 @@ import { buildProcessBreadcrumbs } from '../../../../../shared/utils/breadcrumbs
 import { cuentaPorNumero, cuentasRegistroDe, formatoImporte } from '../../../saldos-iniciales/models/saldo-inicial.model';
 import { TrasladosApiService } from '../../api/traslados-api.service';
 import { PROCESS_ID, PROCESS_ROUTE } from '../../config/traslados.rutas';
-import { MOVIMIENTO_INTERNO, NOMBRE_DOCUMENTO, asignacionesDe, NOMBRE_TIPO_TRASLADO, tipoTrasladoDe, type EstadoProcesamientoTraslado, type TrasladoRegistro } from '../../models/traslado.model';
+import { MOVIMIENTO_INTERNO, NOMBRE_DOCUMENTO, anioMesDePeriodo, asignacionesDe, NOMBRE_TIPO_TRASLADO, tipoTrasladoDe, type EstadoProcesamientoTraslado, type TrasladoRegistro } from '../../models/traslado.model';
 
 /** Una cuenta de registro del traslado con su importe y su saldo antes y después. */
 interface CuentaDetalle {
@@ -99,8 +99,10 @@ function normalizar(texto: string): string {
           <siaf-solicitude-form-card title="Datos del registro">
             <div class="grid gap-x-siaf-lg gap-y-siaf-md sm:grid-cols-3">
               <readonly-field [caption]="abrev.secuencia.termino" [value]="r.secuencia" />
-              <readonly-field [caption]="abrev.fechaOperacion.termino" [value]="fecha(r.fechaRegistro, false)" />
-              <readonly-field caption="Tipo de traslado" [value]="tipo(r)" />
+              <readonly-field [caption]="abrev.fechaTraslado.termino" [value]="fecha(r.solicitudProcesamiento?.fechaProcesamiento, false)" />
+              @let pm = anioMes(r);
+              <readonly-field caption="Año" [value]="pm.anio" />
+              <readonly-field caption="Mes" [value]="pm.mes" />
               <readonly-field caption="Movimiento interno" [value]="movimientoInterno" />
               <readonly-field caption="Cuenta bancaria" [value]="r.cuentaBancaria" />
               <readonly-field caption="Denominación" [value]="denominacion()" />
@@ -111,7 +113,7 @@ function normalizar(texto: string): string {
               </div>
               <div class="grid gap-siaf-xs">
                 <span class="text-xs text-text-subtle">Estado de procesamiento</span>
-                <span><siaf-status-tag appearance="solid" [tone]="tono(r.procesamiento)">{{ r.procesamiento }}</siaf-status-tag></span>
+                <span><siaf-status-tag appearance="solid" size="small" [tone]="tono(r.procesamiento)">{{ r.procesamiento }}</siaf-status-tag></span>
               </div>
               <readonly-field caption="Fecha de procesamiento" [value]="fecha(r.procesamientoEn)" />
               <readonly-field [caption]="abrev.importeDebitar.termino" [value]="importe(r.total)" [bold]="true" [highlight]="true" />
@@ -140,38 +142,24 @@ function normalizar(texto: string): string {
           <!-- Como el formulario y el panel «Detalle del traslado»: indicadores y una tarjeta por cuenta de origen con sus destinos. -->
           <siaf-solicitude-form-card title="Cuentas de origen - Débito">
             <div class="grid min-w-0 gap-siaf-md">
-              <dl class="m-0 grid gap-siaf-lg rounded-siaf-md bg-[var(--sys-color-bg-surfaces-surface-low)] p-siaf-lg text-[var(--sys-color-text-neutral-medium)] md:grid-cols-3">
-                <div class="flex flex-col gap-siaf-xs">
-                  <dt class="siaf-text-body-2-medium">Cuentas de origen</dt>
-                  <dd class="siaf-text-heading-5-bold m-0">{{ tarjetas().length }}</dd>
-                </div>
-                <div class="flex flex-col gap-siaf-xs">
-                  <dt class="siaf-text-body-2-medium">Cuentas de destino</dt>
-                  <dd class="siaf-text-heading-5-bold m-0">{{ totalDestinos() }}</dd>
-                </div>
-                <div class="flex flex-col gap-siaf-xs">
-                  <dt class="siaf-text-body-2-medium">Total a trasladar</dt>
-                  <dd class="siaf-text-heading-5-bold m-0">{{ r.moneda === 'USD' ? 'US$' : 'S/' }} {{ importe(r.total) }}</dd>
-                </div>
-              </dl>
-
               @for (t of tarjetas(); track t.cuenta.idCorrelativo) {
                 <siaf-collapsible-card class="block min-w-0" [expanded]="abiertas().has(t.cuenta.idCorrelativo)" [closable]="false" (expandedChange)="alternar(t.cuenta.idCorrelativo, $event)">
-                  <div card-info class="grid items-center gap-siaf-md md:grid-cols-[minmax(0,1fr)_120px_150px_150px]">
-                    <div class="min-w-0">
-                      <p class="siaf-text-body-2-bold m-0 truncate text-text" siafTooltip>{{ t.cuenta.descripcion }}</p>
-                      <p class="siaf-text-caption-1 m-0 truncate" siafTooltip>ID {{ t.cuenta.idCorrelativo }} · N.° {{ t.cuenta.numero }}</p>
+                  <div card-info class="grid items-center gap-x-siaf-xl gap-y-siaf-sm md:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
+                    <div class="contents">
+                      <div class="min-w-0">
+                        <p class="siaf-text-body-2-bold m-0 truncate text-text" siafTooltip>{{ t.cuenta.descripcion }}</p>
+                        <p class="siaf-text-caption-1 m-0 truncate" siafTooltip>ID {{ t.cuenta.idCorrelativo }} · N.° {{ t.cuenta.numero }}</p>
+                      </div>
+                      <span class="siaf-text-body-2 inline-flex shrink-0 justify-self-end items-center gap-siaf-xs" tabindex="0" role="img" [attr.aria-label]="t.destinos.length + (t.destinos.length === 1 ? ' cuenta de destino' : ' cuentas de destino')" [siafTooltip]="t.destinos.length + (t.destinos.length === 1 ? ' cuenta de destino' : ' cuentas de destino')" data-contador><siaf-icon name="account_tree" [size]="20" />{{ t.destinos.length }}</span>
                     </div>
-                    <span class="siaf-text-body-2 inline-flex items-center gap-siaf-xs">
-                      <siaf-icon name="account_tree" [size]="20" />{{ t.destinos.length }} {{ t.destinos.length === 1 ? 'destino' : 'destinos' }}
-                    </span>
-                    <div class="flex min-w-0 flex-col items-end gap-0.5 text-right">
-                      <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]">Saldo antes</span>
+                    <!-- Saldo actual → Saldo final de la cuenta principal (2026-12-18, reemplazan a los indicadores). -->
+                    <div class="flex min-w-[140px] flex-col items-end gap-0.5 border-l border-[var(--sys-color-divider-default)] pl-siaf-lg text-right">
+                      <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</span>
                       <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ importe(t.cuenta.saldoAntes) }}</span>
                     </div>
-                    <div class="flex min-w-0 flex-col items-end gap-0.5 text-right">
-                      <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.importeDebitar.termino">{{ abrev.importeDebitar.abreviatura }}</span>
-                      <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ importe(t.cuenta.importe) }}</span>
+                    <div class="flex min-w-[140px] flex-col items-end gap-0.5 border-l border-[var(--sys-color-divider-default)] pl-siaf-lg text-right">
+                      <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]">Saldo final</span>
+                      <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ importe(t.cuenta.saldoDespues) }}</span>
                     </div>
                   </div>
 
@@ -182,7 +170,7 @@ function normalizar(texto: string): string {
                         <siaf-form-table-search placeholder="Buscar" [value]="busquedaDe(t.cuenta.idCorrelativo)" (valueChange)="buscar(t.cuenta.idCorrelativo, $event)" />
                       }
                     </div>
-                    <ng-container *ngTemplateOutlet="tablaCuentas; context: { $implicit: paginaDe(t), titulo: 'Cuentas de destino de ' + t.cuenta.idCorrelativo }" />
+                    <ng-container *ngTemplateOutlet="tablaCuentas; context: { $implicit: paginaDe(t), titulo: 'Cuentas de destino de ' + t.cuenta.idCorrelativo, total: t.cuenta.importe }" />
                     <siaf-pagination
                       navigation="Activate"
                       position="Bottom"
@@ -217,15 +205,13 @@ function normalizar(texto: string): string {
       </siaf-solicitude-page-layout>
     </div>
 
-    <ng-template #tablaCuentas let-cuentas let-titulo="titulo">
+    <ng-template #tablaCuentas let-cuentas let-titulo="titulo" let-total="total">
       <div class="siaf-table-shell">
         <table class="siaf-table min-w-[960px]">
           <caption class="sr-only">{{ titulo }}</caption>
           <thead>
             <tr class="siaf-table-head-row">
-              <th class="siaf-table-th w-[100px]" [siafTooltip]="abrev.idCorrelativo.termino">{{ abrev.idCorrelativo.abreviatura }}</th>
-              <th class="siaf-table-th w-[200px]">Número</th>
-              <th class="siaf-table-th">Descripción</th>
+              <th class="siaf-table-th min-w-[360px]">Cuenta</th>
               <th class="siaf-table-th w-[160px] text-right">Saldo antes</th>
               <th class="siaf-table-th w-[160px] text-right">Importe</th>
               <th class="siaf-table-th w-[160px] text-right">Saldo después</th>
@@ -234,19 +220,30 @@ function normalizar(texto: string): string {
           <tbody>
             @for (c of cuentas; track c.idCorrelativo) {
               <tr class="siaf-table-row">
-                <td class="siaf-table-td">{{ c.idCorrelativo }}</td>
-                <td class="siaf-table-td">{{ c.numero }}</td>
-                <td class="siaf-table-td">{{ c.descripcion }}</td>
+                <td class="siaf-table-td">
+                  <p class="siaf-text-body-2-bold m-0 text-text">{{ c.descripcion }}</p>
+                  <p class="siaf-text-caption-1 m-0">ID {{ c.idCorrelativo }} · N.° {{ c.numero }}</p>
+                </td>
                 <td class="siaf-table-td text-right">{{ importe(c.saldoAntes) }}</td>
                 <td class="siaf-table-td text-right">{{ importe(c.importe) }}</td>
                 <td class="siaf-table-td text-right">{{ importe(c.saldoDespues) }}</td>
               </tr>
             } @empty {
               <tr class="siaf-table-row">
-                <td class="siaf-table-td text-center" colspan="6">No se encontraron cuentas de registro.</td>
+                <td class="siaf-table-td text-center" colspan="4">No se encontraron cuentas de registro.</td>
               </tr>
             }
           </tbody>
+          <!-- Total de los importes de la tarjeta (2026-12-18): de todas las cuentas, no solo de la página. -->
+          @if (total !== undefined && cuentas.length) {
+            <tfoot>
+              <tr class="siaf-table-row">
+                <th class="siaf-table-td siaf-text-body-2-bold text-left" scope="row" colspan="2">Total</th>
+                <td class="siaf-table-td siaf-text-body-2-bold text-right">{{ importe(total) }}</td>
+                <td class="siaf-table-td"></td>
+              </tr>
+            </tfoot>
+          }
         </table>
       </div>
     </ng-template>
@@ -255,6 +252,10 @@ function normalizar(texto: string): string {
 })
 export class TrasladoRegistroDetalleComponent {
   readonly movimientoInterno = `${MOVIMIENTO_INTERNO.codigo} · ${MOVIMIENTO_INTERNO.descripcion}`;
+  anioMes(r: TrasladoRegistro): { anio: string; mes: string } {
+    return anioMesDePeriodo(r.periodo, r.fechaRegistro);
+  }
+
   tipo(r: TrasladoRegistro): string {
     const t = tipoTrasladoDe(r);
     return t ? NOMBRE_TIPO_TRASLADO[t] : '--';
@@ -313,6 +314,10 @@ export class TrasladoRegistroDetalleComponent {
   });
   readonly totalDestinos = computed(() => this.cuentas().filter((c) => c.naturaleza === 'Crédito').length);
 
+  /**
+   * Indicadores de la cuenta principal, como en el formulario y en Asignación (2026-12-17): por origen, el saldo del
+   * origen antes, lo trasladado y cómo quedó; por destino (varias a 1), lo mismo desde la cuenta que recibe.
+   */
   /** Con más destinos que estos, la tarjeta muestra el buscador. */
   readonly filasMinimasBusqueda = 5;
   readonly abiertas = signal<Set<string>>(new Set());

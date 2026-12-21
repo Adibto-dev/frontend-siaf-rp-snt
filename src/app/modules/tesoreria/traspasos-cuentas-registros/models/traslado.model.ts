@@ -192,6 +192,8 @@ export function validarTraslado(d: TrasladoDatos | null | undefined, libretas: L
   for (const m of d.movimientos) {
     if (!propias.has(m.idCorrelativo)) {
       errores.push({ campo: `Cuenta de registro ${m.idCorrelativo}`, valor: m.idCorrelativo, motivo: 'No pertenece a la cuenta bancaria.', regla: 'Las cuentas de registro pertenecen a la cuenta bancaria del documento.' });
+    } else if (!cuentaPermitidaEnTraslado(m.idCorrelativo)) {
+      errores.push({ campo: `Cuenta de registro ${m.idCorrelativo}`, valor: m.idCorrelativo, motivo: `Solo se trasladan cuentas con ID correlativo del 1 al ${ID_MAXIMO_TRASLADO}.`, regla: `El traslado usa las cuentas de registro con ID correlativo hasta el ${ID_MAXIMO_TRASLADO}.` });
     }
     if (!(m.importe > 0)) {
       errores.push({ campo: `Importe de ${m.idCorrelativo}`, valor: formato(m.importe || 0), motivo: 'El importe debe ser mayor que cero.', regla: 'Los importes son mayores que cero.' });
@@ -241,4 +243,21 @@ export function validarTraslado(d: TrasladoDatos | null | undefined, libretas: L
     errores.push({ campo: 'Cuentas de registro', valor: String(d.movimientos.length), motivo: `Supera el límite de ${LIMITE_CUENTAS} cuentas de registro por documento.`, regla: `No supera el límite configurado de ${LIMITE_CUENTAS} cuentas por documento (RN-1040).` });
   }
   return errores;
+}
+
+const MESES_PERIODO = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+/**
+ * Año y mes del período del traslado (AAAA-MM, duda 73), fijado al crear el documento (2026-12-21). Sin período (datos
+ * antiguos), los toma de la fecha de respaldo.
+ */
+export function anioMesDePeriodo(periodo: string | undefined | null, respaldoIso = ''): { anio: string; mes: string } {
+  const [a, m] = (periodo || respaldoIso.slice(0, 7)).split('-');
+  return { anio: a || '—', mes: MESES_PERIODO[Number(m) - 1] ?? '—' };
+}
+
+/** Traslado (2026-12-21): solo las cuentas de registro con ID correlativo del 1 al 81 (poblado de beneficiarios). */
+export const ID_MAXIMO_TRASLADO = 81;
+export function cuentaPermitidaEnTraslado(idCorrelativo: string): boolean {
+  const n = Number(idCorrelativo);
+  return n >= 1 && n <= ID_MAXIMO_TRASLADO;
 }

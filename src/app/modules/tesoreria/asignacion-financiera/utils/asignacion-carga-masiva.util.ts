@@ -3,13 +3,7 @@ import { redondear } from '../../saldos-iniciales/models/saldo-inicial.model';
 import { libroExcel } from '../../saldos-iniciales/utils/saldos-carga-masiva.util';
 import { EXCEL_COLORES, estilarCabecera, estilarCuerpo } from '../../../../shared/utils/excel-siaf.util';
 import type { LibretaSaldo } from '../../traspasos-cuentas-registros/models/traslado.model';
-import { clasificacionDe, codigoFuente, nombreConcepto, prefijoCuentaRegistro } from './clasificacion-cuentas.util';
-
-/** «0443 - Gobierno Regional de … / UE 001»: entidad titular y unidad ejecutora de la cuenta (código del Clasificador). */
-function entidadUe(id: string): string {
-  const [, entidad = '', ue = ''] = prefijoCuentaRegistro(id).split(' ');
-  return `${entidad} - ${clasificacionDe(id).entidad} / UE ${ue}`;
-}
+import { codigoFuente, entidadUe, nombreConcepto } from './clasificacion-cuentas.util';
 
 /**
  * Carga masiva de la asignación financiera: un Excel con una fila por cuenta de destino (ID correlativo e importe a
@@ -19,7 +13,7 @@ function entidadUe(id: string): string {
 
 /**
  * Cabecera en dos filas. Columnas: Cuenta de registro (A ID correlativo · B Número · C Descripción) · D Entidad / UE ·
- * E Fuente / Subfuente de Financiamiento (p. ej. 5.18) · F Concepto · G Importe a asignar (amarillo: lo llena el usuario).
+ * E FF/SUB FF (p. ej. 5.18) · F Concepto · G Importe a asignar (amarillo: lo llena el usuario).
  */
 const COLUMNAS = { idCorrelativo: 1, importe: 7 } as const;
 const TOTAL_COLUMNAS = 7;
@@ -55,7 +49,7 @@ export async function descargarPlantillaAsignacion(destinos: LibretaSaldo[]): Pr
   const hoja = libro.addWorksheet('Plantilla');
   const importeTitulo = ABREVIATURAS.importeAsignar.termino;
   // «Cuenta de registro» agrupa ID, Número y Descripción; las demás columnas ocupan las dos filas de la cabecera.
-  hoja.addRow(['Cuenta de registro', '', '', 'Entidad / UE', 'Fuente / Subfuente de Financiamiento', 'Concepto', importeTitulo]);
+  hoja.addRow(['Cuenta de registro', '', '', 'Entidad / UE', ABREVIATURAS.fuenteFinanciamiento.abreviatura, 'Concepto', importeTitulo]);
   hoja.addRow([ABREVIATURAS.idCorrelativo.termino, 'Número', 'Descripción', '', '', '', '']);
   hoja.mergeCells('A1:C1');
   ['D', 'E', 'F', 'G'].forEach((c) => hoja.mergeCells(`${c}1:${c}2`));

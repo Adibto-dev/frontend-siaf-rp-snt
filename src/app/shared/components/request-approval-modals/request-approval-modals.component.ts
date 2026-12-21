@@ -65,7 +65,8 @@ import { SnackbarComponent, SnackbarVariant } from '../../ui/snackbar/snackbar.c
     <siaf-modal
       variant="save"
       [open]="saveOpen"
-      [description]="requestNumber ? '' : 'Al confirmar, se asignará un número a la solicitud y su estado cambiará a Elaborado.'"
+      [title]="saveFromObserved ? '¿Grabar cambios?' : ''"
+      [description]="saveFromObserved ? 'Se guardarán los cambios y el estado cambiará a Elaborado.' : requestNumber ? '' : 'Al confirmar, se asignará un número a la solicitud y su estado cambiará a Elaborado.'"
       confirmVariant="primary"
       confirmLabel="Aceptar"
       cancelLabel="Cancelar"
@@ -166,6 +167,8 @@ import { SnackbarComponent, SnackbarVariant } from '../../ui/snackbar/snackbar.c
 export class RequestApprovalModalsComponent {
   // ── Apertura de cada modal (el padre es dueño del estado) ──
   @Input() saveOpen = false;
+  /** Grabar una solicitud observada: «¿Grabar cambios?», porque vuelve a Elaborado (2026-12-18). */
+  @Input() saveFromObserved = false;
   @Input() verifyOpen = false;
   @Input() deleteOpen = false;
   @Input() approveOpen = false;

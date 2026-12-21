@@ -105,10 +105,13 @@ export class AlertComponent {
   @Input() description = '';
   @Input() showClose = false;
   @Input() leadingIcon = true;
+  /** Ícono propio (Material Icons); vacío = el del tono. Útil para un aviso neutro que no repita el (i) de las ayudas. */
+  @Input() icon = '';
 
   @Output() closed = new EventEmitter<void>();
 
   get iconName(): string {
+    if (this.icon) return this.icon;
     const icons: Record<AlertTone, string> = {
       neutral: 'check_circle',
       info: 'info',

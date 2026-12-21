@@ -30,6 +30,7 @@ import { EmptySectionComponent } from '../../../../../shared/ui/empty-section/em
 import { FlowStatus } from '../../../../../shared/ui/flow-status-tag/flow-status-tag.component';
 import { IconComponent } from '../../../../../shared/ui/icon/icon.component';
 import { AlertComponent } from '../../../../../shared/ui/alert/alert.component';
+import { FilterPillComponent, type FilterPillOption } from '../../../../../shared/components/filter-pill/filter-pill.component';
 import { MessageBoxComponent } from '../../../../../shared/ui/message-box/message-box.component';
 import { PopoverComponent } from '../../../../../shared/ui/popover/popover.component';
 import { RadioComponent, RadioOption } from '../../../../../shared/ui/radio/radio.component';
@@ -37,7 +38,7 @@ import { SidePanelComponent } from '../../../../../shared/ui/side-panel/side-pan
 import { SnackbarVariant } from '../../../../../shared/ui/snackbar/snackbar.component';
 import { SummaryCardComponent, type SummaryCardField } from '../../../../../shared/ui/summary-card/summary-card.component';
 import { TextAreaControlComponent } from '../../../../../shared/ui/text-area-control/text-area-control.component';
-import { TextFieldComponent } from '../../../../../shared/ui/text-field/text-field.component';
+import { TextFieldComponent, TextFieldOption } from '../../../../../shared/ui/text-field/text-field.component';
 import { TooltipDirective } from '../../../../../shared/ui/tooltip/tooltip.directive';
 import { ReadonlyFieldComponent } from '../../../../../shared/ui/readonly-field/readonly-field.component';
 import { ABREVIATURAS } from '../../../../../shared/utils/abreviaturas.util';
@@ -62,10 +63,10 @@ import {
   etiquetasDeFiltros,
   quitarFiltro,
 } from '../../../asignacion-financiera/utils/clasificacion-cuentas.util';
-import { fechaElaboracion } from '../../../../../shared/utils/fecha.util';
+import { fechaElaboracion, formatFechaHora } from '../../../../../shared/utils/fecha.util';
 import { crearSnapshotFormulario, hayCambiosRespectoAlSnapshot } from '../../../../../shared/utils/form-snapshot.util';
 import { MIN_CARACTERES_TEXTO_LIBRE, cumpleMinimoTextoLibre } from '../../../../../shared/utils/texto-libre.util';
-import { CUENTAS_BANCARIAS, CUENTA_DEMOSTRACION, conSaldoPrevio, cuentaPorNumero, entidadPorCodigo, formatoImporte, redondear } from '../../../saldos-iniciales/models/saldo-inicial.model';
+import { CUENTAS_BANCARIAS, CUENTA_DEMOSTRACION, conSaldoPrevio, cuentasRegistroDe, cuentaPorNumero, entidadPorCodigo, formatoImporte, redondear } from '../../../saldos-iniciales/models/saldo-inicial.model';
 import { TrasladosApiService } from '../../api/traslados-api.service';
 import { PROCESS_ID, PROCESS_ROUTE, REQUEST_SEGMENT } from '../../config/traslados.rutas';
 import {
@@ -83,7 +84,12 @@ import {
   movimientosDe,
   sumar,
   validarTraslado,
+  TrasladoRegistro,
+  EstadoProcesamientoTraslado,
+  anioMesDePeriodo,
+  cuentaPermitidaEnTraslado,
 } from '../../models/traslado.model';
+import { StatusTagComponent, type StatusTagTone } from '../../../../../shared/ui/status-tag/status-tag.component';
 import { entidadDeCabecera, soloConsulta } from '../../../../../shared/utils/entidad-cabecera.util';
 
 const SIMBOLO: Record<string, string> = { PEN: 'S/', USD: 'US$' };
@@ -164,6 +170,7 @@ function periodoActual(): string {
   selector: 'siaf-traslado-request',
   standalone: true,
   imports: [
+    StatusTagComponent,
     ModalComponent,
     ActionTrackerComponent,
     ButtonComponent,
@@ -174,6 +181,7 @@ function periodoActual(): string {
     IconComponent,
     AlertComponent,
     MessageBoxComponent,
+    FilterPillComponent,
     PopoverComponent,
     RadioComponent,
     RequestApprovalModalsComponent,
@@ -216,18 +224,26 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
 
   /** Período AAAA-MM: sin campo en el formulario; un documento nuevo toma el mes de registro y uno grabado conserva el suyo. */
   readonly periodo = signal(periodoActual());
-  /** Tras grabar: «¿Desea continuar?» (RN-1043). Sí verifica; No deja el documento Elaborado (puede eliminarse). */
-  readonly modalContinuar = signal(false);
+  readonly anioMes = computed(() => anioMesDePeriodo(this.periodo(), this.solicitud()?.createdAt ?? ''));
+  /** Período editable (2026-12-21): año (el anterior y el actual) y mes; viene con el mes en curso. */
+  readonly opcionesAnioPeriodo: TextFieldOption[] = [new Date().getFullYear() - 1, new Date().getFullYear()].map((a) => ({ label: String(a), value: String(a) }));
+  readonly opcionesMesPeriodo: TextFieldOption[] = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'].map((m, i) => ({ label: m, value: String(i + 1) }));
+  readonly anioPeriodo = computed(() => this.periodo().slice(0, 4));
+  readonly mesPeriodo = computed(() => String(Number(this.periodo().slice(5, 7)) || ''));
+  cambiarPeriodo(anio: string | number | string[] | null, mes: string | number | string[] | null): void {
+    const a = anio === null ? this.anioPeriodo() : String(Array.isArray(anio) ? anio[0] ?? '' : anio);
+    const m = mes === null ? this.mesPeriodo() : String(Array.isArray(mes) ? mes[0] ?? '' : mes);
+    this.periodo.set(a && m ? `${a}-${m.padStart(2, '0')}` : '');
+  }
 
-  /** Ayuda de «Tipo de traslado» (popover del Figma, nodo 1006:31941). */
-  readonly ayudaTipoAbierta = signal(false);
   /** Ayuda de «Traslado entre cuentas de registro» (Figma, nodo 1006:31948). */
   readonly ayudaTrasladoAbierta = signal(false);
 
   /** TTR01 (RN-1045): 01 por origen (1 a 1, 1 a N) y 02 por destino (1 a 1, N a 1). N a N no existe. */
   readonly opcionesForma: RadioOption[] = [
-    { value: 'origen', label: NOMBRE_TIPO_TRASLADO.origen, description: 'Traslada recursos de una cuenta de origen a una o más cuentas de destino (1 a 1 o 1 a N).' },
-    { value: 'destino', label: NOMBRE_TIPO_TRASLADO.destino, description: 'Traslada recursos de una o más cuentas de origen a una cuenta de destino (1 a 1 o N a 1).' },
+    // Destino primero (2026-12-18): es la opción que viene marcada al elegir la cuenta bancaria.
+    { value: 'destino', label: NOMBRE_TIPO_TRASLADO.destino, description: 'Varias cuentas de origen entregan a una sola cuenta de destino.' },
+    { value: 'origen', label: NOMBRE_TIPO_TRASLADO.origen, description: 'Una cuenta de origen entrega a una o varias cuentas de destino.' },
   ];
   readonly nombreTipo = computed(() => (this.forma() ? NOMBRE_TIPO_TRASLADO[this.forma() as TipoTraslado] : '--'));
 
@@ -312,7 +328,8 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     { key: 'entidad', label: 'Entidad financiera', widthClass: 'w-[35%]' },
   ];
   /** La cuenta en soles («MEF - DGTP - CUT») primero: es la que tiene las cuentas de registros de demostración. */
-  private readonly filasCuenta: FilaCuentaBancaria[] = [...CUENTAS_BANCARIAS].sort((a, b) => Number(b.numero === CUENTA_DEMOSTRACION) - Number(a.numero === CUENTA_DEMOSTRACION)).map((c) => ({
+  // Solo las cuentas bancarias que tienen cuentas de registro con ID del 1 al 81 (2026-12-21).
+  private readonly filasCuenta: FilaCuentaBancaria[] = CUENTAS_BANCARIAS.filter((c) => cuentasRegistroDe(c.numero).some((r) => cuentaPermitidaEnTraslado(r.idCorrelativo))).sort((a, b) => Number(b.numero === CUENTA_DEMOSTRACION) - Number(a.numero === CUENTA_DEMOSTRACION)).map((c) => ({
     numero: c.numero,
     denominacion: c.denominacion,
     moneda: c.moneda,
@@ -357,7 +374,8 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     return new Map(libretas.map((l) => [l.idCorrelativo, l]));
   });
 
-  readonly forma = signal<FormaSeleccion | ''>('');
+  // Viene marcado «Por cuenta de registro de destino» desde el inicio (2026-12-18).
+  readonly forma = signal<FormaSeleccion | ''>('destino');
   readonly textos = computed(() => TEXTOS[this.forma() || 'origen']);
   /** Cuentas elegidas primero (orígenes o destinos según la forma), en el orden en que se agregaron. */
   readonly principales = signal<string[]>([]);
@@ -375,8 +393,6 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
 
   /** Origen: la cuenta de registro con su Concepto y su FF/SUB FF (por los que se filtra), y su saldo. */
   private readonly columnasOrigen: SelectionColumn<LibretaSaldo>[] = (<SelectionColumn<LibretaSaldo>[]>[
-    { key: 'codigoBeneficiario', label: 'Código', widthClass: 'w-[90px]', group: 'Beneficiario', render: (l) => beneficiarioRecaudacion(l.idCorrelativo)?.enteCodigo ?? codigoBeneficiario(l.idCorrelativo) },
-    { key: 'entidad', label: 'Descripción', widthClass: 'w-[280px]', group: 'Beneficiario', render: (l) => descripcionBeneficiario(l.idCorrelativo) },
     { key: 'idCorrelativo', label: ABREVIATURAS.idCorrelativo.abreviatura, widthClass: 'w-[100px]', group: 'Cuenta de registro' },
     { key: 'numero', label: 'Número', widthClass: 'w-[300px]', group: 'Cuenta de registro' },
     { key: 'descripcion', label: 'Descripción', widthClass: 'w-[300px]', group: 'Cuenta de registro' },
@@ -390,6 +406,9 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
       tooltip: (l) => textoFuenteSubfuente(l.idCorrelativo),
     },
     { key: 'concepto', label: 'Concepto', widthClass: 'w-[220px]', group: 'Cuenta de registro', render: (l) => nombreConcepto(l.idCorrelativo) },
+    // Primero la cuenta de registro y luego el beneficiario (2026-12-18).
+    { key: 'codigoBeneficiario', label: 'Código', widthClass: 'w-[90px]', group: 'Beneficiario', render: (l) => beneficiarioRecaudacion(l.idCorrelativo)?.enteCodigo ?? codigoBeneficiario(l.idCorrelativo) },
+    { key: 'entidad', label: 'Descripción', widthClass: 'w-[280px]', group: 'Beneficiario', render: (l) => descripcionBeneficiario(l.idCorrelativo) },
     // Saldo en la moneda de la cuenta; si no se obtiene, «no disponible» (nunca 0).
     { key: 'saldoDisponible', label: ABREVIATURAS.importeCuenta.abreviatura, widthClass: 'w-[170px]', cellClass: 'text-right', group: 'Saldo', render: (l) => (Number.isFinite(l.saldoDisponible) ? formatoImporte(l.saldoDisponible) : 'no disponible') },
   ]).filter((c) => this.mostrarFuenteFinanciamiento || (c.key !== 'fuenteFinanciamiento' && c.key !== 'concepto'));
@@ -469,20 +488,19 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
   readonly movimientos = computed(() => movimientosDe(this.asignacionesConImporte()));
   readonly totalDebitos = computed(() => sumar(this.movimientos(), 'Débito'));
 
-  readonly indicadores = computed(() => {
+  /**
+   * Indicadores de la cuenta principal, como en Asignación (2026-12-17): con una sola cuenta principal, contar cuentas
+   * no aporta. Por origen: saldo, lo que se traslada y lo que le queda. Por destino: saldo, lo que recibe y cómo queda.
+   */
+  /**
+   * Cabecera de cada tarjeta (2026-12-18, reemplaza a los indicadores): saldo actual de la cuenta principal y saldo final
+   * tras el traslado. Por origen se resta lo que entrega; por destino se suma lo que recibe.
+   */
+  saldosTarjeta(saldo: number, total: number): { actual: string; final: string; negativo: boolean } {
     const moneda = SIMBOLO[this.cuentaElegida()?.moneda ?? 'PEN'] ?? '';
-    const contar = (lado: FormaSeleccion) => {
-      const ids = new Set(this.asignaciones().map((a) => a[lado]));
-      if (this.forma() === lado) this.principales().forEach((p) => ids.add(p));
-      return ids.size;
-    };
-    return [
-      { caption: 'Cuentas de origen', value: String(contar('origen')), excedido: false },
-      { caption: 'Cuentas de destino', value: String(contar('destino')), excedido: false },
-      // `excedido`: el total se pinta en rojo si algún importe supera el saldo de su origen.
-      { caption: 'Total a trasladar', value: `${moneda} ${formatoImporte(this.totalDebitos())}`, excedido: true },
-    ];
-  });
+    const final = redondear(this.forma() === 'destino' ? saldo + total : saldo - total);
+    return { actual: `${moneda} ${formatoImporte(saldo)}`, final: `${moneda} ${formatoImporte(final)}`, negativo: final < 0 };
+  }
 
   /** Una tarjeta por cuenta principal, con sus cuentas asignadas. */
   readonly tarjetas = computed(() => {
@@ -523,18 +541,16 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
 
   /** Para grabar basta la cuenta y al menos un par con importe: las reglas se revisan al verificar. El motivo es
    *  opcional; si se escribe, con el mínimo de caracteres. */
-  private readonly formularioCompleto = computed(
-    () => !!this.cuentaElegida() && this.movimientos().length > 0 && (!this.motivo().trim() || cumpleMinimoTextoLibre(this.motivo())),
-  );
+  /**
+   * Regla transversal (2026-12-17): Grabar guarda lo que haya desde que se elige el tipo de traslado (con cambios al
+   * editar); Verificar, habilitado siempre en Elaborado u Observado, valida todo lo que falte o sea inconsistente.
+   */
+  private readonly datosMinimos = computed(() => !!this.cuentaElegida() && !!this.forma());
+  readonly motivoNoGrabar = computed(() => (this.datosMinimos() ? null : 'Seleccione el tipo de traslado.'));
 
-  /** Verificar: en ELABORADO u OBSERVADO; al editar, con los datos completos (graba lo pendiente antes). */
-  readonly verificarDeshabilitado = computed(() => {
-    if (this.cargando() || this.saving()) return true;
-    if (this.editando()) return !this.formularioCompleto();
-    return !this.puedeVerificar();
-  });
+  readonly verificarDeshabilitado = computed(() => this.cargando() || this.saving() || !this.puedeVerificar());
 
-  readonly formValido = computed(() => !this.soloLectura() && this.formularioCompleto() && this.hayCambios());
+  readonly formValido = computed(() => !this.soloLectura() && this.datosMinimos() && this.hayCambios());
 
   // ── Historial y trazabilidad (del historial de estados) ───────────
   private readonly fuentesHistorial = computed<HistorialSource[]>(() =>
@@ -559,11 +575,15 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
   readonly trazabilidad = computed<ActionTrackerSummary[]>(() => {
     const historial = this.solicitud()?.historialEstados ?? [];
     // La última vez que pasó por cada estado (tras observar y subsanar, cuenta la verificación nueva).
-    const ultimo = (estado: string) => [...historial].reverse().find((h) => h.estadoNuevo === estado);
+    // Tras una observación el ciclo se reinicia (2026-12-18): Verificado, Validado, Aprobado y Rechazado solo cuentan si
+    // ocurrieron después de la última observación; las firmas anteriores quedan en el historial.
+    const corte = historial.map((h) => h.estadoNuevo).lastIndexOf('OBSERVADO');
+    const ultimo = (estado: string) =>
+      [...(estado === 'ELABORADO' ? historial : historial.slice(corte + 1))].reverse().find((h) => h.estadoNuevo === estado);
     const quien = (estado: string, label: string): ActionTrackerSummary => {
       const h = ultimo(estado);
       const nombre = h?.creador ? `${h.creador.nombres} ${h.creador.apellidoPaterno} ${h.creador.apellidoMaterno}`.trim() : '';
-      return { label, actionBy: nombre.toUpperCase(), date: h ? new Date(h.createdAt).toLocaleString('es-PE') : '' };
+      return { label, actionBy: nombre.toUpperCase(), date: h ? formatFechaHora(h.createdAt) : '' };
     };
     // La trazabilidad muestra las firmas del flujo: observar no es una firma (queda en el historial), así que el último
     // paso es siempre la aprobación, vacía hasta que ocurra; solo un rechazo la reemplaza.
@@ -592,7 +612,8 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     if (!id) this.fotoNueva = this.fotoActual();
 
     const estadoNavegacion = history.state as { fromSave?: boolean } | null;
-    if (estadoNavegacion?.fromSave) { this.mostrarAviso('creation-elaborated'); this.modalContinuar.set(true); }
+    // Tras el primer grabado basta el aviso: sin «¿Desea continuar?» (definición del usuario 2026-12-17).
+    if (estadoNavegacion?.fromSave) this.mostrarAviso('creation-elaborated');
   }
 
   // ── Cuenta bancaria ───────────────────────────────────────────────
@@ -700,13 +721,29 @@ Esta acción no se puede deshacer.`;
     }
   }
 
+  /** Opciones del filtro rápido de Entidad: las que tienen cuentas con los filtros aplicados; nombre arriba y código debajo. */
+  readonly opcionesEntidadRapida = computed((): FilterPillOption[] =>
+    opcionesFiltro(this.idsElegibles(), this.filtrosLibreta(), 'beneficiario').map((o) => {
+      const [codigo, ...nombre] = String(o.value).split(' - ');
+      return { value: String(o.value), label: nombre.join(' - ') || String(o.value), descripcion: nombre.length ? codigo : undefined };
+    }),
+  );
+
+  /** Filtro rápido: una sola entidad, se aplica al instante (también queda en el formulario del embudo). */
+  elegirEntidadRapida(valor: string): void {
+    this.filtrosLibreta.update((f) => ({ ...f, beneficiario: valor ?? '' }));
+    this.filtrosEnEdicion.update((f) => ({ ...f, beneficiario: valor ?? '' }));
+    this.paginaLibretas.set(1);
+  }
+
   aplicarFiltrosLibreta(): void {
     this.filtrosLibreta.set(this.filtrosEnEdicion());
     this.paginaLibretas.set(1);
   }
 
   /** Etiquetas de los filtros aplicados, bajo el buscador del panel. */
-  readonly etiquetasFiltrosLibreta = computed(() => etiquetasDeFiltros(this.filtrosLibreta()));
+  // La Entidad ya se ve en su filtro rápido: no se repite como etiqueta (2026-12-18).
+  readonly etiquetasFiltrosLibreta = computed(() => etiquetasDeFiltros({ ...this.filtrosLibreta(), beneficiario: '' }));
 
   /** × de una etiqueta: quita ese filtro (y los que dependen de él) de lo aplicado y del formulario. */
   quitarFiltroLibreta(campo: string): void {
@@ -938,6 +975,11 @@ Esta acción no se puede deshacer.`;
     return this.forma() === 'destino' ? secundaria : principal;
   }
 
+  /** Tooltip del contador de la tarjeta: «2 cuentas de destino» (2026-12-18). */
+  textoContador(n: number): string {
+    return `${n} ${n === 1 ? 'cuenta' : 'cuentas'} de ${this.textos().singular}`;
+  }
+
   cantidadAsignadas(n: number): string {
     return `${n} ${n === 1 ? this.textos().singular : this.textos().plural}`;
   }
@@ -1016,7 +1058,8 @@ Esta acción no se puede deshacer.`;
             this.editando.set(false);
             // Verificar desde edición: graba y luego verifica (con el panel de errores si algo falla).
             if (luegoVerificar) this.verificar();
-            else { this.mostrarAviso('creation-elaborated'); this.cargar(id); this.modalContinuar.set(true); }
+            // «¿Desea continuar?» (RN-1043) solo al grabar por primera vez; al volver a grabar basta el aviso (2026-12-17).
+            else { this.mostrarAviso('creation-elaborated'); this.cargar(id); }
           },
           error: () => this.cargar(id),
         });
@@ -1055,10 +1098,12 @@ Esta acción no se puede deshacer.`;
     this.verificar();
   }
 
-  /** «¿Desea continuar?» → Sí: pasa a la confirmación de Verificar. */
-  continuarVerificando(): void {
-    this.modalContinuar.set(false);
-    this.modalVerificar.set(true);
+  /** El motivo es opcional; si se escribe, Verificar exige el mínimo de caracteres. */
+  private errorMotivo(): ErrorTraslado[] {
+    const texto = this.motivo().trim();
+    return texto && !cumpleMinimoTextoLibre(texto)
+      ? [{ campo: 'Motivo del traslado', valor: texto, motivo: `Escriba al menos ${MIN_CARACTERES_TEXTO_LIBRE} caracteres.`, regla: 'El texto libre tiene contenido real.' }]
+      : [];
   }
 
   asTexto(v: string | number | string[]): string {
@@ -1067,7 +1112,7 @@ Esta acción no se puede deshacer.`;
 
   /** El sistema revisa todas las reglas de una vez; con errores, el documento sigue Elaborado y se abre el panel. */
   private verificar(): void {
-    const errores = validarTraslado(this.datosTraslado(), this.libretas());
+    const errores = [...validarTraslado(this.datosTraslado(), this.libretas()), ...this.errorMotivo()];
     if (errores.length) {
       this.saving.set(false);
       if (this.solicitudId) this.cargar(this.solicitudId);
@@ -1095,6 +1140,7 @@ Esta acción no se puede deshacer.`;
   /** Aprobar: el sistema revalida el saldo, lo reserva y el documento queda Procesado. */
   onConfirmarAprobar(): void {
     this.modalAprobar.set(false);
+    // Aviso simple: el resultado del Motor se notifica al Creador y se ve en la sección (2026-12-18).
     this.accion((id) => this.solicitudesFacade.aprobar(id), 'creation-approved');
   }
 
@@ -1142,6 +1188,46 @@ Esta acción no se puede deshacer.`;
   }
 
   // ── Carga ─────────────────────────────────────────────────────────
+  /**
+   * Registro del traslado (se crea al aprobar): de él salen la fecha y el estado de procesamiento que el formulario
+   * muestra al final de la sección (2026-12-16). Antes de aprobar no existe y la fila queda oculta.
+   */
+  readonly registroTraslado = signal<TrasladoRegistro | null>(null);
+  private sondeoRegistro?: ReturnType<typeof setTimeout>;
+  ngOnDestroy(): void {
+    clearTimeout(this.sondeoRegistro);
+  }
+  private cargarRegistro(documentoId: string, estado: string, sondeo = false): void {
+    clearTimeout(this.sondeoRegistro);
+    if (!sondeo) this.registroTraslado.set(null);
+    if (estado !== 'APROBADO' && estado !== 'RECHAZADO') return;
+    this.trasladosApi.listarRegistros().subscribe({
+      next: (rs) => {
+        const r = rs.find((x) => x.documentoId === documentoId) ?? null;
+        this.registroTraslado.set(r);
+        // Mientras el Motor no responde (Pendiente o Registrado), se vuelve a consultar cada 2 s (2026-12-18).
+        if (r && (r.procesamiento === 'Pendiente' || r.procesamiento === 'Registrado') && this.solicitudId === documentoId) {
+          this.sondeoRegistro = setTimeout(() => this.cargarRegistro(documentoId, estado, true), 2000);
+        }
+      },
+    });
+  }
+  /** Fecha de procesamiento del Motor: vacía mientras está Pendiente o Registrado. */
+  readonly fechaProcesamiento = computed(() => {
+    const f = this.registroTraslado()?.solicitudProcesamiento?.fechaProcesamiento;
+    return f ? formatFechaHora(f) : '—';
+  });
+  /** Motivo del Motor cuando rechaza el procesamiento. */
+  readonly motivoRechazoProcesamiento = computed(() => {
+    const r = this.registroTraslado();
+    if (r?.procesamiento !== 'Rechazado') return '';
+    const sp = r.solicitudProcesamiento;
+    return [sp?.codigoError, sp?.descripcionError].filter(Boolean).join(' - ') || 'El Motor Automático no informó el motivo.';
+  });
+  tonoProcesamiento(estado: EstadoProcesamientoTraslado): StatusTagTone {
+    return ({ Pendiente: 'warning', Registrado: 'default', Procesado: 'success', Rechazado: 'danger' } as const)[estado];
+  }
+
   private cargar(id: string): void {
     this.cargando.set(true);
     this.solicitudesApi.obtenerDetalle(id).subscribe({
@@ -1153,6 +1239,7 @@ Esta acción no se puede deshacer.`;
         this.restaurarFormulario(s);
         this.cargando.set(false);
         this.saving.set(false);
+        this.cargarRegistro(s.id, s.estado);
       },
       error: () => { this.cargando.set(false); this.saving.set(false); },
     });
@@ -1163,7 +1250,8 @@ Esta acción no se puede deshacer.`;
     this.cargandoLibretas.set(true);
     const estadoAlPedir = this.estado();
     this.trasladosApi.listarLibretas(numero).subscribe({
-      next: (libretas) => { this.libretas.set(libretas); this.estadoLibretas.set(estadoAlPedir); this.cargandoLibretas.set(false); },
+      // Solo las cuentas con ID correlativo del 1 al 81 (2026-12-21).
+      next: (libretas) => { this.libretas.set(libretas.filter((l) => cuentaPermitidaEnTraslado(l.idCorrelativo))); this.estadoLibretas.set(estadoAlPedir); this.cargandoLibretas.set(false); },
       error: () => this.cargandoLibretas.set(false),
     });
   }
@@ -1176,7 +1264,7 @@ Esta acción no se puede deshacer.`;
     const pares = asignacionesDe(d);
     // Sin forma grabada: «por destino» si hay un solo destino y varios orígenes; si no, «por origen».
     const destinos = new Set(pares.map((a) => a.destino));
-    const forma: FormaSeleccion | '' = d?.forma ?? (!pares.length ? '' : destinos.size === 1 && pares.length > 1 ? 'destino' : 'origen');
+    const forma: FormaSeleccion | '' = d?.forma ?? (!pares.length ? 'destino' : destinos.size === 1 && pares.length > 1 ? 'destino' : 'origen');
     this.forma.set(forma);
     this.periodo.set(d?.periodo ?? (s ? '' : periodoActual()));
     this.asignaciones.set(pares);

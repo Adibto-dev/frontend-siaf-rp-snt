@@ -9,14 +9,14 @@
     [showReturn]="true"
     [showButtonGroup]="!visualizador()"
     [saveDisabled]="!formValido() || saving()"
-    [saveDisabledReason]="saving() ? '' : null"
+    [saveDisabledReason]="saving() ? '' : motivoNoGrabar()"
     [verifyDisabled]="verificarDeshabilitado()"
     [approveLabel]="etiquetaAprobar()"
     [approveDisabled]="!!motivoNoValidar()"
     [approveDisabledReason]="motivoNoValidar()"
     (returned)="regresar()"
     (canceled)="regresar()"
-    (saved)="modalGrabar.set(true)"
+    (saved)="numeroDocumento() && estado() !== 'OBSERVADO' ? onConfirmarGrabar() : modalGrabar.set(true)"
     (edited)="editar()"
     (verified)="modalVerificar.set(true)"
     (deleted)="modalEliminar.set(true)"
@@ -35,9 +35,9 @@
     } @else {
       <!-- Validador DGTP: falta la cuenta de origen o su saldo no alcanza (2026-12-16). -->
       @if (avisoOrigen(); as aviso) {
-        <siaf-alert [tone]="aviso.tone" [title]="aviso.title" [description]="aviso.destacado ? '' : aviso.description">
-          @if (aviso.destacado) {
-            <span class="siaf-text-caption-1">{{ aviso.description }}<strong>{{ aviso.seccion }}</strong>{{ aviso.intermedio }}<strong>{{ aviso.destacado }}</strong>{{ aviso.despues }}</span>
+        <siaf-alert [tone]="aviso.tone" [title]="aviso.title" [description]="aviso.seccion ? '' : aviso.description">
+          @if (aviso.seccion) {
+            <span class="siaf-text-caption-1">{{ aviso.description }}<strong>{{ aviso.seccion }}</strong>{{ aviso.intermedio }}<strong>{{ aviso.destacado }}</strong>{{ aviso.despues }}@if (aviso.resaltado) {<strong>{{ aviso.resaltado }}</strong>{{ aviso.cierre }}}</span>
           }
         </siaf-alert>
       }
@@ -50,9 +50,27 @@
         <siaf-solicitude-info-card [fields]="camposEntidad()" [captureOpenDate]="true" />
       }
 
+      <!-- ── Tipo de destino (propuesta 2026-12-21): sección propia; define el movimiento interno. ── -->
+      <siaf-solicitude-form-card title="Tipo de destino">
+        <div class="grid gap-siaf-md md:grid-cols-2">
+          @if (soloLectura()) {
+            <readonly-field caption="Tipo de destino" [value]="nombreTipoDestino() || '—'" />
+          } @else {
+            @for (clave of [claveTipoDestino()]; track clave) {
+              <siaf-input label="Tipo de destino" type="select" [required]="true" [options]="opcionesTipoDestino" [value]="tipoDestino()" (valueChange)="elegirTipoDestino($event)" />
+            }
+          }
+        </div>
+      </siaf-solicitude-form-card>
+
       <!-- ── Movimiento interno ── -->
       <siaf-solicitude-form-card title="Movimiento interno">
-        <siaf-summary-card [fields]="movimientoInterno" [bordered]="true" [showClose]="false" />
+        @if (movimientoInterno().length) {
+          <siaf-summary-card [fields]="movimientoInterno()" [bordered]="true" [showClose]="false" />
+        } @else {
+          <!-- Bloqueada hasta elegir el tipo de destino (2026-12-21): sin botones; el movimiento lo define el tipo. -->
+          <message-box text="No se ha seleccionado ningún tipo. Seleccione el tipo de destino para cargar el movimiento interno." />
+        }
       </siaf-solicitude-form-card>
 
       <!-- ── Cuenta bancaria ── -->
@@ -60,6 +78,11 @@
         @if (esUsuarioEntidad() && !verTarjetaCuenta()) {
           <!-- Entidad y UE: solo la moneda; la cuenta de la DGTP no se muestra hasta aprobar. -->
           <h3 class="m-0 mb-siaf-sm text-sm font-bold uppercase text-text">Cuenta bancaria</h3>
+          @if (soloLectura()) {
+            <div class="grid gap-siaf-md md:grid-cols-3">
+              <readonly-field caption="Moneda" [value]="monedaRadio() || '—'" />
+            </div>
+          } @else {
           <siaf-radio-group
             label="Moneda"
             name="moneda-cuenta"
@@ -67,9 +90,10 @@
             [required]="true"
             [options]="opcionesMoneda"
             [value]="monedaRadio()"
-            [disabled]="soloLectura()"
+            [disabled]="soloLectura() || !tipoDestino()"
             (valueChange)="elegirMoneda($event)"
           />
+          }
         } @else if (verTarjetaCuenta()) {
           <div class="flex min-h-10 items-center justify-between gap-siaf-md">
             <h3 class="m-0 text-sm font-bold uppercase text-text">Cuenta bancaria</h3>
@@ -79,58 +103,55 @@
           </div>
           <siaf-summary-card [fields]="datosCuenta()" [bordered]="true" [showClose]="!soloLectura() && !esUsuarioEntidad()" closeLabel="Quitar cuenta bancaria" (closed)="pedirQuitarCuenta()" />
         } @else {
-          <empty-section title="Cuenta bancaria" [disabled]="soloLectura()" (actionClicked)="abrirPanelCuenta()" />
+          <empty-section title="Cuenta bancaria" [disabled]="soloLectura() || !tipoDestino()" (actionClicked)="abrirPanelCuenta()" />
         }
       </siaf-solicitude-form-card>
 
       <!-- ── Asignación financiera (Figma 814:27120, 818:30461 y 819:33222) ── -->
       <siaf-solicitude-form-card title="Asignación financiera">
         <div class="flex items-center gap-siaf-xs">
-          <h3 class="m-0 text-sm font-bold uppercase text-text">Periodicidad</h3>
-          <!-- Ayuda para elegir: solo al crear o editar; en lectura la periodicidad ya está definida. -->
-          @if (!soloLectura()) {
-            <siaf-popover title="¿Qué periodicidad elegir?" align="start" [width]="440" [open]="ayudaPeriodicidadAbierta()" (closed)="ayudaPeriodicidadAbierta.set(false)">
-              <siaf-button popover-trigger variant="text" size="sm" icon="info" [iconOnly]="true" ariaLabel="Ayuda sobre la periodicidad" (click)="ayudaPeriodicidadAbierta.set(!ayudaPeriodicidadAbierta())" />
-              <div class="siaf-text-body-2 flex flex-col gap-siaf-sm" data-ayuda-periodicidad>
-                <p class="m-0">Depende de cada cuánto se distribuye el recurso de la cuenta de origen:</p>
-                <ul class="m-0 flex list-disc flex-col gap-siaf-xxs pl-siaf-lg">
-                  <li><strong>Mensual:</strong> eliges el año y el mes.</li>
-                  <li><strong>Semestral:</strong> eliges el año y el semestre (primero: enero–junio; segundo: julio–diciembre).</li>
-                  <li><strong>Anual:</strong> un solo pago. Eliges el año.</li>
-                  <li><strong>Anual (adelanto):</strong> asignación anual distribuida en cuotas mensuales. Eliges el año.</li>
-                </ul>
-                <p class="m-0">La periodicidad de cada recurso figura en la tabla de recursos determinados.</p>
-              </div>
-            </siaf-popover>
-          }
+          <h3 class="m-0 text-sm font-bold uppercase text-text">Período</h3>
         </div>
         <div class="grid gap-siaf-md md:grid-cols-3">
-          <siaf-input label="Periodicidad" type="select" [required]="true" [options]="opcionesPeriodicidad" [value]="tipoPeriodicidad()" [readonly]="soloLectura()" [disabled]="periodicidadDeshabilitada()" (valueChange)="elegirPeriodicidad($event)" />
-          <siaf-input label="Año" type="select" [required]="true" [options]="opcionesAnio" [value]="texto(anio())" [readonly]="soloLectura()" [disabled]="periodicidadDeshabilitada() || !tipoPeriodicidad()" (valueChange)="anio.set(numero($event))" />
-          @if (pideMes()) {
-            <siaf-input label="Mes" type="select" [required]="true" [options]="opcionesMes" [value]="texto(mesAsignacion())" [readonly]="soloLectura()" [disabled]="periodicidadDeshabilitada()" (valueChange)="mesAsignacion.set(numero($event))" />
-          } @else if (pideSemestre()) {
-            <siaf-input label="Semestre" type="select" [required]="true" [options]="opcionesSemestre" [value]="texto(semestre())" [readonly]="soloLectura()" [disabled]="periodicidadDeshabilitada()" (valueChange)="semestre.set(numero($event) === 2 ? 2 : numero($event) === 1 ? 1 : null)" />
+          <siaf-input label="Año" type="select" [required]="true" [options]="opcionesAnio" [value]="texto(anio())" [readonly]="periodicidadSoloLectura()" [disabled]="periodicidadDeshabilitada()" (valueChange)="anio.set(numero($event))" />
+          <!-- Mes siempre visible (2026-12-21): el período es mensual. -->
+          <siaf-input label="Mes" type="select" [required]="true" [options]="opcionesMes" [value]="texto(mesAsignacion())" [readonly]="periodicidadSoloLectura()" [disabled]="periodicidadDeshabilitada()" (valueChange)="mesAsignacion.set(numero($event))" />
+        </div>
+
+        <!-- Fuente de financiamiento (propuesta 2026-12-21): un dato del documento; una sola. -->
+        <div class="mt-siaf-lg">
+          @if (fuenteFinanciamiento()) {
+            <div class="mb-siaf-sm flex min-h-10 items-center justify-between gap-siaf-md">
+              <h3 class="m-0 text-sm font-bold uppercase text-text">Fuente de financiamiento</h3>
+              @if (!soloLectura()) {
+                <siaf-button variant="accent" size="md" icon="search" [iconOnly]="true" ariaLabel="Seleccionar fuente de financiamiento" (click)="abrirPanelFuente()" />
+              }
+            </div>
+            <siaf-summary-card [fields]="datosFuente()" [bordered]="true" [showClose]="!soloLectura()" closeLabel="Quitar fuente de financiamiento" (closed)="fuenteFinanciamiento.set(null)" />
+          } @else {
+            <empty-section title="Fuente de financiamiento" [disabled]="soloLectura() || !cuentaElegida() || cargandoLibretas()" (actionClicked)="abrirPanelFuente()" />
           }
         </div>
+        @if (periodicidadDgtp() && !completaOrigen()) {
+          <siaf-alert class="mt-siaf-md block" tone="neutral" icon="feedback" description="Período definido por la DGTP." />
+        }
 
 
           @if (sinOrigen()) {
             <!-- Entidad y UE: solo destinos; el origen se agrega en otro flujo (2026-12-15). -->
             @if (!cuentaElegida() || (!periodicidadCompleta() && !asignaciones().length)) {
               <empty-section
-                title="Cuentas de destino - Crédito"
+                [title]="tituloLista()"
                 [disabled]="true"
-                [message]="soloLectura() ? 'No se agregaron cuentas de destino.' : cuentaElegida() ? 'Complete la periodicidad para agregar las cuentas de destino.' : 'Elija la moneda para agregar las cuentas de destino.'"
+                [message]="soloLectura() ? 'No se agregaron cuentas de destino.' : cuentaElegida() ? 'Complete el período para agregar las cuentas de destino.' : 'Elija la moneda para agregar las cuentas de destino.'"
               />
             } @else {
               <ng-container [ngTemplateOutlet]="bloqueDestinos" />
             }
           } @else if (!origen() && completaOrigen()) {
             <!-- Validador DGTP: completa el origen de un formato de entidad; ve el total y los destinos (2026-12-16). -->
-            <ng-container [ngTemplateOutlet]="bloqueIndicadores" />
             <empty-section
-              title="Cuentas de origen - Débito"
+              [title]="tituloPrincipal()"
               [disabled]="false"
               message="Seleccione la cuenta de origen."
               (actionClicked)="abrirPanelOrigen()"
@@ -138,31 +159,29 @@
             <ng-container [ngTemplateOutlet]="bloqueDestinos" />
           } @else if (!origen()) {
             <empty-section
-              title="Cuentas de origen - Débito"
+              [title]="tituloPrincipal()"
               [disabled]="origenSoloLectura() || !cuentaElegida() || cargandoLibretas() || !periodicidadCompleta()"
-              [message]="cuentaElegida() && !periodicidadCompleta() && !origenSoloLectura() ? 'Complete la periodicidad para seleccionar la cuenta de origen.' : completaOrigen() ? 'Seleccione la cuenta de origen de la DGTP antes de validar el formato.' : 'No se ha seleccionado ningún tipo. Haga clic en el botón para realizar una selección.'"
+              [message]="cuentaElegida() && !periodicidadCompleta() && !origenSoloLectura() ? 'Complete el período para seleccionar la cuenta de origen.' : completaOrigen() ? 'Seleccione la cuenta de origen de la DGTP antes de validar el formato.' : 'No se ha seleccionado ningún tipo. Haga clic en el botón para realizar una selección.'"
               (actionClicked)="abrirPanelOrigen()"
             />
           } @else {
             <div class="flex min-h-10 items-center justify-between gap-siaf-md">
               <div class="flex items-center gap-siaf-xs">
-                <h3 class="m-0 text-sm font-bold uppercase text-text">Cuentas de origen - Débito</h3>
+                <h3 class="m-0 text-sm font-bold uppercase text-text">{{ tituloPrincipal() }}</h3>
                 @if (origenAsignadoPor(); as quien) {
                   <siaf-popover title="Cuenta asignada por la DGTP" align="start" [width]="360" [open]="ayudaOrigenAbierta()" (closed)="ayudaOrigenAbierta.set(false)">
                     <siaf-button popover-trigger variant="text" size="sm" icon="info" [iconOnly]="true" ariaLabel="Quién asignó la cuenta de origen" (click)="ayudaOrigenAbierta.set(!ayudaOrigenAbierta())" />
                     <div class="siaf-text-body-2 flex flex-col gap-siaf-xs">
-                      <p class="m-0">La entidad registró los destinos; el Validador DGTP eligió esta cuenta de origen al validar.</p>
+                      <p class="m-0">La entidad registró los destinos; el Evaluador DGTP eligió esta cuenta de origen al validar.</p>
                       <p class="m-0"><strong>{{ quien.nombre }}</strong> · {{ quien.fecha }}</p>
                     </div>
                   </siaf-popover>
                 }
               </div>
               @if (!origenSoloLectura()) {
-                <siaf-button variant="accent" size="md" icon="search" [iconOnly]="true" ariaLabel="Seleccionar cuenta de registro de origen" (click)="abrirPanelOrigen()" />
+                <siaf-button variant="accent" size="md" icon="search" [iconOnly]="true" [ariaLabel]="esDeduccion() ? 'Seleccionar cuenta de registro de destino' : 'Seleccionar cuenta de registro de origen'" (click)="abrirPanelOrigen()" />
               }
             </div>
-            <!-- Indicadores de la cuenta de origen: bajo su título para que se sepa a qué se refieren. -->
-            <ng-container [ngTemplateOutlet]="bloqueIndicadores" />
             @if (alertaSaldo(); as alerta) {
               <siaf-alert tone="error" title="Saldo insuficiente" [description]="alerta" />
             }
@@ -174,20 +193,45 @@
               [error]="excedido()"
               (closed)="quitarOrigen()"
             >
-              <!-- Solo la cuenta y sus destinos: saldo actual, total y saldo disponible ya están en los indicadores. -->
-              <div card-info class="grid items-center gap-siaf-md md:grid-cols-[minmax(0,1fr)_auto]">
+              <!-- Cuenta, cantidad de destinos y Saldo actual → Saldo final (2026-12-18, reemplazan a los indicadores). -->
+              <div card-info class="grid items-center gap-x-siaf-xl gap-y-siaf-sm md:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
                 <div class="min-w-0">
                   <p class="siaf-text-body-2-bold m-0 truncate text-text" siafTooltip>{{ libretaOrigen()?.descripcion }}</p>
                   <p class="siaf-text-caption-1 m-0 truncate" siafTooltip>ID {{ origen() }} · N.° {{ libretaOrigen()?.numero }}</p>
                 </div>
-                <span class="siaf-text-body-2 inline-flex items-center gap-siaf-xs">
-                  <siaf-icon name="account_tree" [size]="20" />{{ cantidadDestinos(filasDestino().length) }}
-                </span>
+                <!-- Contador junto a los montos, como en Traslado (2026-12-21): solo el número; el tooltip lo explica. -->
+                <span class="siaf-text-body-2 inline-flex shrink-0 items-center gap-siaf-xs justify-self-end" tabindex="0" role="img" [attr.aria-label]="textoContadorDestinos(filasDestino().length)" [siafTooltip]="textoContadorDestinos(filasDestino().length)" data-contador><siaf-icon name="account_tree" [size]="20" />{{ filasDestino().length }}</span>
+                <div class="flex min-w-[140px] flex-col items-end gap-0.5 border-l border-[var(--sys-color-divider-default)] pl-siaf-lg text-right">
+                  <span class="siaf-text-caption-1 text-[var(--sys-color-text-neutral-medium)]" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</span>
+                  <span class="siaf-text-body-2-bold text-text">{{ saldosOrigen().actual }}</span>
+                </div>
+                <div class="flex min-w-[140px] flex-col items-end gap-0.5 border-l border-[var(--sys-color-divider-default)] pl-siaf-lg text-right">
+                  <span class="siaf-text-caption-1 text-[var(--sys-color-text-neutral-medium)]">Saldo final</span>
+                  <span class="siaf-text-body-2-bold" [class]="saldosOrigen().negativo ? 'text-[var(--sys-color-text-feedback-danger)]' : 'text-text'">{{ saldosOrigen().final }}</span>
+                </div>
               </div>
 
               <ng-container [ngTemplateOutlet]="bloqueDestinos" />
             </siaf-collapsible-card>
           }
+        <!-- Aprobado: fecha de asignación (fecha de registro; duda 103). -->
+        @if (fechaAsignacion(); as fecha) {
+          <div class="mt-siaf-md grid gap-siaf-md border-t border-[var(--sys-color-divider-default)] pt-siaf-md md:grid-cols-3">
+            <readonly-field [caption]="abrev.fechaAsignacion.termino" [value]="fecha" />
+            <readonly-field caption="Importe asignado" [value]="importeAsignado() ?? '—'" />
+            <div class="flex flex-col items-start gap-siaf-xxs">
+              <span class="siaf-text-caption-1 text-[var(--sys-color-text-neutral-medium)]">Estado de procesamiento</span>
+              @if (procesamientoAsignacion(); as p) {
+                <siaf-status-tag appearance="solid" size="small" [tone]="tonoProcesamiento[p]">{{ p }}</siaf-status-tag>
+                @if (motivoProcesamiento(); as motivo) {
+                  <span class="siaf-text-caption-1 text-[var(--sys-color-text-feedback-danger)]">Motivo: {{ motivo }}</span>
+                }
+              } @else {
+                <span class="siaf-text-body-2">—</span>
+              }
+            </div>
+          </div>
+        }
       </siaf-solicitude-form-card>
 
       <!-- ── Clasificador de ingresos (PROPUESTA): varios, sin importes; al menos uno al verificar ── -->
@@ -290,6 +334,21 @@
     (accepted)="aceptarCuenta($event)"
   />
 
+  <siaf-selection-side-nav
+    [open]="panelFuenteAbierto()"
+    title="Seleccionar fuente de financiamiento"
+    mode="single"
+    idKey="clave"
+    [rows]="fuentesFiltradas()"
+    [columns]="columnasPanelFuente"
+    [searchValue]="busquedaFuente()"
+    [selectedIds]="fuenteTemporal() ? [fuenteTemporal()!] : []"
+    (searchChange)="busquedaFuente.set($event)"
+    (selectionChange)="fuenteTemporal.set($event[0] || null)"
+    (closed)="panelFuenteAbierto.set(false)"
+    (accepted)="aceptarFuente($event)"
+  />
+
   <!-- Clasificador de ingresos: varios con casillas; búsqueda por código o descripción. -->
   <siaf-selection-side-nav
     [open]="panelClasificadorAbierto()"
@@ -349,6 +408,11 @@
         <siaf-filter-pill label="Unidad ejecutora" [options]="opcionesUeRapida()" [selectedValue]="ueRapida()" (selectedValueChange)="elegirUeRapida($event)" />
         <siaf-filter-pill label="Cód. anterior (Sec. ejecutora)" [options]="opcionesCodigoAnterior()" [selectedValue]="codigoAnteriorRapido()" (selectedValueChange)="elegirCodigoAnteriorRapido($event)" />
       </div>
+    } @else {
+      <!-- Destino (2026-12-18): Entidad administradora del ingreso, una sola, en dos líneas; como en el traslado. -->
+      <div filtrosRapidos class="flex flex-wrap gap-siaf-xs" role="group" aria-label="Filtros rápidos">
+        <siaf-filter-pill label="Entidad administradora del ingreso" [options]="opcionesEntidadAdministradora()" [selectedValue]="filtrosLibreta().beneficiario" (selectedValueChange)="elegirEntidadAdministradora($event)" />
+      </div>
     }
     <div filtros class="grid gap-siaf-md">
       <!-- Solo destino (el origen usa los filtros rápidos): fuente de financiamiento, Clasificador institucional y,
@@ -387,6 +451,7 @@
 
   <siaf-request-approval-modals
     [saveOpen]="modalGrabar()"
+    [saveFromObserved]="estado() === 'OBSERVADO'"
     [verifyOpen]="modalVerificar()"
     [deleteOpen]="modalEliminar()"
     [approveOpen]="modalAprobar()"
@@ -439,6 +504,22 @@
 <!-- Quitar la cuenta bancaria con el origen ya cargado: se pierde lo armado. -->
 <siaf-modal
   variant="custom"
+  title="¿Cambiar el tipo de destino?"
+  description="Se quitarán las cuentas de destino, con sus importes.
+Esta acción no se puede deshacer."
+  [open]="!!tipoDestinoPendiente()"
+  confirmVariant="primary"
+  confirmLabel="Aceptar"
+  cancelLabel="Cancelar"
+  [showIllustration]="true"
+  illustrationSrc="assets/figma/modals/delete.svg"
+  (canceled)="cancelarTipoDestino()"
+  (closed)="cancelarTipoDestino()"
+  (confirmed)="confirmarTipoDestino()"
+/>
+
+<siaf-modal
+  variant="custom"
   [title]="tituloQuitarCuenta()"
   [description]="descripcionQuitarCuenta()"
   [open]="quitarCuentaPendiente()"
@@ -465,25 +546,15 @@
 />
 
 <!-- Cuentas de destino: dentro de la tarjeta del origen (DGTP) o solas (entidad y UE). -->
-<ng-template #bloqueIndicadores>
-  <dl class="m-0 grid gap-siaf-lg rounded-siaf-md bg-[var(--sys-color-bg-surfaces-surface-low)] p-siaf-lg text-[var(--sys-color-text-neutral-medium)] md:grid-cols-3 md:gap-siaf-xl">
-              @for (i of indicadores(); track i.caption) {
-                <div class="flex min-w-0 flex-col gap-siaf-xs">
-                  <dt class="siaf-text-body-2-medium">{{ i.caption }}</dt>
-                  <dd class="siaf-text-heading-5-bold m-0 break-words" [class]="i.excedido && excedido() ? 'text-[var(--sys-color-text-feedback-danger)]' : ''">{{ i.value }}</dd>
-                </div>
-              }
-            </dl>
-</ng-template>
 
 <ng-template #bloqueDestinos>
               <div class="flex flex-col gap-siaf-md" [class.p-siaf-md]="!sinOrigen()">
                 <div class="flex min-h-10 items-center justify-between gap-siaf-md">
-                  <h4 class="m-0 text-sm font-bold uppercase text-text">Cuentas de destino - Crédito</h4>
+                  <h4 class="m-0 text-sm font-bold uppercase text-text">{{ tituloLista() }}</h4>
                   @if (!soloLectura()) {
                     <div class="flex items-center gap-siaf-sm">
                       <siaf-button variant="outline" size="md" icon="upload" [iconOnly]="true" ariaLabel="Carga masiva" siafTooltip="Carga masiva" (click)="cargaMasivaAbierta.set(true)" />
-                      <siaf-button variant="accent" size="md" icon="search" [iconOnly]="true" ariaLabel="Seleccionar cuentas de registros de destino" (click)="abrirPanelDestinos()" />
+                      <siaf-button variant="accent" size="md" icon="search" [iconOnly]="true" [ariaLabel]="esDeduccion() ? 'Seleccionar cuentas de registros de origen' : 'Seleccionar cuentas de registros de destino'" (click)="abrirPanelDestinos()" />
                     </div>
                   }
                 </div>
@@ -515,35 +586,25 @@
                     </p>
                   }
                   <div class="siaf-table-shell">
-                    <table class="siaf-table" [class]="mostrarConceptoDestino() ? 'min-w-[1620px]' : 'min-w-[1400px]'">
+                    <table class="siaf-table min-w-[1180px]">
                       <caption class="sr-only">Cuentas de destino{{ origen() ? ' de ' + origen() : '' }}</caption>
                       <thead>
                         <tr class="siaf-table-head-row">
-                          <th class="siaf-table-th w-[48px]" rowspan="2">
+                          <th class="siaf-table-th w-[48px]">
                             @if (soloLectura()) {
                               <span class="sr-only">Asignada</span>
                             } @else {
                               <input class="size-4 cursor-pointer accent-brand-primary" type="checkbox" aria-label="Seleccionar las cuentas de destino de esta página" [checked]="paginaMarcada()" [indeterminate]="algunaDePaginaMarcada() && !paginaMarcada()" (change)="marcarPaginaDestinos($any($event.target).checked)" />
                             }
                           </th>
-                          <th class="siaf-table-th siaf-table-th--grupo" [attr.colspan]="mostrarConceptoDestino() ? 3 : 2">Cuenta de registro</th>
-                          <th class="siaf-table-th siaf-table-th--grupo" colspan="3">Clasificador institucional</th>
-                          <th class="siaf-table-th siaf-table-sticky-cell siaf-table-sticky-cell--borde w-[200px]" [style.right.px]="soloLectura() ? 0 : 64" rowspan="2" [siafTooltip]="abrev.importeAcreditar.termino">{{ abrev.importeAcreditar.abreviatura }}</th>
+                          <th class="siaf-table-th min-w-[360px]">Cuenta</th>
+                          <th class="siaf-table-th min-w-[280px]">Entidad / UE</th>
+                          <th class="siaf-table-th w-[110px]" [siafTooltip]="abrev.fuenteFinanciamiento.termino">{{ abrev.fuenteFinanciamiento.abreviatura }}</th>
+                          <th class="siaf-table-th w-[220px]">Concepto</th>
+                          <th class="siaf-table-th siaf-table-sticky-cell siaf-table-sticky-cell--borde w-[200px]" [style.right.px]="soloLectura() ? 0 : 64" [siafTooltip]="abrevImporte().termino">{{ abrevImporte().abreviatura }}</th>
                           @if (!soloLectura()) {
-                            <th class="siaf-table-th w-[64px] siaf-table-sticky-cell" rowspan="2"><span class="sr-only">Quitar</span></th>
+                            <th class="siaf-table-th w-[64px] siaf-table-sticky-cell"><span class="sr-only">Quitar</span></th>
                           }
-                        </tr>
-                        <tr class="siaf-table-head-row">
-                          <th class="siaf-table-th siaf-table-th--grupo-inicio w-[320px]">Descripción</th>
-                          @if (mostrarConceptoDestino()) {
-                            <th class="siaf-table-th w-[300px]">Número</th>
-                            <th class="siaf-table-th siaf-table-th--grupo-fin w-[220px]">Concepto</th>
-                          } @else {
-                            <th class="siaf-table-th siaf-table-th--grupo-fin w-[300px]">Número</th>
-                          }
-                          <th class="siaf-table-th siaf-table-th--grupo-inicio w-[80px]">Grupo</th>
-                          <th class="siaf-table-th w-[100px]">Sub grupo</th>
-                          <th class="siaf-table-th siaf-table-th--grupo-fin w-[260px]">Descripción</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -556,21 +617,32 @@
                                 <input class="size-4 cursor-pointer accent-brand-primary" type="checkbox" [attr.aria-label]="'Seleccionar ' + f.id" [checked]="destinoMarcado(f.id)" (change)="marcarDestino(f.id, $any($event.target).checked)" />
                               }
                             </td>
-                            @let c = clasificacion(f.id);
-                            <td class="siaf-table-td">{{ f.id }} - {{ f.libreta?.descripcion }}</td>
-                            <td class="siaf-table-td">{{ f.libreta?.numero }}</td>
-                            @if (mostrarConceptoDestino()) {
-                              <td class="siaf-table-td">{{ nombreConcepto(f.id) }}</td>
-                            }
-                            <td class="siaf-table-td"><span [siafTooltip]="c.grupo">{{ codigo(c.grupo) }}</span></td>
-                            <td class="siaf-table-td"><span [siafTooltip]="c.subgrupo">{{ codigo(c.subgrupo) }}</span></td>
-                            <td class="siaf-table-td">{{ c.entidad }}</td>
-                            @if (soloLectura()) {
+                            <td class="siaf-table-td">
+                            <p class="siaf-text-body-2-bold m-0 text-text">{{ f.libreta?.descripcion }}</p>
+                            <p class="siaf-text-caption-1 m-0">ID {{ f.id }} · N.° {{ f.libreta?.numero }}</p>
+                            </td>
+                            <td class="siaf-table-td">{{ entidadUe(f.id) }}</td>
+                            <td class="siaf-table-td">{{ codigoFuente(f.id) }}</td>
+                            <td class="siaf-table-td">{{ nombreConcepto(f.id) }}</td>
+                            @if (!importesEditables()) {
                               <td class="siaf-table-td siaf-table-sticky-cell siaf-table-sticky-cell--borde text-right">{{ formatoImporte(f.importe) }}</td>
+                            } @else if (soloLectura()) {
+                              <!-- Validador DGTP: corrige el importe; no agrega ni quita destinos (2026-12-21). -->
+                              <td class="siaf-table-td siaf-table-sticky-cell siaf-table-sticky-cell--borde py-siaf-xs">
+                                <siaf-input
+                                  [ariaLabel]="abrevImporte().termino + ' ' + f.id"
+                                  type="decimal"
+                                  ejemplo="0.00"
+                                  [autoSuccess]="false"
+                                  [value]="f.importe || ''"
+                                  [error]="excedido() ? 'Supera el saldo disponible.' : ''"
+                                  (valueChange)="cambiarImporte(f.id, $event)"
+                                />
+                              </td>
                             } @else {
                               <td class="siaf-table-td siaf-table-sticky-cell siaf-table-sticky-cell--borde py-siaf-xs" [style.right.px]="64">
                                 <siaf-input
-                                  [ariaLabel]="abrev.importeAsignar.termino + ' ' + f.id"
+                                  [ariaLabel]="abrevImporte().termino + ' ' + f.id"
                                   type="decimal"
                                   ejemplo="0.00"
                                   [autoSuccess]="false"
@@ -586,6 +658,17 @@
                           </tr>
                         }
                       </tbody>
+                      <!-- Total de todos los destinos, no solo de la página (2026-12-18). -->
+                      <tfoot>
+                        <tr class="siaf-table-row">
+                          <td class="siaf-table-td"></td>
+                          <th class="siaf-table-td siaf-text-body-2-bold text-left" scope="row" colspan="4">Total</th>
+                          <td class="siaf-table-td siaf-table-sticky-cell siaf-table-sticky-cell--borde siaf-text-body-2-bold text-right" [style.right.px]="soloLectura() ? 0 : 64">{{ formatoImporte(totalAsignar()) }}</td>
+                          @if (!soloLectura()) {
+                            <td class="siaf-table-td siaf-table-sticky-cell"></td>
+                          }
+                        </tr>
+                      </tfoot>
                     </table>
                   </div>
                   <siaf-pagination

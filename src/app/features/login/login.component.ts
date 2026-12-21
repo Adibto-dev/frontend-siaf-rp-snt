@@ -20,7 +20,7 @@ type LoginTab = 'entidades' | 'proveedores';
 const CLAVE_AMBITO = 'taller-siaf-rp:login-ambito';
 
 /** Orden de los roles en las cuentas guardadas; los que no figuran van al final. */
-const ORDEN_ROLES = ['Creador', 'Validador', 'Aprobador', 'Visualizador de documentos', 'Visualizador', 'Creador - Autorizador'];
+const ORDEN_ROLES = ['Creador', 'Evaluador', 'Aprobador', 'Visualizador de documentos', 'Visualizador', 'Creador - Autorizador'];
 
 function ordenDeRol(rol: string): number {
   const i = ORDEN_ROLES.indexOf(rol);
@@ -30,7 +30,7 @@ function ordenDeRol(rol: string): number {
 function leerAmbito(): AmbitoUsuario {
   try {
     const guardado = localStorage.getItem(CLAVE_AMBITO);
-    return guardado === 'ENTIDAD' || guardado === 'UE' ? guardado : 'DGTP';
+    return guardado === 'ENTIDAD' || guardado === 'UE' || guardado === 'PERSONALIZADO' ? guardado : 'DGTP';
   } catch {
     return 'DGTP';
   }
@@ -338,6 +338,7 @@ export class LoginComponent {
     { id: 'DGTP', label: 'DGTP' },
     { id: 'ENTIDAD', label: 'Entidad' },
     { id: 'UE', label: 'UE' },
+    { id: 'PERSONALIZADO', label: 'PERSONALIZADO' },
   ];
   /** Grupo de cuentas que se ve: DGTP la primera vez, luego el último elegido. */
   readonly ambitoCuentas = signal<AmbitoUsuario>(leerAmbito());

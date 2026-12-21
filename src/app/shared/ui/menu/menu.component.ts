@@ -6,6 +6,8 @@ import { TooltipDirective } from '../tooltip/tooltip.directive';
 
 export interface MenuItem {
   label: string;
+  /** Segunda línea, más pequeña (p. ej. el código debajo del nombre). */
+  descripcion?: string;
   /** Valor que se emite al elegir; por defecto, `label`. */
   value?: string;
   /** Ícono al inicio (con `leading="icon"`). */
@@ -109,7 +111,8 @@ export type MenuDensity = 'standard' | 'compact';
           [class.min-h-12]="density === 'standard'"
           [class.py-siaf-sm]="density === 'standard'"
           [class.min-h-8]="density === 'compact'"
-          [class.py-siaf-xxs]="density === 'compact'"
+          [class.py-siaf-xxs]="density === 'compact' && !item.descripcion"
+          [class.py-siaf-xs]="density === 'compact' && !!item.descripcion"
           [class.cursor-pointer]="!item.disabled"
           [class.hover:bg-[var(--sys-color-bg-states-light-hover)]]="!item.disabled"
           [class.focus-visible:bg-[var(--sys-color-bg-states-light-focus)]]="!item.disabled"
@@ -147,7 +150,14 @@ export type MenuDensity = 'standard' | 'compact';
               <input class="pointer-events-none shrink-0" type="checkbox" tabindex="-1" aria-hidden="true" [checked]="estaMarcado(item)" [disabled]="!!item.disabled" />
             }
           }
-          <span class="siaf-text-body-2 min-w-0 flex-1 truncate" siafTooltip>{{ item.label }}</span>
+          @if (item.descripcion) {
+            <span class="flex min-w-0 flex-1 flex-col">
+              <span class="siaf-text-body-2 truncate" siafTooltip>{{ item.label }}</span>
+              <span class="siaf-text-caption-1 truncate text-[var(--sys-color-text-neutral-medium)]" siafTooltip>{{ item.descripcion }}</span>
+            </span>
+          } @else {
+            <span class="siaf-text-body-2 min-w-0 flex-1 truncate" siafTooltip>{{ item.label }}</span>
+          }
           @if (item.children?.length || item.hasChildren || item.trailingIcon) {
             <siaf-icon class="shrink-0 text-[var(--sys-color-icon-states-enabled)]" [name]="item.trailingIcon || 'arrow_right'" [size]="tamIcono" />
           } @else if (elegidaSinMarca(item)) {

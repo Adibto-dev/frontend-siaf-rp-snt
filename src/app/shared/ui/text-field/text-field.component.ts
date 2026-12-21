@@ -13,6 +13,8 @@ export const UMBRAL_BUSCADOR_SELECT = 6;
 export interface TextFieldOption {
   label: string;
   value: string;
+  /** Segunda línea de la opción en la lista (p. ej. el número debajo del nombre). */
+  descripcion?: string;
 }
 
 /**
@@ -610,7 +612,7 @@ export class TextFieldComponent implements OnChanges, OnDestroy, ControlValueAcc
   get selectOptions(): SelectOption[] {
     const termino = normalizarBusqueda(this.busqueda.trim());
     if (!this.conBuscador || !termino) return this.options;
-    return this.options.filter((o) => normalizarBusqueda(o.label).includes(termino));
+    return this.options.filter((o) => normalizarBusqueda(`${o.label} ${o.descripcion ?? ''}`).includes(termino));
   }
 
   buscar(texto: string): void {

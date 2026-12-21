@@ -1,5 +1,6 @@
 import { DetailHistoryComment, DetailHistoryEntry } from './detail-history-tabs.component';
 
+import { formatHora } from '../../../shared/utils/fecha.util';
 /**
  * Helpers compartidos para alimentar `<siaf-detail-history-tabs>` desde el
  * historial de una solicitud (HistorialDemo / HistorialItem).
@@ -18,8 +19,8 @@ export const PROCESO_LABELS: Record<string, string> = {
   VERIFICADO: 'Verificar Solicitud',
   VALIDADO: 'Validar Solicitud',
   APROBADO: 'Aprobar Solicitud',
-  OBSERVADO: 'Observar Solicitud',
-  RECHAZADO: 'Rechazar Solicitud',
+  OBSERVADO: 'Creación - Observado',
+  RECHAZADO: 'Creación - Rechazado',
   ELIMINADO: 'Eliminar Solicitud',
 };
 
@@ -76,7 +77,7 @@ export function buildHistoryEntries(historial: HistorialSource[]): DetailHistory
         comentario: COMENTARIO_HEADERS[h.estadoBackend] ?? '—',
         descripcion: h.comentario ?? '',
         fecha: fechaObj.toLocaleDateString('es-PE'),
-        hora: fechaObj.toLocaleTimeString('es-PE', { hour12: false }),
+        hora: formatHora(fechaObj),
         rol: h.rol ?? '',
         usuario: h.usuario ?? '',
       };

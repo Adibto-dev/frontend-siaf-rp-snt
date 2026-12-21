@@ -24,6 +24,8 @@ import { SolicitudeHeaderState } from '../../../../../shared/components/solicitu
 import { SolicitudeInfoCardComponent, SolicitudeInfoField } from '../../../../../shared/components/solicitude-info-card/solicitude-info-card.component';
 import { SolicitudePageLayoutComponent } from '../../../../../shared/components/solicitude-page-layout/solicitude-page-layout.component';
 import { ActionTrackerComponent, ActionTrackerSummary } from '../../../../../shared/ui/action-tracker/action-tracker.component';
+import { StatusTagComponent, type StatusTagTone } from '../../../../../shared/ui/status-tag/status-tag.component';
+import { ReadonlyFieldComponent } from '../../../../../shared/ui/readonly-field/readonly-field.component';
 import { AlertComponent } from '../../../../../shared/ui/alert/alert.component';
 import { ButtonComponent } from '../../../../../shared/ui/button/button.component';
 import { CollapsibleCardComponent } from '../../../../../shared/ui/collapsible-card/collapsible-card.component';
@@ -42,10 +44,10 @@ import { TextFieldComponent, TextFieldOption } from '../../../../../shared/ui/te
 import { TooltipDirective } from '../../../../../shared/ui/tooltip/tooltip.directive';
 import { ABREVIATURAS } from '../../../../../shared/utils/abreviaturas.util';
 import { buildProcessBreadcrumbs } from '../../../../../shared/utils/breadcrumbs.util';
-import { fechaElaboracion } from '../../../../../shared/utils/fecha.util';
+import { fechaElaboracion, formatFechaHora } from '../../../../../shared/utils/fecha.util';
 import { crearSnapshotFormulario, hayCambiosRespectoAlSnapshot } from '../../../../../shared/utils/form-snapshot.util';
 import { MIN_CARACTERES_TEXTO_LIBRE, cumpleMinimoTextoLibre } from '../../../../../shared/utils/texto-libre.util';
-import { CUENTAS_BANCARIAS, CUENTA_DEMOSTRACION, conSaldoPrevio, cuentaPorNumero, entidadPorCodigo, formatoImporte, redondear } from '../../../saldos-iniciales/models/saldo-inicial.model';
+import { CUENTAS_BANCARIAS, CUENTA_DEMOSTRACION, CUENTA_SOLES, conSaldoPrevio, cuentaPorNumero, entidadPorCodigo, formatoImporte, redondear } from '../../../saldos-iniciales/models/saldo-inicial.model';
 import { TrasladosApiService } from '../../../traspasos-cuentas-registros/api/traslados-api.service';
 import { AsignacionTraslado, ErrorTraslado, LibretaSaldo } from '../../../traspasos-cuentas-registros/models/traslado.model';
 import { AsignacionesApiService } from '../../api/asignaciones-api.service';
@@ -60,14 +62,18 @@ import {
   TipoPeriodicidad,
   NOMBRE_PERIODICIDAD,
   ORDEN_PERIODICIDAD,
+  MOVIMIENTO_INTERNO_DESTINO,
+  type FuenteFinanciamiento,
+  type TipoDestino,
   SEMESTRES,
   pideMes,
   pideSemestre,
+  textoPeriodo,
   movimientosAsignacion,
   validarAsignacion,
 } from '../../models/asignacion.model';
 import type { DestinoCargado } from '../../utils/asignacion-carga-masiva.util';
-import { DEPENDIENTES, FILTROS_VACIOS, FiltrosCuenta, clasificacionDe, codigo, codigoFuente, nombreConcepto, partesRecurso, textoFuenteSubfuente, cumpleFiltros, opcionesFiltro, etiquetasDeFiltros, quitarFiltro, prefijoCuentaRegistro, SUBGRUPO_GOBIERNOS_LOCALES, FILTROS_MULTIPLES, SEPARADOR_FILTRO, valoresFiltro, codigoAnteriorDgtp } from '../../utils/clasificacion-cuentas.util';
+import { DEPENDIENTES, FILTROS_VACIOS, FiltrosCuenta, clasificacionDe, codigo, codigoFuente, entidadUe, nombreConcepto, partesRecurso, textoFuenteSubfuente, cumpleFiltros, opcionesFiltro, etiquetasDeFiltros, quitarFiltro, prefijoCuentaRegistro, SUBGRUPO_GOBIERNOS_LOCALES, FILTROS_MULTIPLES, SEPARADOR_FILTRO, valoresFiltro, codigoAnteriorDgtp } from '../../utils/clasificacion-cuentas.util';
 import { CLASIFICADORES_INGRESO, ClasificadorIngreso, clasificadorIngresoPorCodigo } from '../../models/clasificador-ingresos.data';
 import { FilterPillComponent, FilterPillOption } from '../../../../../shared/components/filter-pill/filter-pill.component';
 import { FILAS_POR_PAGINA, PaginationComponent } from '../../../../../shared/components/pagination/pagination.component';
@@ -78,6 +84,13 @@ const SIMBOLO: Record<string, string> = { PEN: 'S/', USD: 'US$' };
 /** Año de trabajo del taller. */
 const ANIO_ACTUAL = 2026;
 const sinTildesDestino = (t: string): string => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+interface FilaFuente {
+  clave: string;
+  fuente: string;
+  subfuente: string;
+  concepto: string;
+}
 
 interface FilaCuentaBancaria {
   numero: string;
@@ -101,6 +114,9 @@ interface FilaCuentaBancaria {
  */
 /** Mes en curso (1-12), marcado al crear el documento. */
 
+/** Cuenta de origen por defecto de la DGTP: «TESORO PUBLICO» (ente 264), ID 10 del poblado (propuesta, 2026-12-21). */
+const ORIGEN_POR_DEFECTO = '0000000010';
+
 @Component({
   selector: 'siaf-asignacion-request',
   standalone: true,
@@ -112,6 +128,8 @@ interface FilaCuentaBancaria {
     FormTableSearchComponent,
     PaginationComponent,
     AlertComponent,
+    ReadonlyFieldComponent,
+    StatusTagComponent,
     PopoverComponent,
     AsignacionCargaMasivaComponent,
     ButtonComponent,
@@ -154,12 +172,67 @@ export class AsignacionRequestComponent implements OnInit, ConSalidaProtegida {
   readonly formatoImporte = formatoImporte;
 
   /** Movimiento interno de la asignación (catálogo fijo por ahora). */
-  readonly movimientoInterno: SummaryCardField[] = [
-    { label: 'Código', value: 'AF0001' },
-    { label: 'Denominación', value: 'ASIGNACIÓN FINANCIERA' },
-    { label: 'Naturaleza del movimiento', value: 'CRÉDITO / DÉBITO' },
-    { label: 'Sigla', value: 'AF' },
+  // ── Tipo de destino (propuesta 2026-12-21): Asignación (AF) o Deducción (DD); define el movimiento interno. ──
+  readonly tipoDestino = signal<TipoDestino | ''>('');
+  readonly opcionesTipoDestino: TextFieldOption[] = [
+    { label: 'Asignación', value: 'AF' },
+    { label: 'Deducción', value: 'DD' },
   ];
+  /** Deducción invierte el flujo: la cuenta principal es el destino (crédito) y la lista, los orígenes (débito). */
+  readonly esDeduccion = computed(() => this.tipoDestino() === 'DD');
+  readonly tituloPrincipal = computed(() => (this.esDeduccion() ? 'Cuenta de destino - Crédito' : 'Cuentas de origen - Débito'));
+  readonly tituloLista = computed(() => (this.esDeduccion() ? 'Cuentas de origen - Débito' : 'Cuentas de destino - Crédito'));
+  readonly abrevImporte = computed(() => (this.esDeduccion() ? this.abrev.importeDeducir : this.abrev.importeAsignar));
+  readonly nombreTipoDestino = computed(() => (this.tipoDestino() ? this.opcionesTipoDestino.find((o) => o.value === this.tipoDestino())?.label ?? '' : ''));
+  readonly movimientoInterno = computed((): SummaryCardField[] => {
+    const t = this.tipoDestino();
+    if (!t) return [];
+    const m = MOVIMIENTO_INTERNO_DESTINO[t];
+    return [
+      { label: 'Código', value: m.codigo },
+      { label: 'Denominación', value: m.denominacion },
+      { label: 'Naturaleza del movimiento', value: m.naturaleza },
+      { label: 'Sigla', value: m.sigla },
+    ];
+  });
+  /** Cambiar el tipo con cuentas cargadas pide confirmación y descarta el origen y los destinos. */
+  readonly tipoDestinoPendiente = signal<TipoDestino | null>(null);
+  readonly claveTipoDestino = signal(0);
+  elegirTipoDestino(evento: string | number | string[]): void {
+    const valor = String(Array.isArray(evento) ? evento[0] ?? '' : evento) as TipoDestino;
+    if (!valor || valor === this.tipoDestino()) return;
+    if (this.tipoDestino() && this.asignaciones().length) {
+      this.tipoDestinoPendiente.set(valor);
+      return;
+    }
+    const primeraVez = !this.tipoDestino();
+    this.tipoDestino.set(valor);
+    if (primeraVez) this.cargarValoresPorDefecto();
+  }
+
+  /**
+   * Al elegir el tipo de destino por primera vez (2026-12-21) se desbloquean las secciones y se cargan los valores por
+   * defecto: la cuenta bancaria en soles (con ella, Tesoro público como origen) y el año y el mes actuales.
+   */
+  private cargarValoresPorDefecto(): void {
+    if (!this.cuentaBancaria()) {
+      if (this.esUsuarioEntidad() && !this.verTarjetaCuenta()) this.elegirMoneda('PEN');
+      else this.elegirCuenta(CUENTA_SOLES);
+    }
+    if (this.anio() == null) this.anio.set(ANIO_ACTUAL);
+    if (this.mesAsignacion() == null) this.mesAsignacion.set(new Date().getMonth() + 1);
+  }
+  confirmarTipoDestino(): void {
+    const t = this.tipoDestinoPendiente();
+    this.tipoDestinoPendiente.set(null);
+    if (!t) return;
+    this.tipoDestino.set(t);
+    this.asignaciones.set([]);
+  }
+  cancelarTipoDestino(): void {
+    this.tipoDestinoPendiente.set(null);
+    this.claveTipoDestino.update((n) => n + 1);
+  }
 
   readonly opcionesPeriodicidad: TextFieldOption[] = ORDEN_PERIODICIDAD.map((t) => ({
     value: t,
@@ -272,9 +345,11 @@ export class AsignacionRequestComponent implements OnInit, ConSalidaProtegida {
    * DGTP. La tarjeta de la cuenta solo se ve con el documento aprobado, y con el número oculto.
    */
   readonly esUsuarioEntidad = computed(() => !esUsuarioDgtp(this.currentUser.user()));
+  /** Ya validado: la periodicidad es la que definió la DGTP (2026-12-17). */
+  readonly periodicidadDgtp = computed(() => this.requiereValidacion() && (this.solicitud()?.historialEstados ?? []).some((h) => h.estadoNuevo === 'VALIDADO'));
   readonly opcionesMoneda: RadioOption[] = [
-    { label: 'Soles', value: 'PEN' },
-    { label: 'Dólares', value: 'USD' },
+    { label: 'PEN', value: 'PEN' },
+    { label: 'USD', value: 'USD' },
   ];
   /** Lo que marca el radio; al cancelar el cambio de moneda vuelve a la de la cuenta. */
   readonly monedaRadio = linkedSignal<string>(() => this.cuentaElegida()?.moneda ?? '');
@@ -283,10 +358,12 @@ export class AsignacionRequestComponent implements OnInit, ConSalidaProtegida {
    * creó el documento (así el validador y el aprobador de la DGTP lo ven igual) y, al crearlo, del usuario.
    */
   readonly sinOrigen = computed(() => {
-    // El Validador de la DGTP completa el origen; una vez completado, todos lo ven (2026-12-16).
+    // La entidad o UE elige la cuenta de origen como la DGTP (2026-12-21, propuesta; duda 107).
+    if (this.esUsuarioEntidad()) return false;
+    // El Validador de la DGTP completa el origen; una vez completado, la DGTP lo ve (2026-12-16).
     if (this.completaOrigen() || this.origenGuardado()) return false;
     const creadora = this.solicitud()?.entidadCreadora?.id;
-    return creadora ? creadora !== ENTIDAD_DGTP_ID : this.esUsuarioEntidad();
+    return creadora ? creadora !== ENTIDAD_DGTP_ID : false;
   });
   /**
    * El Validador de la DGTP completa la cuenta de origen de un formato de entidad Verificado (2026-12-16). Solo edita el
@@ -298,8 +375,12 @@ export class AsignacionRequestComponent implements OnInit, ConSalidaProtegida {
     !!this.solicitud()?.detalleAsignacion?.movimientos.some((m) => m.naturaleza === 'Débito'),
   );
   /** La sección de origen es de solo lectura salvo para el validador que la completa. */
-  readonly origenSoloLectura = computed(() => this.soloLectura() && !this.completaOrigen());
-  readonly verTarjetaCuenta = computed(() => !!this.cuentaElegida() && (!this.esUsuarioEntidad() || this.estado() === 'APROBADO'));
+  /** La Entidad / UE solo ve el origen por defecto (2026-12-21); la DGTP lo elige y el validador lo cambia. */
+  readonly origenSoloLectura = computed(() => (this.soloLectura() && !this.completaOrigen()) || this.esUsuarioEntidad());
+  /** Importes de destino: editables al crear o editar y, para el validador, al validar (2026-12-21). */
+  readonly importesEditables = computed(() => !this.soloLectura() || this.completaOrigen());
+  /** La entidad o UE solo ve la moneda elegida, también aprobado; la cuenta de la DGTP no se le muestra (2026-12-17). */
+  readonly verTarjetaCuenta = computed(() => !!this.cuentaElegida() && !this.esUsuarioEntidad());
   private cuentaPendiente: string | null = null;
 
   elegirMoneda(moneda: string): void {
@@ -399,9 +480,14 @@ Esta acción no se puede deshacer.`;
 
   // ── Periodicidad ──────────────────────────────────────────────────
   /** Nada viene marcado: el usuario elige la periodicidad y sus campos (2026-12-10). */
-  readonly tipoPeriodicidad = signal<TipoPeriodicidad | ''>('');
+  readonly tipoPeriodicidad = signal<TipoPeriodicidad | ''>('mensual');
   /** La periodicidad se elige después de la cuenta bancaria (Figma 814:27120). */
-  readonly periodicidadDeshabilitada = computed(() => this.soloLectura() || !this.cuentaElegida());
+  readonly periodicidadDeshabilitada = computed(() => this.periodicidadSoloLectura() || !this.cuentaElegida());
+  /**
+   * El Validador DGTP confirma o corrige la periodicidad referencial de la entidad al validar (2026-12-17): para él es
+   * editable aunque el documento esté en lectura.
+   */
+  readonly periodicidadSoloLectura = computed(() => this.soloLectura() && !this.completaOrigen());
   readonly anio = signal<number | null>(null);
   /** Mensual: lo elige el usuario. */
   readonly mesAsignacion = signal<number | null>(null);
@@ -437,6 +523,49 @@ Esta acción no se puede deshacer.`;
     this.avisoAbierto.set(true);
   }
   readonly libretas = signal<LibretaSaldo[]>([]);
+
+  // ── Fuente de financiamiento (propuesta 2026-12-21): un dato del documento, una sola; no limita las cuentas. ──
+  readonly fuenteFinanciamiento = signal<FuenteFinanciamiento | null>(null);
+  readonly panelFuenteAbierto = signal(false);
+  readonly busquedaFuente = signal('');
+  readonly fuenteTemporal = signal<string | null>(null);
+  readonly columnasPanelFuente: SelectionColumn<FilaFuente>[] = [
+    { key: 'fuente', label: 'Fuente', widthClass: 'w-[30%]' },
+    { key: 'subfuente', label: 'Sub fuente', widthClass: 'w-[35%]' },
+    { key: 'concepto', label: 'Concepto', widthClass: 'w-[35%]' },
+  ];
+  /** Combinaciones Fuente · Sub fuente · Concepto que existen en las cuentas de la cuenta bancaria. */
+  private readonly filasFuente = computed((): FilaFuente[] => {
+    const vistas = new Map<string, FilaFuente>();
+    for (const l of this.libretas()) {
+      const c = clasificacionDe(l.idCorrelativo);
+      if (!c.fuente) continue;
+      const clave = [c.fuente, c.subfuente, c.concepto].join('|');
+      if (!vistas.has(clave)) vistas.set(clave, { clave, fuente: c.fuente, subfuente: c.subfuente || '—', concepto: c.concepto || '—' });
+    }
+    return [...vistas.values()].sort((a, b) => a.clave.localeCompare(b.clave, 'es', { numeric: true }));
+  });
+  readonly fuentesFiltradas = computed(() => filtrar(this.filasFuente(), this.busquedaFuente()));
+  readonly datosFuente = computed((): SummaryCardField[] => {
+    const f = this.fuenteFinanciamiento();
+    if (!f) return [];
+    return [
+      { label: 'Fuente', value: f.fuente },
+      { label: 'Sub fuente', value: f.subfuente || '—' },
+      { label: 'Concepto', value: f.concepto || '—' },
+    ];
+  });
+  abrirPanelFuente(): void {
+    const f = this.fuenteFinanciamiento();
+    this.busquedaFuente.set('');
+    this.fuenteTemporal.set(f ? [f.fuente, f.subfuente, f.concepto].join('|') : null);
+    this.panelFuenteAbierto.set(true);
+  }
+  aceptarFuente(ids: string[]): void {
+    this.panelFuenteAbierto.set(false);
+    const [fuente = '', subfuente = '', concepto = ''] = (ids[0] ?? '').split('|');
+    this.fuenteFinanciamiento.set(fuente ? { fuente, subfuente, concepto } : null);
+  }
   readonly cargandoLibretas = signal(false);
   /**
    * Cuentas por ID con el saldo a mostrar y validar. En un documento Aprobado el saldo ya se movió: se muestra el de
@@ -503,6 +632,7 @@ Esta acción no se puede deshacer.`;
   readonly clasificacion = clasificacionDe;
   readonly codigo = codigo;
   readonly codigoFuente = codigoFuente;
+  readonly entidadUe = entidadUe;
   readonly textoFuenteSubfuente = textoFuenteSubfuente;
   readonly nombreConcepto = nombreConcepto;
   /** La ubicación geográfica solo se filtra en gobiernos locales. */
@@ -577,9 +707,10 @@ Esta acción no se puede deshacer.`;
     const vistas = new Map<string, string>();
     for (const l of this.cuentasSegunRapidos('entidad')) {
       const cod = this.segmento(l.idCorrelativo, 1);
-      if (cod && !vistas.has(cod)) vistas.set(cod, `${cod} - ${clasificacionDe(l.idCorrelativo).entidad}`);
+      if (cod && !vistas.has(cod)) vistas.set(cod, clasificacionDe(l.idCorrelativo).entidad);
     }
-    return [...vistas].sort(([a], [b]) => a.localeCompare(b)).map(([value, label]) => ({ value, label }));
+    // Dos líneas (2026-12-18): el nombre arriba y el código debajo.
+    return [...vistas].sort(([a], [b]) => a.localeCompare(b)).map(([value, label]) => ({ value, label: label || value, descripcion: value }));
   });
   readonly opcionesUeRapida = computed((): FilterPillOption[] => {
     const ues = new Set(this.cuentasSegunRapidos('ue').map((l) => this.segmento(l.idCorrelativo, 2)).filter(Boolean));
@@ -640,7 +771,10 @@ Esta acción no se puede deshacer.`;
     return ordenarSegunColumnas(this.libretasFiltradas(), (this.panelLibretas() === 'destino' ? this.columnasPanelDestino() : this.columnasLibreta), this.ordenLibretas()).slice(desde, desde + this.filasLibretas());
   });
   readonly tituloPanelLibretas = computed(() =>
-    this.panelLibretas() === 'origen' ? 'Seleccionar cuenta de registro de origen' : 'Seleccionar cuentas de registros de destino',
+    // Deducción invierte los papeles: la principal es el destino y la lista, los orígenes.
+    this.panelLibretas() === 'origen'
+      ? this.esDeduccion() ? 'Seleccionar cuenta de registro de destino' : 'Seleccionar cuenta de registro de origen'
+      : this.esDeduccion() ? 'Seleccionar cuentas de registros de origen' : 'Seleccionar cuentas de registros de destino',
   );
   /** Una cuenta es origen o destino, no las dos. */
   readonly libretasBloqueadas = computed(() =>
@@ -649,7 +783,7 @@ Esta acción no se puede deshacer.`;
   readonly cargaMasivaAbierta = signal(false);
 
   private readonly asignacionesConImporte = computed(() => this.asignaciones().filter((a) => a.importe > 0));
-  readonly movimientos = computed(() => movimientosAsignacion(this.origen(), this.asignacionesConImporte()));
+  readonly movimientos = computed(() => movimientosAsignacion(this.origen(), this.asignacionesConImporte(), this.tipoDestino() || 'AF'));
   readonly totalAsignar = computed(() => redondear(this.asignaciones().reduce((t, a) => t + a.importe, 0)));
 
   readonly libretaOrigen = computed(() => this.libretaPorId().get(this.origen()));
@@ -710,16 +844,13 @@ Esta acción no se puede deshacer.`;
    * Indicadores del origen: saldo disponible, total a asignar y lo que le queda al origen tras la asignación
    * («Saldo disponible» = saldo actual − total a asignar; en rojo si es negativo, igual que el total que lo excede).
    */
-  readonly indicadores = computed(() => {
+  /** Cabecera de la tarjeta del origen (2026-12-18, reemplaza a los indicadores): saldo actual y saldo final tras asignar. */
+  readonly saldosOrigen = computed(() => {
     const moneda = SIMBOLO[this.cuentaElegida()?.moneda ?? 'PEN'] ?? '';
-    const disponible = this.libretaOrigen()?.saldoDisponible ?? 0;
-    // Sin origen (el validador aún no lo elige): los saldos en «—»; el total a asignar ya se conoce.
-    const conOrigen = !!this.origen();
-    return [
-      { caption: 'Saldo actual', value: conOrigen ? `${moneda} ${formatoImporte(disponible)}` : '—', excedido: false },
-      { caption: 'Total a asignar', value: `${moneda} ${formatoImporte(this.totalAsignar())}`, excedido: true },
-      { caption: 'Saldo disponible', value: conOrigen ? `${moneda} ${formatoImporte(disponible - this.totalAsignar())}` : '—', excedido: true },
-    ];
+    const saldo = this.libretaOrigen()?.saldoDisponible ?? 0;
+    // Deducción: la cuenta principal recibe el total (su saldo sube).
+    const final = redondear(this.esDeduccion() ? saldo + this.totalAsignar() : saldo - this.totalAsignar());
+    return { actual: `${moneda} ${formatoImporte(saldo)}`, final: `${moneda} ${formatoImporte(final)}`, negativo: final < 0 };
   });
 
   /** Caso 6: al confirmar, el sistema rechazó la validación (p. ej. el saldo del origen cambió entre medio). */
@@ -730,13 +861,15 @@ Esta acción no se puede deshacer.`;
    * antiguos o si cambió un catálogo.
    */
   readonly inconsistenciasEntidad = computed(() =>
-    this.completaOrigen() ? validarAsignacion(this.datosAsignacion(), this.libretas(), true) : [],
+    // La periodicidad la completa el Validador: sus errores no son de la entidad.
+    this.completaOrigen() ? validarAsignacion(this.datosAsignacion(), this.libretas(), true).filter((e) => e.campo !== 'Período') : [],
   );
   /** Por qué «Validar» está deshabilitado (vacío: habilitado). Observar y Rechazar siguen disponibles. */
   readonly motivoNoValidar = computed(() => {
     if (!this.completaOrigen()) return '';
     if (this.inconsistenciasEntidad().length) return 'El formato tiene inconsistencias de la entidad: obsérvelo.';
     if (!this.origen()) return 'Seleccione la cuenta de origen para validar.';
+    if (!this.periodicidadCompleta()) return 'Complete el período para validar.';
     if (this.excedido()) return 'El saldo de la cuenta de origen no cubre el Total a asignar.';
     return '';
   });
@@ -746,12 +879,11 @@ Esta acción no se puede deshacer.`;
    */
   /** Modal del validador: la cuenta de origen, sola y en negrita, y lo que pasa después. */
   readonly destacadoAprobar = computed(() =>
-    this.esValidador() && this.origen() ? `${this.origen()} - ${this.libretaOrigen()?.descripcion ?? ''}` : '',
+    this.esValidador() && this.origen() ? `${this.origen()} - ${this.libretaOrigen()?.descripcion ?? ''}\nPeríodo: ${textoPeriodo(this.periodicidad())}` : '',
   );
-  readonly notaAprobar = computed(() =>
-    '',
-  );
-  readonly avisoOrigen = computed((): { tone: 'info' | 'error'; title: string; description: string; seccion?: string; intermedio?: string; destacado?: string; despues?: string } | null => {
+  /** Y la periodicidad que confirma o corrige (2026-12-17). */
+  readonly notaAprobar = computed(() => '');
+  readonly avisoOrigen = computed((): { tone: 'info' | 'error'; title: string; description: string; seccion?: string; intermedio?: string; destacado?: string; despues?: string; resaltado?: string; cierre?: string } | null => {
     if (!this.completaOrigen()) return null;
     const moneda = SIMBOLO[this.cuentaElegida()?.moneda ?? 'PEN'] ?? '';
     const total = `${moneda} ${formatoImporte(this.totalAsignar())}`;
@@ -769,12 +901,36 @@ Esta acción no se puede deshacer.`;
     if (!this.origen()) {
       return {
         tone: 'info',
-        title: 'Falta la cuenta de origen',
-        description: 'Seleccione la cuenta de origen de la DGTP en ',
+        title: 'Complete estos datos para validar el formato',
+        description: 'Elija la cuenta de origen de la DGTP en ',
         seccion: '«Cuentas de origen - Débito»',
-        intermedio: '. Debe tener saldo suficiente para cubrir el Total a asignar (',
+        intermedio: '; su saldo debe cubrir el Total a asignar (',
         destacado: total,
-        despues: '). Al validar se graba la cuenta de origen.',
+        despues: '). Luego revise la ',
+        resaltado: 'período',
+        cierre: ' que propuso la entidad y ajústelo si hace falta. Los dos datos se guardan al validar.',
+      };
+    }
+    if (!this.periodicidadCompleta()) {
+      return {
+        tone: 'info',
+        title: 'Revise el período para validar el formato',
+        description: 'La entidad propuso un período. Confírmelo o ajústelo en ',
+        seccion: '«Período»',
+        despues: '; se guarda al validar, junto con la cuenta de origen.',
+      };
+    }
+    if (!this.excedido() && this.origen()) {
+      return {
+        tone: 'info',
+        title: 'Revise los datos antes de validar',
+        description: 'Revise lo que registró la entidad. Puede cambiar la cuenta de registro en ',
+        seccion: '«Cuentas de origen - Débito»',
+        intermedio: ', el ',
+        destacado: 'período',
+        despues: ' y los ',
+        resaltado: 'importes a asignar',
+        cierre: '. Se guardan al validar; si un dato de la entidad no corresponde, observe el formato.',
       };
     }
     if (this.excedido()) {
@@ -794,6 +950,8 @@ Esta acción no se puede deshacer.`;
 
   private readonly datosAsignacion = computed((): AsignacionDatos => ({
     cuentaBancaria: this.cuentaBancaria(),
+    tipoDestino: this.tipoDestino() || null,
+    fuenteFinanciamiento: this.fuenteFinanciamiento(),
     periodicidad: this.periodicidad(),
     movimientos: this.movimientos(),
     asignaciones: this.asignacionesConImporte(),
@@ -810,19 +968,16 @@ Esta acción no se puede deshacer.`;
   );
 
   /** Para grabar: cuenta, tipo de periodicidad y al menos un destino con importe. El resto, al verificar. */
-  private readonly formularioCompleto = computed(
-    () =>
-      !!this.cuentaElegida() && !!this.tipoPeriodicidad() && this.movimientos().length > 0
-      && (!this.motivo().trim() || cumpleMinimoTextoLibre(this.motivo())),
-  );
+  /**
+   * Regla transversal (2026-12-17): Grabar guarda lo que haya desde que se elige la cuenta bancaria (con cambios al
+   * editar); Verificar, habilitado siempre en Elaborado u Observado, valida todo lo que falte o sea inconsistente.
+   */
+  private readonly datosMinimos = computed(() => !!this.cuentaElegida());
+  readonly motivoNoGrabar = computed(() => (this.datosMinimos() ? null : 'Seleccione la cuenta bancaria.'));
 
-  readonly verificarDeshabilitado = computed(() => {
-    if (this.cargando() || this.saving()) return true;
-    if (this.editando()) return !this.formularioCompleto();
-    return !this.puedeVerificar();
-  });
+  readonly verificarDeshabilitado = computed(() => this.cargando() || this.saving() || !this.puedeVerificar());
 
-  readonly formValido = computed(() => !this.soloLectura() && this.formularioCompleto() && this.hayCambios());
+  readonly formValido = computed(() => !this.soloLectura() && this.datosMinimos() && this.hayCambios());
 
   // ── Historial y trazabilidad ──────────────────────────────────────
   private readonly fuentesHistorial = computed<HistorialSource[]>(() =>
@@ -852,18 +1007,22 @@ Esta acción no se puede deshacer.`;
     if (!this.requiereValidacion() || !this.origenGuardado()) return null;
     const h = [...(this.solicitud()?.historialEstados ?? [])].reverse().find((x) => x.estadoNuevo === 'VALIDADO');
     if (!h) return null;
-    const nombre = h.creador ? `${h.creador.nombres} ${h.creador.apellidoPaterno}`.trim() : 'Validador DGTP';
-    return { nombre, fecha: new Date(h.createdAt).toLocaleString('es-PE') };
+    const nombre = h.creador ? `${h.creador.nombres} ${h.creador.apellidoPaterno}`.trim() : 'Evaluador DGTP';
+    return { nombre, fecha: formatFechaHora(h.createdAt) };
   });
   readonly ayudaOrigenAbierta = signal(false);
 
   readonly trazabilidad = computed<ActionTrackerSummary[]>(() => {
     const historial = this.solicitud()?.historialEstados ?? [];
-    const ultimo = (estado: string) => [...historial].reverse().find((h) => h.estadoNuevo === estado);
+    // Tras una observación el ciclo se reinicia (2026-12-18): Verificado, Validado, Aprobado y Rechazado solo cuentan si
+    // ocurrieron después de la última observación; las firmas anteriores quedan en el historial.
+    const corte = historial.map((h) => h.estadoNuevo).lastIndexOf('OBSERVADO');
+    const ultimo = (estado: string) =>
+      [...(estado === 'ELABORADO' ? historial : historial.slice(corte + 1))].reverse().find((h) => h.estadoNuevo === estado);
     const quien = (estado: string, label: string): ActionTrackerSummary => {
       const h = ultimo(estado);
       const nombre = h?.creador ? `${h.creador.nombres} ${h.creador.apellidoPaterno} ${h.creador.apellidoMaterno}`.trim() : '';
-      return { label, actionBy: nombre.toUpperCase(), date: h ? new Date(h.createdAt).toLocaleString('es-PE') : '' };
+      return { label, actionBy: nombre.toUpperCase(), date: h ? formatFechaHora(h.createdAt) : '' };
     };
     // La trazabilidad muestra las firmas del flujo: observar no es una firma (queda en el historial), así que el último
     // paso es siempre la aprobación, vacía hasta que ocurra; solo un rechazo la reemplaza.
@@ -923,6 +1082,11 @@ Esta acción no se puede deshacer.`;
     if (valor === this.tipoPeriodicidad()) return;
     // El mes y el semestre elegidos se conservan aunque se oculten: solo se graban si el tipo los pide.
     this.tipoPeriodicidad.set(valor as TipoPeriodicidad);
+    // Valores actuales preseleccionados (2026-12-21): año, mes y semestre en curso, solo si aún no hay uno; se pueden cambiar.
+    const hoy = new Date();
+    if (this.anio() === null) this.anio.set(ANIO_ACTUAL);
+    if (this.pideMes() && this.mesAsignacion() === null) this.mesAsignacion.set(hoy.getMonth() + 1);
+    if (this.pideSemestre() && this.semestre() === null) this.semestre.set(hoy.getMonth() < 6 ? 1 : 2);
   }
 
   numero(valor: string | number | string[]): number | null {
@@ -974,7 +1138,22 @@ Esta acción no se puede deshacer.`;
   }
 
   /** Etiquetas de los filtros aplicados, bajo el buscador del panel. */
-  readonly etiquetasFiltrosLibreta = computed(() => etiquetasDeFiltros(this.filtrosLibreta()));
+  // La Entidad ya se ve en su filtro rápido: no se repite como etiqueta (2026-12-18).
+  readonly etiquetasFiltrosLibreta = computed(() => etiquetasDeFiltros({ ...this.filtrosLibreta(), beneficiario: '' }));
+
+  /** Filtro rápido de destino: Entidad administradora del ingreso; nombre arriba y código debajo. */
+  readonly opcionesEntidadAdministradora = computed((): FilterPillOption[] =>
+    opcionesFiltro(this.libretasPanel().map((l) => l.idCorrelativo), this.filtrosLibreta(), 'beneficiario').map((o) => {
+      const [cod, ...nombre] = String(o.value).split(' - ');
+      return { value: String(o.value), label: nombre.join(' - ') || String(o.value), descripcion: nombre.length ? cod : undefined };
+    }),
+  );
+
+  elegirEntidadAdministradora(valor: string): void {
+    this.filtrosLibreta.update((f) => ({ ...f, beneficiario: valor ?? '' }));
+    this.filtrosEnEdicion.update((f) => ({ ...f, beneficiario: valor ?? '' }));
+    this.paginaLibretas.set(1);
+  }
 
   /** × de una etiqueta: quita ese filtro (y los que dependen de él) de lo aplicado y del formulario. */
   quitarFiltroLibreta(campo: string): void {
@@ -1134,6 +1313,11 @@ Esta acción no se puede deshacer.`;
     this.asignaciones.update((a) => a.map((x) => (x.destino === destino ? { ...x, importe } : x)));
   }
 
+  /** Tooltip del contador de la tarjeta de origen: «2 cuentas de destino» (2026-12-21). */
+  textoContadorDestinos(n: number): string {
+    return `${n} ${n === 1 ? 'cuenta' : 'cuentas'} de ${this.esDeduccion() ? 'origen' : 'destino'}`;
+  }
+
   cantidadDestinos(n: number): string {
     return `${n} ${n === 1 ? 'destino' : 'destinos'}`;
   }
@@ -1216,7 +1400,7 @@ Esta acción no se puede deshacer.`;
   }
 
   private verificar(): void {
-    const errores = validarAsignacion(this.datosAsignacion(), this.libretas(), this.sinOrigen());
+    const errores = [...validarAsignacion(this.datosAsignacion(), this.libretas(), this.sinOrigen()), ...this.errorMotivo()];
     if (errores.length) {
       this.saving.set(false);
       if (this.solicitudId) this.cargar(this.solicitudId);
@@ -1255,7 +1439,7 @@ Esta acción no se puede deshacer.`;
   readonly tituloAprobar = computed(() => (this.esValidador() ? '¿Validar solicitud?' : '¿Autorizar asignación?'));
   readonly descripcionAprobar = computed(() =>
     this.esValidador()
-      ? 'Se validará la solicitud con la cuenta de origen seleccionada:'
+      ? 'Se validará la solicitud con la cuenta de origen y el período:'
       : 'La solicitud será aprobada.',
   );
 
@@ -1268,11 +1452,13 @@ Esta acción no se puede deshacer.`;
     if (this.esValidador()) {
       const numero = this.numeroDocumento();
       const origenAsignacion = this.origen();
+      const periodicidad = this.periodicidad();
+      const importesAsignacion = this.asignaciones().map((a) => ({ destino: a.destino, importe: a.importe }));
       const id = this.solicitudId;
       if (!id) return;
       this.saving.set(true);
       this.errorValidacion.set('');
-      this.solicitudesApi.cambiarEstado(id, { estadoNuevo: 'VALIDADO', origenAsignacion }).subscribe({
+      this.solicitudesApi.cambiarEstado(id, { estadoNuevo: 'VALIDADO', origenAsignacion, periodicidad, importesAsignacion }).subscribe({
         next: () => {
           this.mostrarAviso('custom');
           this.avisoMensaje.set(`El formato de Asignación Financiera N° ${numero} ha sido validado y remitido correctamente a la DGTP.`);
@@ -1289,6 +1475,7 @@ Esta acción no se puede deshacer.`;
       return;
     }
     const numero = this.numeroDocumento();
+    // Aviso simple: el resultado del procesamiento se notifica al Creador (2026-12-18).
     this.accion((id) => this.solicitudesFacade.aprobar(id), 'custom', () =>
       this.avisoMensaje.set(`La Asignación Financiera N° ${numero} ha sido aprobada.`),
     );
@@ -1320,6 +1507,14 @@ Esta acción no se puede deshacer.`;
     });
   }
 
+  /** El motivo es opcional; si se escribe, Verificar exige el mínimo de caracteres. */
+  private errorMotivo(): ErrorTraslado[] {
+    const texto = this.motivo().trim();
+    return texto && !cumpleMinimoTextoLibre(texto)
+      ? [{ campo: 'Motivo de la asignación', valor: texto, motivo: `Escriba al menos ${MIN_CARACTERES_TEXTO_LIBRE} caracteres.`, regla: 'El texto libre tiene contenido real.' }]
+      : [];
+  }
+
   private mostrarErrores(errores: ErrorTraslado[]): void {
     this.errores.set(errores);
     this.panelErroresAbierto.set(true);
@@ -1346,10 +1541,50 @@ Esta acción no se puede deshacer.`;
         this.editando.set(false);
         this.fotoEdicion.set(null);
         this.restaurarFormulario(s);
+        this.cargarFechaAsignacion(s.id, s.estado);
         this.cargando.set(false);
         this.saving.set(false);
       },
       error: () => { this.cargando.set(false); this.saving.set(false); },
+    });
+  }
+
+  /**
+   * Fecha de asignación (2026-12-17): solo aprobado, la fecha de registro de la asignación (cuando se aprobó). Duda 103:
+   * confirmar si es esa o una fecha de procesamiento.
+   */
+  readonly fechaAsignacion = signal<string | null>(null);
+  /** Aprobado: total asignado (suma de los destinos) y estado de procesamiento simulado (propuesta 2026-12-18). */
+  readonly importeAsignado = signal<string | null>(null);
+  readonly procesamientoAsignacion = signal<string | null>(null);
+  readonly motivoProcesamiento = signal<string | null>(null);
+  readonly tonoProcesamiento: Record<string, StatusTagTone> = { Pendiente: 'warning', Registrado: 'default', Procesado: 'success', Rechazado: 'danger' };
+  private sondeoRegistro?: ReturnType<typeof setTimeout>;
+  ngOnDestroy(): void {
+    clearTimeout(this.sondeoRegistro);
+  }
+  private cargarFechaAsignacion(documentoId: string, estado: string, sondeo = false): void {
+    clearTimeout(this.sondeoRegistro);
+    if (!sondeo) {
+      this.fechaAsignacion.set(null);
+      this.importeAsignado.set(null);
+      this.procesamientoAsignacion.set(null);
+      this.motivoProcesamiento.set(null);
+    }
+    if (estado !== 'APROBADO') return;
+    this.asignacionesApi.listarRegistros().subscribe({
+      next: (rs) => {
+        const r = rs.find((x) => x.documentoId === documentoId);
+        this.fechaAsignacion.set(r ? formatFechaHora(r.fechaRegistro) : '—');
+        const total = r ? r.movimientos.filter((m) => m.naturaleza === 'Crédito').reduce((s, m) => s + m.importe, 0) : 0;
+        this.importeAsignado.set(r ? `${SIMBOLO[r.moneda] ?? ''} ${formatoImporte(total)}`.trim() : '—');
+        this.procesamientoAsignacion.set(r?.procesamiento ?? null);
+        this.motivoProcesamiento.set(r?.procesamiento === 'Rechazado' && r.descripcionError ? `${r.codigoError ?? ''} - ${r.descripcionError}` : null);
+        // Mientras no termina el procesamiento, se vuelve a consultar cada 2 s (2026-12-18).
+        if (r && (r.procesamiento === 'Pendiente' || r.procesamiento === 'Registrado') && this.solicitudId === documentoId) {
+          this.sondeoRegistro = setTimeout(() => this.cargarFechaAsignacion(documentoId, estado, true), 2000);
+        }
+      },
     });
   }
 
@@ -1360,9 +1595,23 @@ Esta acción no se puede deshacer.`;
     this.trasladosApi.listarLibretas(numero).subscribe({
       // Todas las cuentas, también las de las entidades (recaudación). Como no tienen fuente ni subfuente, con una de
       // ellas como origen los destinos son las demás cuentas de entidades (RN-2017: misma fuente y subfuente).
-      next: (libretas) => { this.libretas.set(libretas); this.estadoLibretas.set(estadoAlPedir); this.cargandoLibretas.set(false); },
+      next: (libretas) => { this.libretas.set(libretas); this.estadoLibretas.set(estadoAlPedir); this.cargandoLibretas.set(false); this.aplicarOrigenPorDefecto(); },
       error: () => this.cargandoLibretas.set(false),
     });
+  }
+
+  /**
+   * Origen por defecto (propuesta, 2026-12-21): la cuenta «TESORO PUBLICO» (ID 0000000010) si la cuenta bancaria la
+   * tiene. Para quien elige el origen (creador DGTP, entidad o UE, o validador) y si el documento no trae uno grabado.
+   */
+  private aplicarOrigenPorDefecto(): void {
+    if (this.origen() || (this.soloLectura() && !this.completaOrigen()) || this.origenGuardado()) return;
+    if (this.libretas().some((l) => l.idCorrelativo === ORIGEN_POR_DEFECTO)) {
+      // En un documento nuevo sin cambios, los valores por defecto no cuentan como cambios por grabar.
+      const intacto = this.estado() === 'NUEVO' && this.fotoActual() === this.fotoNueva;
+      this.origen.set(ORIGEN_POR_DEFECTO);
+      if (intacto) this.fotoNueva = this.fotoActual();
+    }
   }
 
   private restaurarFormulario(s: SolicitudResponse | null): void {
@@ -1370,15 +1619,18 @@ Esta acción no se puede deshacer.`;
     const cuenta = d?.cuentaBancaria ?? '';
     if (cuenta !== this.cuentaBancaria() || !this.libretas().length) this.cargarLibretas(cuenta);
     this.cuentaBancaria.set(cuenta);
+    this.tipoDestino.set(d ? d.tipoDestino ?? 'AF' : '');
+    this.fuenteFinanciamiento.set(d?.fuenteFinanciamiento ?? null);
     const p = d?.periodicidad;
-    this.tipoPeriodicidad.set(p?.tipo ?? '');
+    // Período (2026-12-21): solo Año y Mes; sin «Tipo de período», siempre mensual. Nuevo: año y mes actuales.
+    this.tipoPeriodicidad.set(p?.tipo ?? 'mensual');
     this.anio.set(p?.anio || null);
-    // Documento nuevo: el mes actual; uno grabado conserva el suyo.
     this.mesAsignacion.set(p?.mesAsignacion ?? null);
     this.semestre.set(p?.semestre ?? null);
     const pares = d?.asignaciones ?? [];
     this.origen.set(pares[0]?.origen ?? d?.movimientos.find((m) => m.naturaleza === 'Débito')?.idCorrelativo ?? '');
     this.asignaciones.set(pares.map((a) => ({ ...a })));
+    this.aplicarOrigenPorDefecto();
     this.clasificadoresIngreso.set(d?.clasificadoresIngreso ?? []);
     this.tarjetaAbierta.set(true);
     this.motivo.set((s?.asuntoMotivo ?? '').replace(/^\[[^\]]*\]\s*/, ''));
