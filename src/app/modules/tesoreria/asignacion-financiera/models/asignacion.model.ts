@@ -1,3 +1,5 @@
+import { esDeFuenteDelConcepto } from '../utils/clasificacion-cuentas.util';
+import { conceptoPorId, fuenteDeConcepto } from './catalogo-conceptos.data';
 import { clasificadorIngresoPorCodigo } from './clasificador-ingresos.data';
 import { redondear, type MonedaSaldo } from '../../saldos-iniciales/models/saldo-inicial.model';
 import {
@@ -79,29 +81,28 @@ export function textoPeriodo(p: Periodicidad | null | undefined): string {
   return partes.join(' · ');
 }
 
+/** Año escrito a mano (2026-12-28): cuatro dígitos. */
+export const anioValido = (anio: number | null | undefined): boolean => !!anio && anio >= 1000 && anio <= 9999;
+
 /** Lo que el creador registra en el documento. */
 /** Tipo de destino (propuesta 2026-12-21): Asignación (AF, crédito) o Deducción (DD, débito; lógica por definir). */
 export type TipoDestino = 'AF' | 'DD';
 export const NOMBRE_TIPO_DESTINO: Record<TipoDestino, string> = { AF: 'Asignación', DD: 'Deducción' };
-/** Movimiento interno de cada tipo (Deducción: AF0002, definido el 2026-12-21). */
+/** Movimiento interno de cada tipo (Deducción: AF0002, definido el 2026-12-21). Naturaleza Crédito/Débito en los dos (2026-12-28). */
 export const MOVIMIENTO_INTERNO_DESTINO: Record<TipoDestino, { codigo: string; denominacion: string; naturaleza: string; sigla: string }> = {
-  AF: { codigo: 'AF0001', denominacion: 'ASIGNACIÓN FINANCIERA', naturaleza: 'CRÉDITO', sigla: 'AF' },
-  DD: { codigo: 'AF0002', denominacion: 'ASIGNACIÓN FINANCIERA - DEDUCCIÓN', naturaleza: 'CRÉDITO', sigla: 'AF' },
+  AF: { codigo: 'AF0001', denominacion: 'ASIGNACIÓN FINANCIERA', naturaleza: 'CRÉDITO/DÉBITO', sigla: 'AF' },
+  DD: { codigo: 'AF0002', denominacion: 'ASIGNACIÓN FINANCIERA - DEDUCCIÓN', naturaleza: 'CRÉDITO/DÉBITO', sigla: 'AF' },
 };
-
-export interface FuenteFinanciamiento {
-  fuente: string;
-  subfuente: string;
-  concepto: string;
-}
 
 export interface AsignacionDatos {
   cuentaBancaria: string;
-  /** Fuente de financiamiento (propuesta 2026-12-21): solo un dato del documento; una sola. */
-  fuenteFinanciamiento?: FuenteFinanciamiento | null;
+  /** ID del concepto en el catálogo (2026-12-27): determina la fuente y la sub fuente, que limitan las cuentas de la lista (2026-12-28). */
+  concepto?: string | null;
   /** Tipo de destino (propuesta 2026-12-21; los documentos antiguos no lo traen: Asignación). */
   tipoDestino?: TipoDestino | null;
   periodicidad: Periodicidad | null;
+  /** Cuenta principal elegida: se guarda aparte para no perderla en un borrador sin destinos (2026-12-27). */
+  origen?: string;
   /** Resumen por cuenta: un débito (el origen) y un crédito por destino. */
   movimientos: MovimientoTraslado[];
   /** Pares origen → destino con su importe. */
@@ -125,6 +126,8 @@ export interface AsignacionRegistro {
   documentoId: string;
   numeroDocumento: string;
   fechaRegistro: string;
+  /** Fecha de asignación: cuándo el documento pasó por primera vez a Elaborado (2026-12-28). */
+  fechaAsignacion?: string;
   /** Procesamiento simulado como en Traslado (propuesta 2026-12-18; el MFD de Asignación no lo define). */
   procesamiento?: 'Pendiente' | 'Registrado' | 'Procesado' | 'Rechazado';
   procesamientoEn?: string;
@@ -163,7 +166,7 @@ export function movimientosAsignacion(origen: string, asignaciones: AsignacionTr
 export function validarAsignacion(d: AsignacionDatos | null | undefined, libretas: LibretaSaldo[], sinOrigen = false): ErrorTraslado[] {
   if (sinOrigen) return [...validarDestinos(d, libretas), ...validarComunes(d)];
   // El tipo de traslado y el período AAAA-MM son del traslado: la asignación usa su periodicidad.
-  const errores = validarTraslado(d, libretas).filter((e) => e.campo !== 'Tipo de traslado' && e.campo !== 'Período' && !e.regla.includes('ID correlativo hasta')).map((e) =>
+  const errores = validarTraslado(d, libretas).filter((e) => e.campo !== 'Tipo de traslado' && e.campo !== 'Modalidad' && e.campo !== 'Período' && !e.regla.includes('ID correlativo hasta')).map((e) =>
     e.campo === 'Cuentas de origen y destino'
       ? { ...e, motivo: 'Elija la cuenta de origen y al menos una de destino.', regla: 'La asignación tiene un origen y al menos un destino.' }
       : e,
@@ -210,17 +213,33 @@ function validarComunes(d: AsignacionDatos | null | undefined): ErrorTraslado[] 
   if (!d.tipoDestino) {
     errores.push({ campo: 'Tipo de destino', valor: '--', motivo: 'Seleccione el tipo de destino.', regla: 'La asignación indica su tipo de destino: Asignación o Deducción (propuesta).' });
   }
+  const concepto = conceptoPorId(d.concepto);
+  if (!concepto) {
+    errores.push({ campo: 'Concepto financiero', valor: d.concepto || '--', motivo: 'Seleccione el concepto financiero.', regla: 'La asignación indica un concepto financiero del catálogo (propuesta).' });
+  }
+  if (concepto) {
+    // La lista son los destinos (crédito) o, en Deducción, los orígenes (débito); la cuenta principal no se limita.
+    const naturaleza = d.tipoDestino === 'DD' ? 'Débito' : 'Crédito';
+    for (const m of d.movimientos.filter((x) => x.naturaleza === naturaleza && !esDeFuenteDelConcepto(x.idCorrelativo, d.concepto))) {
+      errores.push({
+        campo: `Cuenta de registro ${m.idCorrelativo}`,
+        valor: m.idCorrelativo,
+        motivo: `No es de la fuente ${fuenteDeConcepto(concepto)}, la del concepto financiero.`,
+        regla: `Las cuentas de ${d.tipoDestino === 'DD' ? 'origen' : 'destino'} son de la fuente y sub fuente del concepto financiero.`,
+      });
+    }
+  }
   if (!(d.clasificadoresIngreso ?? []).some((c) => clasificadorIngresoPorCodigo(c))) {
     errores.push({ campo: 'Clasificador de ingresos', valor: '--', motivo: 'Seleccione al menos un clasificador de ingresos.', regla: 'La asignación indica uno o más clasificadores de ingresos (propuesta).' });
   }
   const p = d.periodicidad;
-  const completo = !!p && !!p.anio && (!pideMes(p.tipo) || !!p.mesAsignacion) && (!pideSemestre(p.tipo) || !!p.semestre);
+  const completo = !!p && anioValido(p.anio) && (!pideMes(p.tipo) || !!p.mesAsignacion) && (!pideSemestre(p.tipo) || !!p.semestre);
   if (!completo) {
     errores.push({
       campo: 'Período',
       valor: textoPeriodo(p),
-      motivo: 'Complete el tipo de período, el año y, si es Mensual, el mes.',
-      regla: 'La asignación indica su tipo de período y año; la Mensual, además, su mes.',
+      motivo: 'Indique el año (4 dígitos) y el mes.',
+      regla: 'La asignación indica su período: año y mes.',
     });
   }
   return errores;

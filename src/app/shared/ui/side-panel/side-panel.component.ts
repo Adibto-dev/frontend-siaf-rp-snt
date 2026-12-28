@@ -25,6 +25,8 @@ let siguienteId = 0;
  *   previa de un documento o un detalle con muchas columnas.
  * - `showNav` con el contenido de los filtros en un elemento con el atributo `sidePanelNav`, cuando ese contenido se
  *   filtra ahí mismo (emite `navConfirmed` y `navCanceled`).
+ * - `customFooter` con el pie en un elemento con el atributo `sidePanelFooter`, cuando Cancelar / Aceptar no sirven
+ *   (p. ej. un selector a la izquierda y un botón a la derecha); queda fijo, igual que el pie común.
  * - `showFooter` en false para un panel de solo lectura; `confirmDisabled` mientras falte algo para aceptar.
  * @evitar
  * - Para un formulario corto o un detalle breve: usar `siaf-side-nav`, de 420 px.
@@ -131,7 +133,11 @@ let siguienteId = 0;
             }
           </div>
 
-          @if (showFooter && !showNav) {
+          @if (customFooter && !showNav) {
+            <footer class="shrink-0 border-t border-[var(--sys-color-divider-default)] px-siaf-md py-siaf-sm" data-side-panel-pie>
+              <ng-content select="[sidePanelFooter]" />
+            </footer>
+          } @else if (showFooter && !showNav) {
             <footer class="flex shrink-0 items-center justify-end gap-siaf-xs px-siaf-md py-siaf-sm">
               <siaf-button variant="outline" (click)="cancelar()">{{ cancelLabel }}</siaf-button>
               <siaf-button variant="filled" [disabled]="confirmDisabled" (click)="confirmed.emit()">{{ confirmLabel }}</siaf-button>
@@ -154,6 +160,8 @@ export class SidePanelComponent implements OnChanges {
   @Input() showReturn = false;
   /** Pie Cancelar / Aceptar; con `showNav` no se muestra, como en el Figma. */
   @Input() showFooter = true;
+  /** Pie propio, con el contenido que lleva el atributo `sidePanelFooter`; reemplaza a Cancelar / Aceptar. */
+  @Input() customFooter = false;
   @Input() cancelLabel = 'Cancelar';
   @Input() confirmLabel = 'Aceptar';
   @Input() confirmDisabled = false;

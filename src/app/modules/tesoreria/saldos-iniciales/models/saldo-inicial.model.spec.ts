@@ -11,13 +11,17 @@ describe('saldo-inicial.model', () => {
     expect(tipoCambio('PEN', '2026-07-13')).toBe(1);
   });
 
-  it('hay dos cuentas bancarias del BCRP: la de soles con el poblado y la de dólares con sus 5 cuentas de registro', () => {
+  it('hay dos cuentas del BCRP (soles con el poblado y dólares con 5 cuentas) y dos del Banco de la Nación, con una cuenta de la DGTP cada una', () => {
     expect(CUENTAS_BANCARIAS.map((c) => [c.numero, c.moneda, c.entidadCodigo])).toEqual([
       ['11040103570200000000', 'PEN', '0001'],
       ['12073303572000000003', 'USD', '0001'],
+      ['00-000-299294', 'PEN', '0002'],
+      ['6000020328', 'USD', '0002'],
     ]);
+    expect(cuentasRegistroDe('00-000-299294').map((c) => c.idCorrelativo)).toEqual(['0000021154']);
+    expect(cuentasRegistroDe('6000020328').map((c) => c.idCorrelativo)).toEqual(['0000021155']);
     expect(cuentasRegistroDe('12073303572000000003').map((c) => c.idCorrelativo).sort()).toEqual(['0000090212', '0000090213', '0000090214', '0000090300', '0000090301']);
-    expect(cuentasRegistroDe('11040103570200000000').length + 5).toBe(CUENTAS_REGISTRO.length);
+    expect(cuentasRegistroDe('11040103570200000000').length + 5 + 2).toBe(CUENTAS_REGISTRO.length);
   });
 
   it('sin descripciones repetidas y el MEF en soles: 42 cuentas de la recaudación y 2 de fuente 2 (hoja DATA)', () => {

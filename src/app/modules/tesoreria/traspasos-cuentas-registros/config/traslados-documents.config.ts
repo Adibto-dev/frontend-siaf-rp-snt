@@ -34,27 +34,31 @@ const documentColumns: DocumentsRecordsColumn[] = [
 ];
 
 /**
- * Registros (Figma 2.10.6.6, nodo 1040:32141; sin Entidad; empieza por F. Operación y la cuenta de origen, 2026-12-11): una fila por cuenta de origen (débito) del traslado aprobado, con la
- * cuenta bancaria, el documento que lo creó y el importe trasladado (fijo a la derecha).
+ * Registros (definición del usuario, 2026-12-28): una fila por traslado aprobado, con su secuencia, la fecha de traslado,
+ * la cuenta principal (la de origen o, en «Por cuenta de destino», la de destino), la moneda, los estados, el documento
+ * que lo creó y el total. Las demás
+ * cuentas se ven en «Ver detalle del traslado»; el resto de datos queda en «más columnas».
  */
 const recordColumns: DocumentsRecordsColumn[] = [
-  { key: 'origenId', label: ABREVIATURAS.idCorrelativo.abreviatura, tooltip: ABREVIATURAS.idCorrelativo.termino, headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'min-w-[140px]', sinCorte: true },
-  { key: 'origenDescripcion', label: 'Descripción', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[380px] min-w-[380px]' },
-  { key: 'origenNumero', label: 'Número', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'min-w-[200px]', sinCorte: true },
+  { key: 'secuencia', label: ABREVIATURAS.secuencia.abreviatura, tooltip: ABREVIATURAS.secuencia.termino, visibility: 'visible', group: 'default', widthClass: 'w-[100px]' },
   { key: 'fechaTraslado', label: ABREVIATURAS.fechaTraslado.abreviatura, tooltip: ABREVIATURAS.fechaTraslado.termino, visibility: 'visible', group: 'default', widthClass: 'w-[130px]' },
+  { key: 'cuentaDescripcion', label: 'Descripción', visibility: 'visible', group: 'default', widthClass: 'w-[380px] min-w-[300px]' },
+  { key: 'moneda', label: 'Moneda', visibility: 'visible', group: 'default', widthClass: 'w-[100px]' },
   { key: 'procesamiento', label: 'Estado de procesamiento', visibility: 'visible', group: 'default', widthClass: 'w-[160px]', kind: 'status-tag',
     tones: { Pendiente: 'warning', Registrado: 'default', Procesado: 'success', Rechazado: 'danger' } },
-  { key: 'cuentaBancaria', label: 'Número', headerGroup: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[220px]' },
-  { key: 'moneda', label: 'Moneda', headerGroup: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[100px]' },
-  { key: 'status', label: 'Estado de registro', visibility: 'visible', group: 'default', widthClass: 'w-[120px]', kind: 'record-status' },
+  { key: 'status', label: 'Estado de registro', visibility: 'visible', group: 'default', widthClass: 'w-[140px]', kind: 'record-status' },
   { key: 'number', label: 'Número', headerGroup: 'Documentos', visibility: 'visible', group: 'default', widthClass: 'min-w-[240px]', kind: 'document-link', sinCorte: true },
   { key: 'descripcionDocumento', label: 'Descripción', headerGroup: 'Documentos', visibility: 'visible', group: 'default', widthClass: 'w-[320px] min-w-[320px]' },
-  { key: 'secuencia', label: ABREVIATURAS.secuencia.abreviatura, tooltip: ABREVIATURAS.secuencia.termino, visibility: 'hidden', group: 'more', widthClass: 'w-[100px]' },
-  { key: 'tipoTraslado', label: 'Tipo de traslado', visibility: 'hidden', group: 'more', widthClass: 'w-[260px]' },
+  { key: 'cuentaId', label: ABREVIATURAS.idCorrelativo.abreviatura, tooltip: ABREVIATURAS.idCorrelativo.termino, visibility: 'hidden', group: 'more', widthClass: 'min-w-[140px]', sinCorte: true },
+  { key: 'cuentaNumero', label: 'N.° de cuenta de registro', visibility: 'hidden', group: 'more', widthClass: 'min-w-[220px]', sinCorte: true },
+  { key: 'tipoTraslado', label: 'Tipo de traslado', visibility: 'hidden', group: 'more', widthClass: 'min-w-[140px]', sinCorte: true },
+  { key: 'modalidad', label: 'Modalidad', visibility: 'hidden', group: 'more', widthClass: 'w-[260px]' },
+  { key: 'fechaProcesamiento', label: ABREVIATURAS.fechaProcesamiento.abreviatura, tooltip: ABREVIATURAS.fechaProcesamiento.termino, visibility: 'hidden', group: 'more', widthClass: 'min-w-[160px]' },
+  { key: 'cuentaBancaria', label: 'Cuenta bancaria', visibility: 'hidden', group: 'more', widthClass: 'w-[220px]' },
   { key: 'denominacion', label: 'Denominación', visibility: 'hidden', group: 'more', widthClass: 'w-[260px]' },
   // Fijas a la derecha, junto a las acciones, al desplazar la tabla (van al final por eso).
-  { key: 'importeCuenta', label: ABREVIATURAS.importeCuenta.abreviatura, tooltip: ABREVIATURAS.importeCuenta.termino, headerGroup: ABREVIATURAS.importeDebitar.abreviatura, headerGroupTooltip: ABREVIATURAS.importeDebitar.termino, visibility: 'visible', group: 'default', widthClass: 'w-[160px]', align: 'right', stickyRight: true },
-  { key: 'importeNacional', label: ABREVIATURAS.importeNacional.abreviatura, tooltip: ABREVIATURAS.importeNacional.termino, headerGroup: ABREVIATURAS.importeDebitar.abreviatura, headerGroupTooltip: ABREVIATURAS.importeDebitar.termino, visibility: 'hidden', group: 'more', widthClass: 'w-[160px]', align: 'right', stickyRight: true },
+  { key: 'importeNacional', label: ABREVIATURAS.importeNacional.abreviatura, tooltip: ABREVIATURAS.importeNacional.termino, visibility: 'hidden', group: 'more', widthClass: 'w-[160px]', align: 'right', stickyRight: true },
+  { key: 'importeCuenta', label: ABREVIATURAS.importeDebitar.abreviatura, tooltip: ABREVIATURAS.importeDebitar.termino, visibility: 'visible', group: 'default', widthClass: 'w-[170px]', align: 'right', stickyRight: true },
 ];
 
 const fieldsMenuOptions: DocumentsRecordsMenuOption[] = [
@@ -97,8 +101,8 @@ export const TRASLADOS_DOCUMENTS_CONFIG: DocumentsRecordsConfig = {
   documentColumns,
   recordColumns,
   documentTableMinWidthClass: 'min-w-[1800px]',
-  recordTableMinWidthClass: 'min-w-[1900px]',
-  recordTrackKey: 'filaId',
+  recordTableMinWidthClass: 'min-w-[1700px]',
+  recordTrackKey: 'recordId',
   // Ícono del Figma antes del historial: las cuentas de origen y destino del traslado.
   recordRowActions: [{ id: ACCION_VER_CUENTAS, icon: 'account_tree', label: 'Ver detalle del traslado' }],
   recordHistoryDocumentLabel: NOMBRE_DOCUMENTO,
@@ -119,9 +123,12 @@ export const TRASLADOS_DOCUMENTS_CONFIG: DocumentsRecordsConfig = {
   recordFilterCampoOptions: [
     { label: 'Cuenta bancaria', value: 'cuentaBancaria' },
     { label: 'Tipo de traslado', value: 'tipoTraslado' },
+    { label: 'Modalidad', value: 'modalidad' },
     { label: 'Moneda', value: 'moneda' },
   ],
   recordFilterValorOptions: [
+    { label: 'Traslado', value: 'Traslado' },
+    { label: 'Devolución', value: 'Devolución' },
     { label: 'Por cuenta de registro de origen', value: 'Por cuenta de registro de origen' },
     { label: 'Por cuenta de registro de destino', value: 'Por cuenta de registro de destino' },
     { label: 'PEN', value: 'PEN' },

@@ -66,7 +66,7 @@ import {
 import { fechaElaboracion, formatFechaHora } from '../../../../../shared/utils/fecha.util';
 import { crearSnapshotFormulario, hayCambiosRespectoAlSnapshot } from '../../../../../shared/utils/form-snapshot.util';
 import { MIN_CARACTERES_TEXTO_LIBRE, cumpleMinimoTextoLibre } from '../../../../../shared/utils/texto-libre.util';
-import { CUENTAS_BANCARIAS, CUENTA_DEMOSTRACION, conSaldoPrevio, cuentasRegistroDe, cuentaPorNumero, entidadPorCodigo, formatoImporte, redondear } from '../../../saldos-iniciales/models/saldo-inicial.model';
+import { CUENTAS_BANCARIAS, CUENTA_DEMOSTRACION, CUENTA_SOLES, conSaldoPrevio, cuentasRegistroDe, cuentaPorNumero, entidadPorCodigo, formatoImporte, redondear } from '../../../saldos-iniciales/models/saldo-inicial.model';
 import { TrasladosApiService } from '../../api/traslados-api.service';
 import { PROCESS_ID, PROCESS_ROUTE, REQUEST_SEGMENT } from '../../config/traslados.rutas';
 import {
@@ -75,6 +75,8 @@ import {
   ErrorTraslado,
   FormaSeleccion,
   MOVIMIENTO_INTERNO,
+  NOMBRE_TIPO_MOVIMIENTO,
+  type TipoMovimiento,
   NOMBRE_TIPO_TRASLADO,
   TipoTraslado,
   LibretaSaldo,
@@ -87,6 +89,8 @@ import {
   TrasladoRegistro,
   EstadoProcesamientoTraslado,
   anioMesDePeriodo,
+  ERROR_ANIO,
+  PATRON_ANIO,
   cuentaPermitidaEnTraslado,
 } from '../../models/traslado.model';
 import { StatusTagComponent, type StatusTagTone } from '../../../../../shared/ui/status-tag/status-tag.component';
@@ -216,24 +220,63 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
   readonly formatoImporte = formatoImporte;
 
   /** Movimiento interno del traslado (RN-1047): automático y no editable. */
-  readonly movimientoInterno: SummaryCardField[] = [
-    { label: 'Código', value: MOVIMIENTO_INTERNO.codigo },
-    { label: 'Denominación', value: MOVIMIENTO_INTERNO.descripcion },
-    { label: 'Sigla', value: MOVIMIENTO_INTERNO.sigla },
-  ];
+  readonly movimientoInterno = computed((): SummaryCardField[] => {
+    const t = this.tipoMovimiento();
+    if (!t) return [];
+    const m = MOVIMIENTO_INTERNO[t];
+    return [
+      { label: 'Código', value: m.codigo, compact: true },
+      { label: 'Denominación', value: m.denominacion },
+      { label: 'Naturaleza del movimiento', value: m.naturaleza, compact: true },
+      { label: 'Sigla', value: m.sigla, compact: true },
+    ];
+  });
 
-  /** Período AAAA-MM: sin campo en el formulario; un documento nuevo toma el mes de registro y uno grabado conserva el suyo. */
-  readonly periodo = signal(periodoActual());
+  // ── Tipo de traslado (propuesta 2026-12-26): Traslado o Devolución; define el movimiento interno. ──
+  readonly tipoMovimiento = signal<TipoMovimiento | ''>('');
+  readonly nombreTipoMovimiento = computed(() => {
+    const t = this.tipoMovimiento();
+    return t ? NOMBRE_TIPO_MOVIMIENTO[t] : '';
+  });
+  readonly opcionesTipoMovimiento: TextFieldOption[] = [
+    { label: NOMBRE_TIPO_MOVIMIENTO.traslado, value: 'traslado' },
+    { label: NOMBRE_TIPO_MOVIMIENTO.devolucion, value: 'devolucion' },
+  ];
+  /** Cambia al cancelar: vuelve a crear el combo para que muestre el tipo anterior. */
+  readonly claveTipoMovimiento = signal(0);
+
+  /**
+   * La primera vez desbloquea las secciones y carga los valores por defecto (cuenta en soles, período en curso y «Por
+   * cuenta de registro de destino»). Cambiarlo con cuentas cargadas pide confirmación.
+   */
+  elegirTipoMovimiento(evento: string | number | string[]): void {
+    const valor = this.asTexto(evento) as TipoMovimiento;
+    const anterior = this.tipoMovimiento();
+    if (!valor || valor === anterior) return;
+    if (anterior && this.principales().length > 0) {
+      this.cambioPendiente.set({ tipo: 'movimiento', movimiento: valor });
+      return;
+    }
+    this.tipoMovimiento.set(valor);
+    if (anterior) return;
+    if (!this.forma()) this.forma.set('destino');
+    if (!this.periodo()) this.periodo.set(periodoActual());
+    if (!this.cuentaBancaria()) this.elegirCuenta(CUENTA_SOLES);
+  }
+
+  /** Período AAAA-MM: un documento nuevo toma el mes en curso al elegir el tipo de traslado; uno grabado conserva el suyo. */
+  readonly periodo = signal('');
   readonly anioMes = computed(() => anioMesDePeriodo(this.periodo(), this.solicitud()?.createdAt ?? ''));
-  /** Período editable (2026-12-21): año (el anterior y el actual) y mes; viene con el mes en curso. */
-  readonly opcionesAnioPeriodo: TextFieldOption[] = [new Date().getFullYear() - 1, new Date().getFullYear()].map((a) => ({ label: String(a), value: String(a) }));
+  /** Período editable: el año se escribe (2026-12-28) y el mes se elige; vienen con el año y el mes en curso. */
   readonly opcionesMesPeriodo: TextFieldOption[] = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'].map((m, i) => ({ label: m, value: String(i + 1) }));
-  readonly anioPeriodo = computed(() => this.periodo().slice(0, 4));
-  readonly mesPeriodo = computed(() => String(Number(this.periodo().slice(5, 7)) || ''));
+  readonly anioPeriodo = computed(() => this.periodo().split('-')[0]);
+  readonly errorAnio = computed(() => (this.tipoMovimiento() && !PATRON_ANIO.test(this.anioPeriodo()) ? ERROR_ANIO : ''));
+  readonly mesPeriodo = computed(() => String(Number(this.periodo().split('-')[1]) || ''));
   cambiarPeriodo(anio: string | number | string[] | null, mes: string | number | string[] | null): void {
     const a = anio === null ? this.anioPeriodo() : String(Array.isArray(anio) ? anio[0] ?? '' : anio);
     const m = mes === null ? this.mesPeriodo() : String(Array.isArray(mes) ? mes[0] ?? '' : mes);
-    this.periodo.set(a && m ? `${a}-${m.padStart(2, '0')}` : '');
+    // Un año a medio escribir conserva el mes; la verificación exige el período completo.
+    this.periodo.set(a || m ? `${a}-${m ? m.padStart(2, '0') : ''}` : '');
   }
 
   /** Ayuda de «Traslado entre cuentas de registro» (Figma, nodo 1006:31948). */
@@ -374,9 +417,9 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     return new Map(libretas.map((l) => [l.idCorrelativo, l]));
   });
 
-  // Viene marcado «Por cuenta de registro de destino» desde el inicio (2026-12-18).
-  readonly forma = signal<FormaSeleccion | ''>('destino');
-  readonly textos = computed(() => TEXTOS[this.forma() || 'origen']);
+  // «Por cuenta de registro de destino» se marca al elegir el tipo de traslado (2026-12-26).
+  readonly forma = signal<FormaSeleccion | ''>('');
+  readonly textos = computed(() => TEXTOS[this.forma() || 'destino']);
   /** Cuentas elegidas primero (orígenes o destinos según la forma), en el orden en que se agregaron. */
   readonly principales = signal<string[]>([]);
   /** Pares origen → destino; el importe es lo que se escribe en la fila de la cuenta asignada. */
@@ -523,6 +566,7 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     cuentaBancaria: this.cuentaBancaria(),
     movimientos: this.movimientos(),
     asignaciones: this.asignacionesConImporte(),
+    tipoMovimiento: this.tipoMovimiento() || null,
     forma: this.forma() || undefined,
     periodo: this.periodo().trim() || undefined,
   }));
@@ -545,8 +589,9 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
    * Regla transversal (2026-12-17): Grabar guarda lo que haya desde que se elige el tipo de traslado (con cambios al
    * editar); Verificar, habilitado siempre en Elaborado u Observado, valida todo lo que falte o sea inconsistente.
    */
-  private readonly datosMinimos = computed(() => !!this.cuentaElegida() && !!this.forma());
-  readonly motivoNoGrabar = computed(() => (this.datosMinimos() ? null : 'Seleccione el tipo de traslado.'));
+  private readonly datosMinimos = computed(() => !!this.tipoMovimiento() && !!this.cuentaElegida());
+  readonly motivoNoGrabar = computed(() =>
+    this.datosMinimos() ? null : this.tipoMovimiento() ? 'Seleccione la cuenta bancaria.' : 'Seleccione el tipo de traslado.');
 
   readonly verificarDeshabilitado = computed(() => this.cargando() || this.saving() || !this.puedeVerificar());
 
@@ -609,7 +654,11 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     const id = this.route.snapshot.paramMap.get('id');
     if (id) this.cargar(id);
 
-    if (!id) this.fotoNueva = this.fotoActual();
+    if (!id) {
+      // «Traslado» viene elegido (2026-12-28), con sus valores por defecto, que no cuentan como cambios por grabar.
+      this.elegirTipoMovimiento('traslado');
+      this.fotoNueva = this.fotoActual();
+    }
 
     const estadoNavegacion = history.state as { fromSave?: boolean } | null;
     // Tras el primer grabado basta el aviso: sin «¿Desea continuar?» (definición del usuario 2026-12-17).
@@ -653,8 +702,13 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     else this.elegirCuenta('');
   }
 
-  /** Cambio de tipo de traslado o de cuenta bancaria que espera confirmación (se pierde lo cargado). */
-  readonly cambioPendiente = signal<{ tipo: 'forma'; forma: FormaSeleccion } | { tipo: 'cuenta' } | null>(null);
+  /** Cambio de tipo de traslado, de modalidad o de cuenta bancaria que espera confirmación (se pierde lo cargado). */
+  readonly cambioPendiente = signal<{ tipo: 'movimiento'; movimiento: TipoMovimiento } | { tipo: 'forma'; forma: FormaSeleccion } | { tipo: 'cuenta' } | null>(null);
+  readonly tituloCambio = computed(() => {
+    const tipo = this.cambioPendiente()?.tipo;
+    if (tipo === 'cuenta') return '¿Quitar la cuenta bancaria?';
+    return tipo === 'movimiento' ? '¿Cambiar el tipo de traslado?' : '¿Cambiar la modalidad?';
+  });
   /** Cambia al cancelar: vuelve a crear el grupo de radios para que quede marcada la opción anterior. */
   readonly claveRadioForma = signal(0);
 
@@ -674,6 +728,7 @@ Esta acción no se puede deshacer.`;
 
   cancelarCambio(): void {
     if (this.cambioPendiente()?.tipo === 'forma') this.claveRadioForma.update((n) => n + 1);
+    if (this.cambioPendiente()?.tipo === 'movimiento') this.claveTipoMovimiento.update((n) => n + 1);
     this.cambioPendiente.set(null);
   }
 
@@ -685,7 +740,8 @@ Esta acción no se puede deshacer.`;
       this.elegirCuenta('');
       return;
     }
-    this.forma.set(cambio.forma);
+    if (cambio.tipo === 'movimiento') this.tipoMovimiento.set(cambio.movimiento);
+    else this.forma.set(cambio.forma);
     this.limpiarTraslado();
   }
 
@@ -1212,6 +1268,12 @@ Esta acción no se puede deshacer.`;
       },
     });
   }
+  /** Fecha de traslado: cuándo el documento pasó por primera vez a Elaborado; antes de grabar, vacía (2026-12-28). */
+  readonly fechaTraslado = computed(() => {
+    const f = this.solicitud()?.historialEstados?.find((h) => h.estadoNuevo === 'ELABORADO')?.createdAt;
+    return f ? formatFechaHora(f) : '';
+  });
+  readonly ayudaSecuencia = 'La secuencia será asignada automáticamente por el sistema tras la aprobación del registro.';
   /** Fecha de procesamiento del Motor: vacía mientras está Pendiente o Registrado. */
   readonly fechaProcesamiento = computed(() => {
     const f = this.registroTraslado()?.solicitudProcesamiento?.fechaProcesamiento;
@@ -1264,9 +1326,10 @@ Esta acción no se puede deshacer.`;
     const pares = asignacionesDe(d);
     // Sin forma grabada: «por destino» si hay un solo destino y varios orígenes; si no, «por origen».
     const destinos = new Set(pares.map((a) => a.destino));
-    const forma: FormaSeleccion | '' = d?.forma ?? (!pares.length ? 'destino' : destinos.size === 1 && pares.length > 1 ? 'destino' : 'origen');
+    const forma: FormaSeleccion | '' = d?.forma ?? (!d ? '' : !pares.length ? 'destino' : destinos.size === 1 && pares.length > 1 ? 'destino' : 'origen');
+    this.tipoMovimiento.set(d ? d.tipoMovimiento ?? 'traslado' : '');
     this.forma.set(forma);
-    this.periodo.set(d?.periodo ?? (s ? '' : periodoActual()));
+    this.periodo.set(d?.periodo ?? '');
     this.asignaciones.set(pares);
     const principales = [...new Set(pares.map((a) => this.principalDe(a)))];
     this.principales.set(principales);

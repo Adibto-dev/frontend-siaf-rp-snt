@@ -22,14 +22,23 @@ export const PREFIJO_NUMERO = 'TR-DTCR';
  */
 export const LIMITE_CUENTAS = 3800;
 
-/** Movimiento interno del traslado (RN-1047): automático y no editable. */
-export const MOVIMIENTO_INTERNO = { codigo: 'TRL001', descripcion: 'TRASLADO ENTRE CUENTA DE REGISTRO', sigla: 'TRL' } as const;
+/**
+ * Tipo de traslado (propuesta 2026-12-26): Traslado o Devolución. Solo define el movimiento interno; las cuentas y los
+ * saldos funcionan igual en los dos.
+ */
+export type TipoMovimiento = 'traslado' | 'devolucion';
+export const NOMBRE_TIPO_MOVIMIENTO: Record<TipoMovimiento, string> = { traslado: 'Traslado', devolucion: 'Devolución' };
+/** Movimiento interno de cada tipo (RN-1047, que solo contempla TRL001): automático y no editable. Naturaleza Crédito/Débito en los dos (2026-12-28). */
+export const MOVIMIENTO_INTERNO: Record<TipoMovimiento, { codigo: string; denominacion: string; naturaleza: string; sigla: string }> = {
+  traslado: { codigo: 'TRL001', denominacion: 'TRASLADO ENTRE CUENTA DE REGISTRO', naturaleza: 'CRÉDITO/DÉBITO', sigla: 'TRL' },
+  devolucion: { codigo: 'TRL002', denominacion: 'TRASLADO ENTRE CUENTA DE REGISTRO - DEVOLUCIÓN', naturaleza: 'CRÉDITO/DÉBITO', sigla: 'TRD' },
+};
 
 export type Naturaleza = 'Débito' | 'Crédito';
 export type Modalidad = '1 a 1' | '1 a N' | 'N a 1' | 'N a N';
 export const MODALIDADES: Modalidad[] = ['1 a 1', '1 a N', 'N a 1', 'N a N'];
 /**
- * Tipo de traslado (lista TTR01, RN-1045): por cuenta de registro de origen (1 a 1 y 1 a N) o por cuenta de registro
+ * «Modalidad» en pantalla (2026-12-26; lista TTR01 «Tipo de traslado», RN-1045): por cuenta de registro de origen (1 a 1 y 1 a N) o por cuenta de registro
  * de destino (1 a 1 y N a 1). N a N no existe. El origen siempre debita y el destino siempre acredita (RN-1022).
  */
 export type FormaSeleccion = 'origen' | 'destino';
@@ -48,7 +57,10 @@ export function tipoTrasladoDe(d: Pick<TrasladoDatos, 'forma' | 'movimientos'> |
 }
 
 /** Período AAAA-MM (definición del usuario; obligatorio). */
-export const PATRON_PERIODO = /^\d{4}-(0[1-9]|1[0-2])$/;
+export const PATRON_PERIODO = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/;
+/** Año escrito a mano (2026-12-28): cuatro dígitos. */
+export const PATRON_ANIO = /^[1-9]\d{3}$/;
+export const ERROR_ANIO = 'Ingrese un año de 4 dígitos.';
 
 /** Una línea del traslado: una cuenta de registro que da (débito) o recibe (crédito). */
 export interface MovimientoTraslado {
@@ -70,6 +82,8 @@ export interface TrasladoDatos {
   movimientos: MovimientoTraslado[];
   /** Pares origen → destino con su importe (los documentos antiguos no los traen: ver `asignacionesDe`). */
   asignaciones?: AsignacionTraslado[];
+  /** Tipo de traslado; los documentos antiguos no lo traen: Traslado. */
+  tipoMovimiento?: TipoMovimiento | null;
   forma?: FormaSeleccion;
   /** Período AAAA-MM. */
   periodo?: string;
@@ -95,6 +109,8 @@ export interface TrasladoRegistro extends TrasladoDatos {
   entidadSiglas: string;
   documentoId: string;
   numeroDocumento: string;
+  /** Fecha de traslado: cuándo el documento pasó por primera vez a Elaborado (ISO, 2026-12-28). */
+  fechaTraslado?: string;
   /** Fecha en que quedó aprobado (ISO). */
   fechaRegistro: string;
   /** Estado de la solicitud enviada al Motor Automático (MFD v1.11, act. 05–08). */
@@ -214,21 +230,24 @@ export function validarTraslado(d: TrasladoDatos | null | undefined, libretas: L
   }
   const combinacion = modalidad(d.movimientos);
   const tipo = d.forma ?? null;
+  if (!d.tipoMovimiento) {
+    errores.push({ campo: 'Tipo de traslado', valor: '--', motivo: 'Seleccione el tipo de traslado.', regla: 'El documento indica su tipo de traslado: Traslado o Devolución (propuesta).' });
+  }
   if (!tipo) {
-    errores.push({ campo: 'Tipo de traslado', valor: '--', motivo: 'Seleccione el tipo de traslado.', regla: 'El documento indica su tipo de traslado.' });
+    errores.push({ campo: 'Modalidad', valor: '--', motivo: 'Seleccione la modalidad.', regla: 'El documento indica su modalidad.' });
   } else if (combinacion) {
     const t = TIPOS_TRASLADO.find((x) => x.valor === tipo)!;
     if (!t.combinaciones.includes(combinacion)) {
       errores.push({
-        campo: 'Tipo de traslado',
+        campo: 'Modalidad',
         valor: `${t.nombre} (${combinacion})`,
         motivo: tipo === 'origen' ? 'Por cuenta de origen solo admite un origen (1 a 1 o 1 a N).' : 'Por cuenta de destino solo admite un destino (1 a 1 o N a 1).',
-        regla: 'Las cuentas corresponden al tipo de traslado; N a N no está permitido (RN-1045).',
+        regla: 'Las cuentas corresponden a la modalidad; N a N no está permitido (RN-1045).',
       });
     }
   }
   if (!d.periodo || !PATRON_PERIODO.test(d.periodo)) {
-    errores.push({ campo: 'Período', valor: d.periodo || '--', motivo: 'Indique el período con el formato AAAA-MM.', regla: 'El período es obligatorio (AAAA-MM).' });
+    errores.push({ campo: 'Período', valor: d.periodo || '--', motivo: 'Indique el año (4 dígitos) y el mes.', regla: 'El período es obligatorio: año y mes.' });
   }
   if (!combinacion) {
     errores.push({ campo: 'Cuentas de origen y destino', valor: `${d.movimientos.filter((m) => m.naturaleza === 'Débito').length} origen(es), ${d.movimientos.filter((m) => m.naturaleza === 'Crédito').length} destino(s)`, motivo: 'Elija al menos una cuenta de origen y una de destino.', regla: 'El traslado tiene al menos un origen y un destino.' });

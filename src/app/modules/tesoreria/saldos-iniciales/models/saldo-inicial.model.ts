@@ -1,6 +1,6 @@
 import { BENEFICIARIOS_RECAUDACION } from '../../asignacion-financiera/utils/beneficiarios-recaudacion.data';
 import { beneficiarioRecaudacion, cuentaPoblado, nombreCuentaRegistro, numerarCuentasRegistro } from '../../asignacion-financiera/utils/clasificacion-cuentas.util';
-import { CUENTAS_POBLADO } from '../../asignacion-financiera/utils/cuentas-poblado.data';
+import { CUENTAS_POBLADO, CuentaPoblado } from '../../asignacion-financiera/utils/cuentas-poblado.data';
 
 /**
  * Proceso «Registro de saldos iniciales en libro bancos y libretas de cuentas de registro» (Figma 2.10.6.1.3).
@@ -84,20 +84,28 @@ export interface CuentaRegistro {
   cuentaBancaria: string;
 }
 
-/** La demo trabaja con una sola entidad financiera: el BCRP. */
+/** Entidades financieras de la demo: el BCRP y el Banco de la Nación (poblado v1.4, hoja BANCO NACION). */
 export const ENTIDADES_FINANCIERAS: EntidadFinanciera[] = [
   { codigo: '0001', tipo: 'BANCO', denominacion: 'Banco Central de Reserva del Perú', sigla: 'BCRP' },
+  // Poblado base (2026-12-28): el código del Banco de la Nación es provisional (duda 11).
+  { codigo: '0002', tipo: 'BANCO', denominacion: 'Banco de la Nación', sigla: 'BN' },
 ];
 
 /** Cuenta bancaria en soles: la CUT, con todas las cuentas de registro del poblado y el saldo inicial aprobado. */
 export const CUENTA_SOLES = '11040103570200000000';
 /** Cuenta bancaria en dólares: sin saldo inicial, para registrarlo en clase. */
 export const CUENTA_DOLARES = '12073303572000000003';
+/** Cuentas del Banco de la Nación (poblado v1.4, hoja BANCO NACION), tal como vienen en el Excel (duda 11: formato). */
+export const CUENTA_BN_SOLES = '00-000-299294';
+export const CUENTA_BN_DOLARES = '6000020328';
 
 /** Las dos cuentas bancarias de la demo, ambas del BCRP: una en soles y otra en dólares. */
 export const CUENTAS_BANCARIAS: CuentaBancaria[] = [
   { numero: CUENTA_SOLES, denominacion: 'MEF - DGTP - CUT', moneda: 'PEN', entidadCodigo: '0001' },
   { numero: CUENTA_DOLARES, denominacion: 'MEF - DGTP', moneda: 'USD', entidadCodigo: '0001' },
+  // Banco de la Nación (poblado v1.4): no se mezcla con el BCRP. Sus cuentas de registro de la DGTP son origen en la asignación.
+  { numero: CUENTA_BN_SOLES, denominacion: 'MEF - DGTP CUENTA PRINCIPAL', moneda: 'PEN', entidadCodigo: '0002' },
+  { numero: CUENTA_BN_DOLARES, denominacion: 'MEF - DGTP - PAGO DE OBLIGACIONES DEL TESORO PUBLICO D.S. 103-91-EF', moneda: 'USD', entidadCodigo: '0002' },
 ];
 
 /** Cuenta bancaria con las cuentas de registros de demostración (la de soles). */
@@ -107,8 +115,10 @@ export const CUENTA_DEMOSTRACION = CUENTA_SOLES;
  * Cuentas de registro de la muestra del poblado (hoja DATA) y las sintéticas (`cuentas-poblado.data.ts`), cada una en
  * su cuenta bancaria: soles (CUT) o dólares.
  */
+const BANCARIA_DE: Record<CuentaPoblado['banco'], string> = { S: CUENTA_SOLES, D: CUENTA_DOLARES, NS: CUENTA_BN_SOLES, ND: CUENTA_BN_DOLARES };
+
 function cuentasDelPoblado(): Omit<CuentaRegistro, 'numero'>[] {
-  return CUENTAS_POBLADO.map((c) => ({ idCorrelativo: c.id, descripcion: nombreCuentaRegistro(c.id), cuentaBancaria: c.banco === 'D' ? CUENTA_DOLARES : CUENTA_SOLES }));
+  return CUENTAS_POBLADO.map((c) => ({ idCorrelativo: c.id, descripcion: nombreCuentaRegistro(c.id), cuentaBancaria: BANCARIA_DE[c.banco] }));
 }
 
 /**

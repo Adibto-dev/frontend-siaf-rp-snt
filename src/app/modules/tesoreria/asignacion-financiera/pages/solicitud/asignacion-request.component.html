@@ -52,7 +52,7 @@
 
       <!-- ── Tipo de destino (propuesta 2026-12-21): sección propia; define el movimiento interno. ── -->
       <siaf-solicitude-form-card title="Tipo de destino">
-        <div class="grid gap-siaf-md md:grid-cols-2">
+        <div class="grid gap-siaf-md md:grid-cols-3">
           @if (soloLectura()) {
             <readonly-field caption="Tipo de destino" [value]="nombreTipoDestino() || '—'" />
           } @else {
@@ -109,27 +109,51 @@
 
       <!-- ── Asignación financiera (Figma 814:27120, 818:30461 y 819:33222) ── -->
       <siaf-solicitude-form-card title="Asignación financiera">
+        <!-- Secuencia al aprobar; fecha de asignación desde que el documento pasa a Elaborado, como en Traslado (2026-12-28). -->
+        <div class="grid gap-siaf-md md:grid-cols-3">
+          @if (soloLectura()) {
+            <readonly-field caption="Secuencia" [value]="registroAsignacion()?.secuencia ?? '—'" />
+            <readonly-field [caption]="abrev.fechaAsignacion.termino" [value]="fechaAsignacion() || '—'" />
+          } @else {
+            <div class="relative">
+              <siaf-input label="Secuencia" [value]="''" [disabled]="true" />
+              <span
+                class="absolute right-siaf-sm top-1/2 inline-flex -translate-y-1/2 rounded-full text-[var(--sys-color-text-neutral-medium)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sys-color-border-states-focus)]"
+                tabindex="0"
+                role="img"
+                [attr.aria-label]="ayudaSecuencia"
+                [siafTooltip]="ayudaSecuencia"
+              >
+                <siaf-icon name="info" [size]="24" />
+              </span>
+            </div>
+            <siaf-input [label]="abrev.fechaAsignacion.termino" [value]="fechaAsignacion()" [disabled]="true" />
+          }
+        </div>
         <div class="flex items-center gap-siaf-xs">
           <h3 class="m-0 text-sm font-bold uppercase text-text">Período</h3>
         </div>
         <div class="grid gap-siaf-md md:grid-cols-3">
-          <siaf-input label="Año" type="select" [required]="true" [options]="opcionesAnio" [value]="texto(anio())" [readonly]="periodicidadSoloLectura()" [disabled]="periodicidadDeshabilitada()" (valueChange)="anio.set(numero($event))" />
+          <siaf-input label="Año" [maxDigitos]="4" [required]="true" [error]="errorAnio()" [value]="texto(anio())" [readonly]="periodicidadSoloLectura()" [disabled]="periodicidadDeshabilitada()" (valueChange)="anio.set(numero($event))" />
           <!-- Mes siempre visible (2026-12-21): el período es mensual. -->
           <siaf-input label="Mes" type="select" [required]="true" [options]="opcionesMes" [value]="texto(mesAsignacion())" [readonly]="periodicidadSoloLectura()" [disabled]="periodicidadDeshabilitada()" (valueChange)="mesAsignacion.set(numero($event))" />
         </div>
 
-        <!-- Fuente de financiamiento (propuesta 2026-12-21): un dato del documento; una sola. -->
+        <!-- Concepto (propuesta 2026-12-27): uno del catálogo; su fuente y sub fuente limitan las cuentas de destino (2026-12-28). -->
         <div class="mt-siaf-lg">
-          @if (fuenteFinanciamiento()) {
+          @if (concepto()) {
             <div class="mb-siaf-sm flex min-h-10 items-center justify-between gap-siaf-md">
-              <h3 class="m-0 text-sm font-bold uppercase text-text">Fuente de financiamiento</h3>
+              <h3 class="m-0 text-sm font-bold uppercase text-text">Concepto financiero</h3>
               @if (!soloLectura()) {
-                <siaf-button variant="accent" size="md" icon="search" [iconOnly]="true" ariaLabel="Seleccionar fuente de financiamiento" (click)="abrirPanelFuente()" />
+                <siaf-button variant="accent" size="md" icon="search" [iconOnly]="true" ariaLabel="Seleccionar concepto financiero" (click)="abrirPanelConcepto()" />
               }
             </div>
-            <siaf-summary-card [fields]="datosFuente()" [bordered]="true" [showClose]="!soloLectura()" closeLabel="Quitar fuente de financiamiento" (closed)="fuenteFinanciamiento.set(null)" />
+            <siaf-summary-card [fields]="datosConcepto()" [bordered]="true" [showClose]="!soloLectura()" closeLabel="Quitar concepto financiero" (closed)="cambiarConcepto('')" />
+            @if (avisoSinCuentas(); as aviso) {
+              <siaf-alert class="mt-siaf-md block" tone="warning" [description]="aviso" />
+            }
           } @else {
-            <empty-section title="Fuente de financiamiento" [disabled]="soloLectura() || !cuentaElegida() || cargandoLibretas()" (actionClicked)="abrirPanelFuente()" />
+            <empty-section title="Concepto financiero" [disabled]="soloLectura() || !tipoDestino()" (actionClicked)="abrirPanelConcepto()" />
           }
         </div>
         @if (periodicidadDgtp() && !completaOrigen()) {
@@ -137,7 +161,11 @@
         }
 
 
-          @if (sinOrigen()) {
+          @if (cuentasBloqueadas()) {
+            <!-- Primero el concepto financiero (2026-12-28): las dos secciones se ven bloqueadas hasta elegirlo. -->
+            <empty-section [title]="tituloPrincipal()" [disabled]="true" [message]="mensajePrincipalBloqueada()" />
+            <empty-section [title]="tituloLista()" [disabled]="true" [message]="mensajeListaVacia()" />
+          } @else if (sinOrigen()) {
             <!-- Entidad y UE: solo destinos; el origen se agrega en otro flujo (2026-12-15). -->
             @if (!cuentaElegida() || (!periodicidadCompleta() && !asignaciones().length)) {
               <empty-section
@@ -214,11 +242,10 @@
               <ng-container [ngTemplateOutlet]="bloqueDestinos" />
             </siaf-collapsible-card>
           }
-        <!-- Aprobado: fecha de asignación (fecha de registro; duda 103). -->
-        @if (fechaAsignacion(); as fecha) {
+        <!-- Aprobado: fecha y estado de procesamiento (2026-12-28; sin «Importe asignado», ya está en el total). -->
+        @if (estado() === 'APROBADO') {
           <div class="mt-siaf-md grid gap-siaf-md border-t border-[var(--sys-color-divider-default)] pt-siaf-md md:grid-cols-3">
-            <readonly-field [caption]="abrev.fechaAsignacion.termino" [value]="fecha" />
-            <readonly-field caption="Importe asignado" [value]="importeAsignado() ?? '—'" />
+            <readonly-field [caption]="abrev.fechaProcesamiento.termino" [value]="fechaProcesamiento()" />
             <div class="flex flex-col items-start gap-siaf-xxs">
               <span class="siaf-text-caption-1 text-[var(--sys-color-text-neutral-medium)]">Estado de procesamiento</span>
               @if (procesamientoAsignacion(); as p) {
@@ -335,18 +362,18 @@
   />
 
   <siaf-selection-side-nav
-    [open]="panelFuenteAbierto()"
-    title="Seleccionar fuente de financiamiento"
+    [open]="panelConceptoAbierto()"
+    title="Seleccionar concepto financiero"
     mode="single"
-    idKey="clave"
-    [rows]="fuentesFiltradas()"
-    [columns]="columnasPanelFuente"
-    [searchValue]="busquedaFuente()"
-    [selectedIds]="fuenteTemporal() ? [fuenteTemporal()!] : []"
-    (searchChange)="busquedaFuente.set($event)"
-    (selectionChange)="fuenteTemporal.set($event[0] || null)"
-    (closed)="panelFuenteAbierto.set(false)"
-    (accepted)="aceptarFuente($event)"
+    idKey="id"
+    [rows]="conceptosFiltrados()"
+    [columns]="columnasConcepto"
+    [searchValue]="busquedaConcepto()"
+    [selectedIds]="conceptoTemporal() ? [conceptoTemporal()!] : []"
+    (searchChange)="busquedaConcepto.set($event)"
+    (selectionChange)="conceptoTemporal.set($event[0] || null)"
+    (closed)="panelConceptoAbierto.set(false)"
+    (accepted)="aceptarConcepto($event)"
   />
 
   <!-- Clasificador de ingresos: varios con casillas; búsqueda por código o descripción. -->
@@ -378,8 +405,8 @@
     [selectedIds]="libretasTemporales()"
     [disabledIds]="libretasBloqueadas()"
     [requireSelection]="false"
-    [emptyMessage]="panelLibretas() === 'destino' ? 'No hay otras cuentas de registro en la cuenta bancaria.' : 'La cuenta bancaria no tiene cuentas de registro sin fuente de financiamiento.'"
-    [tableMinWidthClass]="panelLibretas() === 'destino' ? 'min-w-[1400px]' : 'min-w-[1750px]'"
+    [emptyMessage]="panelLibretas() === 'destino' ? 'No hay cuentas de registro de la fuente del concepto financiero.' : 'La cuenta bancaria no tiene cuentas de registro sin fuente de financiamiento.'"
+    [tableMinWidthClass]="panelLibretas() === 'destino' ? 'min-w-[1220px]' : 'min-w-[1200px]'"
     [paginated]="true"
     [page]="paginaLibretas()"
     [totalPages]="totalPaginasLibretas()"
@@ -401,6 +428,9 @@
     (closed)="panelLibretas.set(null)"
     (accepted)="aceptarLibretas($event)"
   >
+    @if (notaFuentePanel(); as nota) {
+      <siaf-alert aviso class="mb-siaf-md block" tone="neutral" icon="feedback" [description]="nota" />
+    }
     <!-- Origen: filtros rápidos por Entidad y Unidad ejecutora; se suman a los filtros del panel y aplican al instante. -->
     @if (panelLibretas() === 'origen') {
       <div filtrosRapidos class="flex flex-wrap gap-siaf-xs" role="group" aria-label="Filtros rápidos">
@@ -415,16 +445,8 @@
       </div>
     }
     <div filtros class="grid gap-siaf-md">
-      <!-- Solo destino (el origen usa los filtros rápidos): fuente de financiamiento, Clasificador institucional y,
-           en gobiernos locales, ubicación geográfica. -->
-      <h4 class="m-0 text-sm font-bold uppercase text-text">Fuente de financiamiento</h4>
-      <siaf-input label="Fuente" type="select" [options]="opcionesFiltros().fuente" [value]="filtrosEnEdicion().fuente" (valueChange)="editarFiltro('fuente', $event)" />
-      <siaf-input label="Sub fuente" type="select" [options]="opcionesFiltros().subfuente" [value]="filtrosEnEdicion().subfuente" [disabled]="!opcionesFiltros().subfuente.length || !filtrosEnEdicion().fuente" (valueChange)="editarFiltro('subfuente', $event)" />
-      <!-- Concepto: solo cuando la Sub fuente elegida tiene conceptos. -->
-      @if (filtrosEnEdicion().subfuente && opcionesFiltros().concepto.length) {
-        <siaf-input label="Concepto" type="select" [options]="opcionesFiltros().concepto" [value]="filtrosEnEdicion().concepto" (valueChange)="editarFiltro('concepto', $event)" />
-      }
-      <hr class="m-0 border-0 border-t border-[var(--sys-color-divider-default)]" />
+      <!-- Solo destino (el origen usa los filtros rápidos): Clasificador institucional y, en gobiernos locales, ubicación
+           geográfica. Sin Fuente ni Sub fuente: las fija el concepto financiero (2026-12-28). -->
       <h4 class="m-0 text-sm font-bold uppercase text-text">Clasificador institucional</h4>
       <siaf-input label="Grupo" type="select" [options]="opcionesFiltros().grupo" [value]="filtrosEnEdicion().grupo" (valueChange)="editarFiltro('grupo', $event)" />
       <siaf-input label="Sub grupo" type="select" [options]="opcionesFiltros().subgrupo" [value]="filtrosEnEdicion().subgrupo" [disabled]="!filtrosEnEdicion().grupo" (valueChange)="editarFiltro('subgrupo', $event)" />
@@ -444,6 +466,7 @@
     [open]="cargaMasivaAbierta()"
     [libretas]="libretas()"
     [origen]="origen()"
+    [concepto]="concepto()"
     (closed)="cargaMasivaAbierta.set(false)"
     (loaded)="cargarDestinos($event)"
     (templateDownloaded)="avisarPlantilla($event)"
@@ -520,6 +543,21 @@ Esta acción no se puede deshacer."
 
 <siaf-modal
   variant="custom"
+  [title]="conceptoPendiente() ? '¿Cambiar el concepto financiero?' : '¿Quitar el concepto financiero?'"
+  [description]="descripcionCambiarConcepto()"
+  [open]="conceptoPendiente() !== null"
+  confirmVariant="primary"
+  confirmLabel="Aceptar"
+  cancelLabel="Cancelar"
+  [showIllustration]="true"
+  illustrationSrc="assets/figma/modals/delete.svg"
+  (canceled)="conceptoPendiente.set(null)"
+  (closed)="conceptoPendiente.set(null)"
+  (confirmed)="confirmarConcepto()"
+/>
+
+<siaf-modal
+  variant="custom"
   [title]="tituloQuitarCuenta()"
   [description]="descripcionQuitarCuenta()"
   [open]="quitarCuentaPendiente()"
@@ -553,13 +591,16 @@ Esta acción no se puede deshacer."
                   <h4 class="m-0 text-sm font-bold uppercase text-text">{{ tituloLista() }}</h4>
                   @if (!soloLectura()) {
                     <div class="flex items-center gap-siaf-sm">
-                      <siaf-button variant="outline" size="md" icon="upload" [iconOnly]="true" ariaLabel="Carga masiva" siafTooltip="Carga masiva" (click)="cargaMasivaAbierta.set(true)" />
-                      <siaf-button variant="accent" size="md" icon="search" [iconOnly]="true" [ariaLabel]="esDeduccion() ? 'Seleccionar cuentas de registros de origen' : 'Seleccionar cuentas de registros de destino'" (click)="abrirPanelDestinos()" />
+                      <siaf-button variant="outline" size="md" icon="upload" [iconOnly]="true" ariaLabel="Carga masiva" siafTooltip="Carga masiva" [disabled]="!concepto()" (click)="cargaMasivaAbierta.set(true)" />
+                      <siaf-button variant="accent" size="md" icon="search" [iconOnly]="true" [ariaLabel]="esDeduccion() ? 'Seleccionar cuentas de registros de origen' : 'Seleccionar cuentas de registros de destino'" [disabled]="!concepto()" (click)="abrirPanelDestinos()" />
                     </div>
                   }
                 </div>
+                @if (notaFuente(); as nota) {
+                  <siaf-alert class="block" tone="neutral" icon="feedback" [description]="nota" />
+                }
                 @if (filasDestino().length === 0) {
-                  <message-box text="No se agregaron cuentas de destino. Haga clic en el botón para agregarlas o use la carga masiva." />
+                  <message-box [text]="mensajeListaVacia()" />
                 } @else {
                   <siaf-form-table-search placeholder="Buscar" ariaLabel="Buscar cuentas de destino" [showFilter]="false" [showMore]="false" [value]="busquedaDestino()" (valueChange)="buscarDestino($event)" />
                   @if (destinosFiltrados().length === 0) {

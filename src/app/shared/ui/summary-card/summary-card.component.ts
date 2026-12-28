@@ -2,12 +2,17 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from 
 
 import { IconComponent } from '../icon/icon.component';
 import { ReadonlyFieldComponent } from '../readonly-field/readonly-field.component';
+import { TooltipDirective } from '../tooltip/tooltip.directive';
 
 export interface SummaryCardField {
   label: string;
   value: string | number;
   icon?: string;
   iconLabel?: string;
+  /** Ocupa solo el ancho de su contenido (escritorio) y deja el resto a los campos largos, como la denominación. */
+  compact?: boolean;
+  /** Término completo cuando el valor es un código («5.18»): se ve al pasar el cursor o al enfocar el campo. */
+  tooltip?: string;
 }
 
 /**
@@ -37,7 +42,7 @@ export interface SummaryCardField {
  * - Para ítems con detalle que se despliega: usar `siaf-collapsible-card`.
  * - Para elegir entre tarjetas: usar `siaf-stepper-card`; esta no es seleccionable.
  * @teclado
- * - **Tab**: enfoca la ✕ cuando `showClose` está activo; sin ella la tarjeta no recibe foco.
+ * - **Tab**: enfoca los campos con `tooltip` y la ✕ cuando `showClose` está activo; sin ellos la tarjeta no recibe foco.
  * - **Enter / Espacio** en la ✕: emiten `closed`; el foco no se mueve solo: al quitar el ítem, el padre debe
  *   llevarlo, por ejemplo, al botón de búsqueda.
  * @accesibilidad
@@ -56,7 +61,7 @@ export interface SummaryCardField {
 @Component({
   selector: 'siaf-summary-card',
   standalone: true,
-  imports: [IconComponent, ReadonlyFieldComponent],
+  imports: [IconComponent, ReadonlyFieldComponent, TooltipDirective],
   template: `
     <section
       class="relative flex w-full flex-col gap-siaf-md rounded-siaf-md bg-surface px-siaf-md pb-siaf-xs pt-siaf-md sm:flex-row sm:pb-0 sm:items-center"
@@ -70,8 +75,21 @@ export interface SummaryCardField {
 
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-siaf-md gap-y-siaf-lg pt-siaf-xxs">
         @for (field of fields; track field.label) {
-          <div class="flex min-w-[160px] flex-1 basis-full items-center gap-siaf-xs sm:basis-[calc(50%-var(--sys-gap-base-md))] lg:basis-0">
-            <readonly-field class="min-w-0 flex-1" [caption]="field.label" [value]="field.value" [bold]="true" />
+          <div class="flex min-w-[160px] flex-1 basis-full items-center gap-siaf-xs sm:basis-[calc(50%-var(--sys-gap-base-md))]" [class]="field.compact ? 'lg:flex-none' : 'lg:basis-0'" [style.min-width]="field.compact ? anchoMinimo(field.label) : null">
+            @if (field.tooltip) {
+              <readonly-field
+                class="min-w-0 flex-1 rounded-siaf-md focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-[var(--sys-color-border-states-focus)]"
+                tabindex="0"
+                role="group"
+                [attr.aria-label]="field.label"
+                [siafTooltip]="field.tooltip"
+                [caption]="field.label"
+                [value]="field.value"
+                [bold]="true"
+              />
+            } @else {
+              <readonly-field class="min-w-0 flex-1" [caption]="field.label" [value]="field.value" [bold]="true" />
+            }
             @if (field.icon) {
               <siaf-icon
                 class="shrink-0 text-[var(--sys-color-text-neutral-low)]"
@@ -107,4 +125,9 @@ export class SummaryCardComponent {
   @Input() bordered = false;
   @Input() closeLabel = 'Cerrar';
   @Output() closed = new EventEmitter<void>();
+
+  /** El caption flota sobre el valor y no ocupa ancho: el campo compacto reserva el de su etiqueta. */
+  anchoMinimo(etiqueta: string): string {
+    return `${Math.max(88, etiqueta.length * 6.5 + 24)}px`;
+  }
 }

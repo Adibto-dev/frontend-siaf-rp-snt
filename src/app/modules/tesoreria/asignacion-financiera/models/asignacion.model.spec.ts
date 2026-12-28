@@ -1,3 +1,4 @@
+import { esDeFuenteDelConcepto } from '../utils/clasificacion-cuentas.util';
 import { movimientosAsignacion } from './asignacion.model';
 
 describe('movimientosAsignacion', () => {
@@ -20,5 +21,21 @@ describe('movimientosAsignacion', () => {
       { idCorrelativo: '0000000021', naturaleza: 'Débito', importe: 100 },
       { idCorrelativo: '0000000022', naturaleza: 'Débito', importe: 50 },
     ]);
+  });
+});
+
+describe('esDeFuenteDelConcepto', () => {
+  it('compara fuente y sub fuente: Canon Minero (5.18) admite 5.18 y no FONCOR (5.15)', () => {
+    expect(esDeFuenteDelConcepto('0000004026', '15')).toBeTrue();
+    expect(esDeFuenteDelConcepto('0000090264', '15')).toBeFalse();
+  });
+
+  it('sin sub fuente en la cuenta compara solo la fuente: Vigencia de Minas (2.09) admite las de fuente 2', () => {
+    expect(esDeFuenteDelConcepto('0000000082', '12')).toBeTrue();
+  });
+
+  it('sin concepto, o con una cuenta sin fuente, no cumple', () => {
+    expect(esDeFuenteDelConcepto('0000004026', '')).toBeFalse();
+    expect(esDeFuenteDelConcepto('0000000010', '15')).toBeFalse();
   });
 });

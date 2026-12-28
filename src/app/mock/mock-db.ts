@@ -25,6 +25,8 @@ import {
   NOMBRE_DOCUMENTO as NOMBRE_SALDOS,
   SaldoInicial,
   SaldoInicialRegistro,
+  CUENTA_BN_DOLARES,
+  CUENTA_BN_SOLES,
   CUENTA_DOLARES,
   CUENTA_SOLES,
   calcularSaldo,
@@ -60,7 +62,7 @@ import { NOMBRES_ANTERIORES, USUARIOS_DEMO, UsuarioDemo } from './usuarios-demo'
  */
 
 const CLAVE = 'taller-siaf-rp:datos';
-const VERSION = 70;
+const VERSION = 80;
 
 export interface NotificacionMock extends NotificacionResponse {
   /** Destinatario: un usuario puntual o, si no hay, todos los perfiles con este rol. */
@@ -390,11 +392,14 @@ interface SemillaSaldos {
 }
 
 /**
- * Un solo saldo inicial, aprobado, en la cuenta en soles. La cuenta en dólares queda sin saldo inicial: así en clase se
- * puede crear uno (una cuenta bancaria admite un solo saldo inicial).
+ * Un saldo inicial aprobado en la cuenta en soles del BCRP y otro en las dos cuentas del Banco de la Nación. La cuenta
+ * en dólares del BCRP queda sin saldo inicial: así en clase se puede crear uno (una cuenta bancaria admite un solo saldo
+ * inicial).
  */
 const SEMILLAS_SALDOS: SemillaSaldos[] = [
   { creada: '2026-02-11', estado: 'APROBADO', entidad: '0001', saldos: [{ cuenta: CUENTA_SOLES, fecha: '2026-02-02', total: 2500000 }] },
+  // Banco de la Nación (poblado base 2026-12-28): saldo de ejemplo en sus cuentas de la DGTP, origen de la asignación.
+  { creada: '2026-02-11', estado: 'APROBADO', entidad: '0002', saldos: [{ cuenta: CUENTA_BN_SOLES, fecha: '2026-02-02', total: 1800000 }, { cuenta: CUENTA_BN_DOLARES, fecha: '2026-02-02', total: 350000 }] },
 ];
 
 /**
@@ -738,12 +743,14 @@ export function registrarTraslado(datos: DatosTaller, s: SolicitudResponse, fech
     movimientos: d.movimientos,
     moneda: cuentaPorNumero(d.cuentaBancaria)?.moneda ?? 'PEN',
     modalidad: modalidad(d.movimientos) ?? '1 a 1',
+    tipoMovimiento: d.tipoMovimiento ?? 'traslado',
     forma: d.forma ?? tipoTrasladoDe(d) ?? 'origen',
     periodo: d.periodo,
     total: sumar(d.movimientos, 'Débito'),
     entidadSiglas: s.entidadCreadora?.siglas ?? '',
     documentoId: s.id,
     numeroDocumento: s.numero ?? '',
+    fechaTraslado: s.historialEstados?.find((h) => h.estadoNuevo === 'ELABORADO')?.createdAt,
     fechaRegistro: fecha,
     procesamiento: 'Pendiente',
     procesamientoEn: fecha,
@@ -843,6 +850,8 @@ interface SemillaTraslado {
   creada: string;
   estado: 'ELABORADO' | 'VERIFICADO' | 'OBSERVADO' | 'RECHAZADO' | 'APROBADO';
   cuenta: string;
+  /** Movimiento interno; si falta, es un traslado (TRL001). */
+  tipo?: 'traslado' | 'devolucion';
   /** [idCorrelativo, naturaleza, importe] */
   movimientos: [string, 'Débito' | 'Crédito', number][];
   justificacion: string;
@@ -891,6 +900,28 @@ const SEMILLAS_TRASLADO: SemillaTraslado[] = [
     movimientos: [['0000000037', 'Débito', 8000], ['0000000033', 'Crédito', 8000]] },
   { creada: '2026-11-03', estado: 'ELABORADO', cuenta: CUT, justificacion: 'Repartir el saldo de una cuenta de registro entre otras dos.',
     movimientos: [['0000000034', 'Débito', 2000], ['0000000031', 'Crédito', 1200], ['0000000030', 'Crédito', 800]] },
+  // Más días y meses para el reporte consolidado de traslados, opción 03 (2026-12-27).
+  { creada: '2026-02-24', estado: 'APROBADO', cuenta: CUT, justificacion: 'Trasladar parte de lo recibido a otra cuenta de registro.', procesamiento: 'Procesado',
+    movimientos: [['0000000022', 'Débito', 4000], ['0000000024', 'Crédito', 4000]] },
+  { creada: '2026-03-27', estado: 'APROBADO', cuenta: CUT, justificacion: 'Consolidar recursos de dos cuentas de registro.', procesamiento: 'Procesado',
+    movimientos: [['0000000024', 'Débito', 2000], ['0000000025', 'Débito', 1500], ['0000000023', 'Crédito', 3500]] },
+  { creada: '2026-04-22', estado: 'APROBADO', cuenta: CUT, justificacion: 'Trasladar recursos entre dos cuentas de registro.', procesamiento: 'Procesado',
+    movimientos: [['0000000026', 'Débito', 1000], ['0000000022', 'Crédito', 1000]] },
+  { creada: '2026-09-28', estado: 'APROBADO', cuenta: CUT, justificacion: 'Distribuir recursos entre dos cuentas de registro.', procesamiento: 'Procesado',
+    movimientos: [['0000000032', 'Débito', 4000], ['0000000021', 'Crédito', 2500], ['0000000023', 'Crédito', 1500]] },
+  { creada: '2026-11-17', estado: 'APROBADO', cuenta: CUT, justificacion: 'Trasladar recursos entre dos cuentas de registro.', procesamiento: 'Procesado',
+    movimientos: [['0000000032', 'Débito', 2000], ['0000000022', 'Crédito', 2000]] },
+  { creada: '2026-11-24', estado: 'APROBADO', cuenta: CUT, justificacion: 'Trasladar parte de lo recibido a otra cuenta de registro.', procesamiento: 'Procesado',
+    movimientos: [['0000000022', 'Débito', 1200], ['0000000030', 'Crédito', 1200]] },
+  // Devoluciones (TRL002): cada una revierte, en todo o en parte, un traslado anterior.
+  { creada: '2026-04-08', estado: 'APROBADO', cuenta: CUT, tipo: 'devolucion', justificacion: 'Devolver parte del traslado del 24/02/2026.', procesamiento: 'Procesado',
+    movimientos: [['0000000024', 'Débito', 1000], ['0000000022', 'Crédito', 1000]] },
+  { creada: '2026-10-14', estado: 'APROBADO', cuenta: CUT, tipo: 'devolucion', justificacion: 'Devolver parte del traslado del 28/09/2026.', procesamiento: 'Procesado',
+    movimientos: [['0000000021', 'Débito', 500], ['0000000023', 'Débito', 500], ['0000000032', 'Crédito', 1000]] },
+  { creada: '2026-12-02', estado: 'APROBADO', cuenta: CUT, tipo: 'devolucion', justificacion: 'Devolver el total del traslado del 17/11/2026.', procesamiento: 'Procesado',
+    movimientos: [['0000000022', 'Débito', 2000], ['0000000032', 'Crédito', 2000]] },
+  { creada: '2026-12-10', estado: 'APROBADO', cuenta: CUT, tipo: 'devolucion', justificacion: 'Devolver parte del traslado del 24/11/2026.', procesamiento: 'Procesado',
+    movimientos: [['0000000030', 'Débito', 400], ['0000000022', 'Crédito', 400]] },
 ];
 
 function crearTraslados(datos: DatosTaller): void {
@@ -927,7 +958,7 @@ function crearTraslados(datos: DatosTaller): void {
       createdAt: creada,
       updatedAt: ultima,
       itemsCuenta: [],
-      detalleTraslado: { documentoId: id, cuentaBancaria: semilla.cuenta, movimientos, forma: tipoTrasladoDe({ movimientos }) ?? 'origen', periodo: semilla.creada.slice(0, 7) },
+      detalleTraslado: { documentoId: id, cuentaBancaria: semilla.cuenta, movimientos, tipoMovimiento: semilla.tipo ?? 'traslado', forma: tipoTrasladoDe({ movimientos }) ?? 'origen', periodo: semilla.creada.slice(0, 7) },
       sustentos: [],
       historialEstados: historial,
     };
@@ -973,6 +1004,7 @@ export function registrarAsignacion(datos: DatosTaller, s: SolicitudResponse, fe
     documentoId: s.id,
     numeroDocumento: s.numero ?? '',
     fechaRegistro: fecha,
+    fechaAsignacion: s.historialEstados?.find((h) => h.estadoNuevo === 'ELABORADO')?.createdAt,
     // Procesamiento simulado como en Traslado (propuesta 2026-12-18).
     procesamiento: 'Pendiente',
     procesamientoEn: fecha,
@@ -1002,6 +1034,8 @@ export function avanzarProcesamientoAsignaciones(datos: DatosTaller, ahora = new
 }
 
 interface SemillaAsignacion {
+  /** ID del catálogo de conceptos. Sin él, el documento lo pide al verificar. */
+  concepto?: string;
   creada: string;
   estado: 'ELABORADO' | 'VERIFICADO' | 'VALIDADO' | 'OBSERVADO' | 'RECHAZADO' | 'APROBADO';
   /** Formato de la entidad (PCM): lo crea Lucía y lo valida Renato (DGTP) antes del aprobador. */
@@ -1018,25 +1052,25 @@ interface SemillaAsignacion {
 /** Seis documentos de ejemplo: dos aprobados (mueven saldo) y uno en cada estado del flujo. */
 const SEMILLAS_ASIGNACION: SemillaAsignacion[] = [
   { creada: '2026-08-04', estado: 'APROBADO', cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 8 },
-    origen: '0000017715', destinos: [['0000004026', 20000], ['0000017725', 15000]], justificacion: 'Asignar lo recaudado en julio a las cuentas de registro 4 y 5.' },
+    origen: '0000017715', destinos: [['0000004026', 20000], ['0000017725', 15000]], concepto: '15', justificacion: 'Asignar lo recaudado en julio a las cuentas de registro 4 y 5.' },
   { creada: '2026-07-10', estado: 'APROBADO', cuenta: RO, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 7 },
-    origen: '0000090216', destinos: [['0000090264', 1500], ['0000090252', 1000]], justificacion: 'Asignación del primer semestre del FONCOR.' },
+    origen: '0000090216', destinos: [['0000090264', 1500], ['0000090252', 1000]], concepto: '25', justificacion: 'Asignación del primer semestre del FONCOR.' },
   { creada: '2026-10-08', estado: 'RECHAZADO', cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2025, mesAsignacion: 10 },
-    origen: '0000017729', destinos: [['0000000317', 40000]], justificacion: 'Asignar lo recaudado en 2025 por recursos determinados.',
+    origen: '0000017729', destinos: [['0000000317', 40000]], concepto: '15', justificacion: 'Asignar lo recaudado en 2025 por recursos determinados.',
     comentario: '[Información incorrecta] El período no corresponde al recurso de la cuenta de origen.' },
   { creada: '2026-10-21', estado: 'OBSERVADO', cuenta: RO, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 10 },
-    origen: '0000004344', destinos: [['0000018204', 2000], ['0000007996', 1000]], justificacion: 'Asignar lo recaudado del FONCOMUN en septiembre a dos cuentas de registro.',
+    origen: '0000004344', destinos: [['0000018204', 2000], ['0000007996', 1000]], concepto: '2', justificacion: 'Asignar lo recaudado del FONCOMUN en septiembre a dos cuentas de registro.',
     comentario: 'Detalle en el motivo el destino de los recursos asignados.' },
   { creada: '2026-11-02', estado: 'VERIFICADO', cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
-    origen: '0000090233', destinos: [['0000004026', 10000], ['0000017725', 5000], ['0000000317', 5000]], justificacion: 'Asignar lo recaudado en octubre a tres cuentas de registro.' },
+    origen: '0000090233', destinos: [['0000004026', 10000], ['0000017725', 5000], ['0000000317', 5000]], concepto: '15', justificacion: 'Asignar lo recaudado en octubre a tres cuentas de registro.' },
   { creada: '2026-11-12', estado: 'ELABORADO', cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
-    origen: '0000017729', destinos: [['0000017715', 12000]], justificacion: 'Asignación del segundo semestre de donaciones y transferencias.' },
+    origen: '0000017729', destinos: [['0000017715', 12000]], concepto: '20', justificacion: 'Asignar lo recaudado del canon y sobrecanon petrolero en octubre.' },
   // PCM: uno verificado que espera la validación de Renato (sin origen: lo completa él, 2026-12-16) y uno validado
   // con el origen ya completado que espera al aprobador.
   { creada: '2026-11-20', estado: 'VERIFICADO', entidad: true, cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
-    origen: '', destinos: [['0000017725', 3000]], justificacion: 'Asignar lo recaudado por la entidad en octubre a su cuenta de registro.' },
+    origen: '', destinos: [['0000017725', 3000]], concepto: '15', justificacion: 'Asignar lo recaudado por la entidad en octubre a su cuenta de registro.' },
   { creada: '2026-11-24', estado: 'VALIDADO', entidad: true, cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
-    origen: '0000017715', destinos: [['0000004026', 2500]], justificacion: 'Asignar lo recaudado por la entidad en noviembre a su cuenta de registro.' },
+    origen: '0000017715', destinos: [['0000004026', 2500]], concepto: '15', justificacion: 'Asignar lo recaudado por la entidad en noviembre a su cuenta de registro.' },
 ];
 
 /** Entidad, unidad, creador y validador de los formatos de entidad de ejemplo (Lucía y Renato, de la DGTP). */
@@ -1092,6 +1126,7 @@ function crearAsignaciones(datos: DatosTaller): void {
         documentoId: id,
         cuentaBancaria: semilla.cuenta,
         tipoDestino: 'AF',
+        concepto: semilla.concepto ?? null,
         periodicidad: semilla.periodicidad,
         movimientos: movimientosAsignacion(semilla.origen, asignaciones),
         asignaciones,

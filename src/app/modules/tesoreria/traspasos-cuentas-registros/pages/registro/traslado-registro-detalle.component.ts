@@ -99,11 +99,11 @@ function normalizar(texto: string): string {
           <siaf-solicitude-form-card title="Datos del registro">
             <div class="grid gap-x-siaf-lg gap-y-siaf-md sm:grid-cols-3">
               <readonly-field [caption]="abrev.secuencia.termino" [value]="r.secuencia" />
-              <readonly-field [caption]="abrev.fechaTraslado.termino" [value]="fecha(r.solicitudProcesamiento?.fechaProcesamiento, false)" />
+              <readonly-field [caption]="abrev.fechaTraslado.termino" [value]="fecha(r.fechaTraslado, false)" />
               @let pm = anioMes(r);
               <readonly-field caption="Año" [value]="pm.anio" />
               <readonly-field caption="Mes" [value]="pm.mes" />
-              <readonly-field caption="Movimiento interno" [value]="movimientoInterno" />
+              <readonly-field caption="Movimiento interno" [value]="movimientoInterno(r)" />
               <readonly-field caption="Cuenta bancaria" [value]="r.cuentaBancaria" />
               <readonly-field caption="Denominación" [value]="denominacion()" />
               <readonly-field caption="Moneda" [value]="r.moneda" />
@@ -115,7 +115,7 @@ function normalizar(texto: string): string {
                 <span class="text-xs text-text-subtle">Estado de procesamiento</span>
                 <span><siaf-status-tag appearance="solid" size="small" [tone]="tono(r.procesamiento)">{{ r.procesamiento }}</siaf-status-tag></span>
               </div>
-              <readonly-field caption="Fecha de procesamiento" [value]="fecha(r.procesamientoEn)" />
+              <readonly-field caption="Fecha de procesamiento" [value]="r.solicitudProcesamiento?.fechaProcesamiento ? fecha(r.solicitudProcesamiento?.fechaProcesamiento) : '—'" />
               <readonly-field [caption]="abrev.importeDebitar.termino" [value]="importe(r.total)" [bold]="true" [highlight]="true" />
             </div>
           </siaf-solicitude-form-card>
@@ -251,7 +251,10 @@ function normalizar(texto: string): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TrasladoRegistroDetalleComponent {
-  readonly movimientoInterno = `${MOVIMIENTO_INTERNO.codigo} · ${MOVIMIENTO_INTERNO.descripcion}`;
+  movimientoInterno(r: TrasladoRegistro): string {
+    const m = MOVIMIENTO_INTERNO[r.tipoMovimiento ?? 'traslado'];
+    return `${m.codigo} · ${m.denominacion}`;
+  }
   anioMes(r: TrasladoRegistro): { anio: string; mes: string } {
     return anioMesDePeriodo(r.periodo, r.fechaRegistro);
   }

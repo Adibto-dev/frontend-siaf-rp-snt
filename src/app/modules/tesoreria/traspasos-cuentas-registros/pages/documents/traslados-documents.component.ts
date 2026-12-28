@@ -1,7 +1,7 @@
 import { formatFechaHora } from '../../../../../shared/utils/fecha.util';
 import { TrasladoCuentasPanelComponent } from '../../components/traslado-cuentas-panel.component';
 import { ABREVIATURAS } from '../../../../../shared/utils/abreviaturas.util';
-import { NOMBRE_TIPO_TRASLADO, anioMesDePeriodo, asignacionesDe, tipoTrasladoDe } from '../../models/traslado.model';
+import { NOMBRE_TIPO_TRASLADO, MOVIMIENTO_INTERNO, NOMBRE_TIPO_MOVIMIENTO, anioMesDePeriodo, asignacionesDe, tipoTrasladoDe } from '../../models/traslado.model';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 
 import { Router } from '@angular/router';
@@ -24,13 +24,9 @@ import { CODIGO_DOCUMENTO, NOMBRE_DOCUMENTO, TrasladoRegistro } from '../../mode
 import { RegistroHistorial, RegistroHistorialPanelComponent } from '../../components/registro-historial-panel.component';
 import { etiquetaEntidad } from '../../../../../shared/utils/entidad-cabecera.util';
 
-/** «000032, 000033» para las columnas Origen y Destino. */
-const idsDe = (r: TrasladoRegistro, naturaleza: 'Débito' | 'Crédito'): string[] =>
-  r.movimientos.filter((m) => m.naturaleza === naturaleza).map((m) => m.idCorrelativo);
-
-/** Tooltip de la celda: hasta 10 IDs y cuántos faltan; con una sola cuenta, nada (ya se ve). */
-const tooltipCuentas = (ids: string[]): string =>
-  ids.length <= 1 ? '' : ids.slice(0, 10).join(', ') + (ids.length > 10 ? ` … y ${ids.length - 10} más` : '');
+/** dd/mm/aaaa, o «—» si no hay fecha. */
+const soloFecha = (iso: string | null | undefined): string =>
+  iso ? new Date(iso).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
 
 /**
  * «Documentos y registros» del traslado entre cuentas de registros. La pantalla entera la arma
@@ -72,10 +68,13 @@ export class TrasladosDocumentsComponent implements OnInit {
 
   /** Registro cuyas cuentas de origen y destino se ven en el panel lateral. */
   readonly registroCuentas = signal<TrasladoRegistro | null>(null);
-  /** El panel muestra la Fecha de traslado (procesamiento del Motor) en lugar de la de operación. */
+  /** El panel muestra la Fecha de traslado (cuando pasó a Elaborado) y la de procesamiento del Motor (2026-12-28). */
   readonly opcionesPanel = computed(() => {
-    const f = this.registroCuentas()?.solicitudProcesamiento?.fechaProcesamiento;
-    return { fecha: { caption: ABREVIATURAS.fechaTraslado.termino, value: f ? new Date(f).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—' } };
+    const r = this.registroCuentas();
+    return {
+      fecha: { caption: ABREVIATURAS.fechaTraslado.termino, value: soloFecha(r?.fechaTraslado) },
+      fechaProcesamiento: { caption: ABREVIATURAS.fechaProcesamiento.termino, value: soloFecha(r?.solicitudProcesamiento?.fechaProcesamiento) },
+    };
   });
 
   onRecordAction({ actionId, row }: DocumentsRecordsRowActionEvent): void {
@@ -96,7 +95,7 @@ export class TrasladosDocumentsComponent implements OnInit {
       cuentaBancaria: r.cuentaBancaria,
       moneda: r.moneda,
       fechaOperacion: r.fechaRegistro,
-      movimientoInterno: { codigo: 'TRL001', denominacion: 'TRASLADO ENTRE CUENTAS DE REGISTROS', naturaleza: 'CRÉDITO / DÉBITO', sigla: 'TRL' },
+      movimientoInterno: MOVIMIENTO_INTERNO[r.tipoMovimiento ?? 'traslado'],
       textos: {
         seccion: 'Traslado entre cuentas de registro',
         total: 'Total a trasladar',
@@ -104,11 +103,12 @@ export class TrasladosDocumentsComponent implements OnInit {
         motivo: 'Motivo del traslado',
       },
       campos: [
+        { caption: ABREVIATURAS.fechaTraslado.termino, value: r.fechaTraslado ? formatFechaHora(r.fechaTraslado) : '—' },
         { caption: 'Año', value: anioMesDePeriodo(r.periodo, r.fechaRegistro).anio },
         { caption: 'Mes', value: anioMesDePeriodo(r.periodo, r.fechaRegistro).mes },
       ],
       procesamiento: {
-        fechaCaption: 'Fecha de traslado',
+        fechaCaption: ABREVIATURAS.fechaProcesamiento.termino,
         fecha: r.solicitudProcesamiento?.fechaProcesamiento ? formatFechaHora(r.solicitudProcesamiento.fechaProcesamiento) : '—',
         estado: r.procesamiento,
         motivo: r.procesamiento === 'Rechazado'
@@ -177,44 +177,43 @@ export class TrasladosDocumentsComponent implements OnInit {
       };
     });
 
-    // Una fila por cuenta de origen (débito) del traslado, con sus destinos (Figma 1040:32141).
-    const recordRows: DocumentsRecordsRow[] = this.registros().flatMap((r) => {
+    // Una fila por traslado, con su cuenta principal: la de origen o, en «Por cuenta de destino», la de destino (2026-12-28).
+    const recordRows: DocumentsRecordsRow[] = this.registros().map((r) => {
       const cuentas = new Map(cuentasRegistroDe(r.cuentaBancaria).map((c) => [c.idCorrelativo, c]));
-      const destinos = idsDe(r, 'Crédito');
-      // F. Traslado: la fecha en que el Motor procesó el traslado; vacía mientras está Pendiente o Registrado (2026-12-16).
-      const procesado = r.solicitudProcesamiento?.fechaProcesamiento;
-      const fecha = procesado ? new Date(procesado).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
-      return r.movimientos
-        .filter((m) => m.naturaleza === 'Débito')
-        .map((m) => ({
-          filaId: `${r.id}-${m.idCorrelativo}`,
-          recordId: r.id,
-          entity: etiquetaEntidad(r.entidadSiglas),
-          status: r.estado,
-          procesamiento: r.procesamiento ?? '',
-          fechaTraslado: fecha,
-          origenId: m.idCorrelativo,
-          origenDescripcion: cuentas.get(m.idCorrelativo)?.descripcion ?? '—',
-          origenNumero: cuentas.get(m.idCorrelativo)?.numero ?? '—',
-          destinos: String(destinos.length),
-          destinosTooltip: tooltipCuentas(destinos),
-          destinosLista: destinos.join(', '),
-          cuentaBancaria: r.cuentaBancaria,
-          denominacion: cuentaPorNumero(r.cuentaBancaria)?.denominacion ?? '—',
-          moneda: r.moneda,
-          importeCuenta: formatoImporte(m.importe),
-          // En soles el importe nacional es el mismo; en dólares no hay tipo de cambio en el traslado.
-          importeNacional: r.moneda === 'PEN' ? formatoImporte(m.importe) : '—',
-          descripcionDocumento: NOMBRE_DOCUMENTO,
-          secuencia: r.secuencia,
-          tipoTraslado: NOMBRE_TIPO_TRASLADO[tipoTrasladoDe(r) ?? 'origen'],
-          // Para el historial del registro: el documento que lo creó.
-          document: NOMBRE_DOCUMENTO,
-          documentId: r.documentoId,
-          number: r.numeroDocumento,
-          actionType: 'Creación',
-          linkRoute: `${REQUEST_ROUTE}/${r.documentoId}`,
-        }));
+      const forma = tipoTrasladoDe(r) ?? 'origen';
+      const principalId = r.movimientos.find((m) => m.naturaleza === (forma === 'destino' ? 'Crédito' : 'Débito'))?.idCorrelativo ?? '';
+      const principal = cuentas.get(principalId);
+      const total = formatoImporte(r.total);
+      return {
+        recordId: r.id,
+        entity: etiquetaEntidad(r.entidadSiglas),
+        status: r.estado,
+        procesamiento: r.procesamiento ?? '',
+        // F. Traslado: cuándo pasó a Elaborado; F. Procesamiento: cuándo respondió el Motor (2026-12-28).
+        fechaTraslado: soloFecha(r.fechaTraslado),
+        fechaProcesamiento: soloFecha(r.solicitudProcesamiento?.fechaProcesamiento),
+        secuencia: r.secuencia,
+        cuentaDescripcion: principal?.descripcion ?? '—',
+        cuentaId: principalId || '—',
+        cuentaNumero: principal?.numero ?? '—',
+        // No se ve: permite buscar el traslado por cualquiera de sus cuentas.
+        cuentasBusqueda: r.movimientos.map((m) => `${m.idCorrelativo} ${cuentas.get(m.idCorrelativo)?.descripcion ?? ''} ${cuentas.get(m.idCorrelativo)?.numero ?? ''}`).join(' · '),
+        cuentaBancaria: r.cuentaBancaria,
+        denominacion: cuentaPorNumero(r.cuentaBancaria)?.denominacion ?? '—',
+        moneda: r.moneda,
+        importeCuenta: total,
+        // En soles el importe nacional es el mismo; en dólares no hay tipo de cambio en el traslado.
+        importeNacional: r.moneda === 'PEN' ? total : '—',
+        descripcionDocumento: NOMBRE_DOCUMENTO,
+        tipoTraslado: NOMBRE_TIPO_MOVIMIENTO[r.tipoMovimiento ?? 'traslado'],
+        modalidad: NOMBRE_TIPO_TRASLADO[forma],
+        // Para el historial del registro: el documento que lo creó.
+        document: NOMBRE_DOCUMENTO,
+        documentId: r.documentoId,
+        number: r.numeroDocumento,
+        actionType: 'Creación',
+        linkRoute: `${REQUEST_ROUTE}/${r.documentoId}`,
+      };
     });
 
     return {

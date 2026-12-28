@@ -365,7 +365,7 @@ export class SaldosInicialesRequestComponent implements OnInit, ConSalidaProtegi
   readonly tipoCotizacion = TIPO_COTIZACION;
   readonly formatoImporte = formatoImporte;
   readonly formatoFecha = formatoFecha;
-  readonly ayudaSecuencia = 'La secuencia será asignado automáticamente por el sistema tras la aprobación del registro.';
+  readonly ayudaSecuencia = 'La secuencia será asignada automáticamente por el sistema tras la aprobación del registro.';
   readonly ayudaImportes = 'Suma automática de los importes de las cuentas de registros.';
 
   readonly camposMovimiento: SummaryCardField[] = [

@@ -84,7 +84,7 @@ usuarios de demostración, el recorrido de la clase y cómo sumar un proceso.
   `FILAS_POR_PAGINA_BANDEJA` (10) y `[alwaysVisible]="true"` (el paginador se ve con al menos una fila).
 - **Abreviaturas en cabeceras**: salen del glosario `ABREVIATURAS` (`shared/utils/abreviaturas.util.ts`), nunca a mano.
   La cabecera muestra la abreviatura y el tooltip el término completo (`[siafTooltip]="abrev.x.termino"` en un `th`;
-  `tooltip` en `DocumentsRecordsColumn`); el Excel exportado usa el término completo. Hoy: Sec., F. Operación, F. Traslado, F. Asignación,
+  `tooltip` en `DocumentsRecordsColumn`); el Excel exportado usa el término completo. Hoy: Sec., F. Operación, F. Traslado, F. Procesamiento, F. Asignación,
   Imp. M. Cuenta, Imp. M. Nacional, ID Corr., Saldo act., Saldo m. cuenta, Imp. a trasladar, Importe, Imp. a asignar, FF/SUB FF y, en el grupo «Saldo», Inicial y Act. Un término nuevo se agrega primero al glosario.
 - **Estados**: `siaf-flow-status-tag` (documento) y `siaf-record-status-tag` (registro).
 - **Formularios de solicitud**: «Grabar» solo con cambios (foto del formulario con `shared/utils/form-snapshot.util.ts`

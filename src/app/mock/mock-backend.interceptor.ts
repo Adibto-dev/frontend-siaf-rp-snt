@@ -453,7 +453,7 @@ const guardarTraslado: Manejador = ({ req, datos, params, sesion }) => {
   const dto = req.body as TrasladoDatos;
   if (!cuentaPorNumero(dto?.cuentaBancaria)) return error(400, 'Seleccione la cuenta bancaria.');
   // Grabar guarda el borrador (regla transversal 2026-12-17): las cuentas faltantes las exige Verificar.
-  s.detalleTraslado = { documentoId: s.id, cuentaBancaria: dto.cuentaBancaria, movimientos: dto.movimientos ?? [], asignaciones: dto.asignaciones ?? [], forma: dto.forma, periodo: dto.periodo };
+  s.detalleTraslado = { documentoId: s.id, cuentaBancaria: dto.cuentaBancaria, movimientos: dto.movimientos ?? [], asignaciones: dto.asignaciones ?? [], tipoMovimiento: dto.tipoMovimiento ?? null, forma: dto.forma, periodo: dto.periodo };
   s.updatedAt = new Date().toISOString();
   guardarDatos(datos);
   return ok({ message: 'Traslado guardado' });
@@ -473,8 +473,9 @@ const guardarAsignacion: Manejador = ({ req, datos, params, sesion }) => {
     documentoId: s.id,
     cuentaBancaria: dto.cuentaBancaria,
     tipoDestino: dto.tipoDestino ?? null,
-    fuenteFinanciamiento: dto.fuenteFinanciamiento ?? null,
+    concepto: dto.concepto ?? null,
     periodicidad: dto.periodicidad,
+    origen: dto.origen,
     movimientos: dto.movimientos,
     asignaciones: dto.asignaciones,
     clasificadoresIngreso: dto.clasificadoresIngreso,
@@ -798,7 +799,7 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
     const periodicidad = dto.periodicidad ?? s.detalleAsignacion.periodicidad;
     const antes = textoPeriodo(s.detalleAsignacion.periodicidad);
     const despues = textoPeriodo(periodicidad);
-    const detalle = { ...s.detalleAsignacion, periodicidad, asignaciones, movimientos: movimientosAsignacion(origen, asignaciones, s.detalleAsignacion.tipoDestino ?? 'AF') };
+    const detalle = { ...s.detalleAsignacion, periodicidad, origen, asignaciones, movimientos: movimientosAsignacion(origen, asignaciones, s.detalleAsignacion.tipoDestino ?? 'AF') };
     const errores = validarAsignacion(detalle, libretasConSaldo(datos, detalle.cuentaBancaria));
     if (errores.length) return error(400, 'La cuenta de origen no permite validar el formato.', { errores });
     s.detalleAsignacion = detalle;

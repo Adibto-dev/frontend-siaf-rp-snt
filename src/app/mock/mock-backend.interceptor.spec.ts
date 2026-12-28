@@ -13,6 +13,7 @@ import { sumarDias, type AutorizacionRegistro, type AutorizacionVigente } from '
 import { mockBackendInterceptor } from './mock-backend.interceptor';
 import { reiniciarDatosDemo } from './mock-db';
 import { CONTRASENA_DEMO, USUARIOS_DEMO } from './usuarios-demo';
+import { esDeFuenteDelConcepto } from '../modules/tesoreria/asignacion-financiera/utils/clasificacion-cuentas.util';
 
 /**
  * El backend simulado sigue las reglas del flujo de una solicitud. Si una clase cambia una regla, este spec dice
@@ -100,7 +101,7 @@ describe('mockBackendInterceptor', () => {
     const { valor } = esperar(http.get<{ data: SolicitudResponse[]; total: number }>(`${API}/solicitudes/bandeja-creador?tipos=RTCR&page=1&limit=5`, { headers }));
 
     expect(valor?.data.length).toBe(5);
-    expect(valor?.total).toBe(13);
+    expect(valor?.total).toBe(23);
   }));
 
   describe('traslado entre cuentas de registros (RTCR)', () => {
@@ -110,7 +111,7 @@ describe('mockBackendInterceptor', () => {
       const creada = esperar(http.post<SolicitudResponse>(`${API}/solicitudes`, { tipoDocumentoId: tipo.id, tipoAccion: 'creacion', organoLinea: 'DGTP', justificacion: 'Traslado de prueba' }, { headers }));
       const id = creada.valor!.id;
       // Tipo de traslado y período AAAA-MM: obligatorios desde el MFD v1.12.
-      esperar(http.post(`${API}/solicitudes/${id}/traslado`, { forma: 'origen', periodo: '2026-12', ...datos }, { headers }));
+      esperar(http.post(`${API}/solicitudes/${id}/traslado`, { tipoMovimiento: 'traslado', forma: 'origen', periodo: '2026-12', ...datos }, { headers }));
       return id;
     }
 
@@ -148,7 +149,7 @@ describe('mockBackendInterceptor', () => {
       ] });
       esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
       const verificar = esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
-      expect((verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.campo)).toContain('Tipo de traslado');
+      expect((verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.campo)).toContain('Modalidad');
     }));
 
     it('concurrencia (RN-1039): otro creador no edita un traslado en uso hasta que se libere', fakeAsync(() => {
@@ -177,10 +178,32 @@ describe('mockBackendInterceptor', () => {
       expect(doc.historialEstados?.at(-1)?.comentario).toBe('Procesamiento no culminado');
     }));
 
+    it('traslados de ejemplo procesados: 12 o más, con débitos iguales a créditos y sin saldos negativos', fakeAsync(() => {
+      const ana = entrar('45872163');
+      type Doc = { registro: TrasladoRegistro | null; saldosAntes: { idCorrelativo: string; saldoAntes: number }[] };
+      const lista = esperar(http.get<Doc[]>(`${API}/traslados/documentos`, { headers: ana })).valor!.filter((d) => d.registro?.procesamiento === 'Procesado');
+      expect(lista.length).toBeGreaterThanOrEqual(12);
+      expect(lista.filter((d) => d.registro!.tipoMovimiento === 'devolucion').length).toBe(4);
+      const ultimo = new Map<string, number>();
+      for (const d of [...lista].sort((x, y) => x.registro!.fechaRegistro.localeCompare(y.registro!.fechaRegistro))) {
+        let neto = 0;
+        for (const m of d.registro!.movimientos) {
+          const antes = d.saldosAntes.find((x) => x.idCorrelativo === m.idCorrelativo)!.saldoAntes;
+          const firmado = m.naturaleza === 'Débito' ? -m.importe : m.importe;
+          // El saldo anterior es el saldo final del movimiento previo de la misma cuenta.
+          if (ultimo.has(m.idCorrelativo)) expect(antes).toBeCloseTo(ultimo.get(m.idCorrelativo)!, 2);
+          ultimo.set(m.idCorrelativo, antes + firmado);
+          expect(antes + firmado).toBeGreaterThanOrEqual(0);
+          neto += firmado;
+        }
+        expect(neto).toBeCloseTo(0, 2);
+      }
+    }));
+
     it('saldos antes del traslado: el primero parte de los saldos iniciales y el siguiente arrastra lo que movió el anterior', fakeAsync(() => {
       const ana = entrar('45872163');
       const registros = esperar(http.get<TrasladoRegistro[]>(`${API}/traslados`, { headers: ana })).valor!;
-      const [primero, segundo] = [...registros].sort((a, b) => a.secuencia.localeCompare(b.secuencia));
+      const [primero, segundo] = [...registros].sort((a, b) => a.fechaRegistro.localeCompare(b.fechaRegistro));
       const saldosPrimero = esperar(http.get<{ idCorrelativo: string; saldoAntes: number }[]>(`${API}/traslados/${primero.id}/saldos`, { headers: ana })).valor!;
       expect(saldosPrimero.map((s) => s.idCorrelativo).sort()).toEqual(primero.movimientos.map((m) => m.idCorrelativo).sort());
       const comun = segundo.movimientos.find((m) => primero.movimientos.some((p) => p.idCorrelativo === m.idCorrelativo));
@@ -202,7 +225,7 @@ describe('mockBackendInterceptor', () => {
 
       // Hay 6 traslados de ejemplo: el nuevo es el 7.
       const elaborada = esperar(http.patch<{ numero: string }>(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
-      expect(elaborada.valor?.numero).toMatch(/^TR-DTCR-00014-\d{4}-MEF-DGTP$/);
+      expect(elaborada.valor?.numero).toMatch(/^TR-DTCR-00024-\d{4}-MEF-DGTP$/);
       esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
 
       const luis = entrar('70318246');
@@ -218,7 +241,9 @@ describe('mockBackendInterceptor', () => {
 
       const registro = esperar(http.get<TrasladoRegistro[]>(`${API}/traslados`, { headers: ana })).valor!.find((r) => r.documentoId === id);
       expect(registro?.modalidad).toBe('1 a 1');
-      expect(registro?.secuencia).toBe('000010');
+      expect(registro?.secuencia).toBe('000020');
+      // La fecha de traslado es la de Elaborado, no la de aprobación (2026-12-28).
+      expect(registro?.fechaTraslado).toBe(detalle.historialEstados?.find((h) => h.estadoNuevo === 'ELABORADO')?.createdAt);
 
       const avisos = esperar(http.get<{ titulo: string; documento: { id: string } }[]>(`${API}/notificaciones`, { headers: ana })).valor!;
       expect(avisos.some((n) => n.documento.id === id && n.titulo === 'Solicitud aprobada')).toBeTrue();
@@ -269,11 +294,15 @@ describe('mockBackendInterceptor', () => {
       return id;
     }
 
+    /** Una cuenta principal y, después, solo cuentas de la fuente del concepto de `datos` (5.18). */
+    const paraAsignar = (l: LibretaSaldo[]): LibretaSaldo[] => [l[0], ...l.slice(1).filter((x) => esDeFuenteDelConcepto(x.idCorrelativo, '15'))];
+
     function datos(origen: string, destinos: [string, number][], extra: Partial<AsignacionDatos> = {}): AsignacionDatos {
       const asignaciones = destinos.map(([destino, importe]) => ({ origen, destino, importe }));
       return {
         cuentaBancaria: CUT,
         tipoDestino: 'AF',
+        concepto: '15',
         periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
         movimientos: movimientosAsignacion(origen, asignaciones),
         clasificadoresIngreso: ['1.4.1.4.1.1'],
@@ -293,7 +322,7 @@ describe('mockBackendInterceptor', () => {
     it('recorre el flujo: número AF-DAF, verificar y aprobar mueve las libretas y crea el registro', fakeAsync(() => {
       const ana = entrar('45872163');
       const antes = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!;
-      const [origen, d1, d2] = antes;
+      const [origen, d1, d2] = paraAsignar(antes);
       const id = crearAsignacion(ana, datos(origen.idCorrelativo, [[d1.idCorrelativo, 600], [d2.idCorrelativo, 400]]));
 
       const elaborada = esperar(http.patch<{ numero: string }>(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
@@ -305,9 +334,9 @@ describe('mockBackendInterceptor', () => {
       expect(esperar(http.get<SolicitudResponse>(`${API}/solicitudes/${id}`, { headers: luis })).valor?.estado).toBe('APROBADO');
 
       const despues = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!;
-      expect(despues[0].saldoDisponible).toBe(origen.saldoDisponible - 1000);
-      expect(despues[1].saldoDisponible).toBe(d1.saldoDisponible + 600);
-      expect(despues[2].saldoDisponible).toBe(d2.saldoDisponible + 400);
+      expect(despues.find((l) => l.idCorrelativo === origen.idCorrelativo)!.saldoDisponible).toBe(origen.saldoDisponible - 1000);
+      expect(despues.find((l) => l.idCorrelativo === d1.idCorrelativo)!.saldoDisponible).toBe(d1.saldoDisponible + 600);
+      expect(despues.find((l) => l.idCorrelativo === d2.idCorrelativo)!.saldoDisponible).toBe(d2.saldoDisponible + 400);
 
       const registro = esperar(http.get<AsignacionRegistro[]>(`${API}/asignaciones`, { headers: ana })).valor!.find((r) => r.documentoId === id);
       expect(registro?.total).toBe(1000);
@@ -316,7 +345,7 @@ describe('mockBackendInterceptor', () => {
 
     it('verificar exige el período completo y que el importe no supere el saldo del origen', fakeAsync(() => {
       const ana = entrar('45872163');
-      const [origen, destino] = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!;
+      const [origen, destino] = paraAsignar(esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!);
       const id = crearAsignacion(ana, datos(origen.idCorrelativo, [[destino.idCorrelativo, origen.saldoDisponible + 1]], {
         periodicidad: { tipo: 'semestral', anio: 2026 },
       }));
@@ -329,10 +358,50 @@ describe('mockBackendInterceptor', () => {
       expect((verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.regla)).toContain('El débito de cada origen no supera su saldo contable.');
     }));
 
+    it('un borrador sin destinos conserva su cuenta de origen', fakeAsync(() => {
+      const ana = entrar('45872163');
+      const id = crearAsignacion(ana, { ...datos('', []), origen: '0000000010' });
+      const s = esperar(http.get<SolicitudResponse>(`${API}/solicitudes/${id}`, { headers: ana })).valor!;
+      expect(s.detalleAsignacion?.origen).toBe('0000000010');
+      expect(s.detalleAsignacion?.movimientos).toEqual([]);
+    }));
+
+    it('verificar rechaza los destinos que no son de la fuente del concepto financiero', fakeAsync(() => {
+      const ana = entrar('45872163');
+      const [origen, destino] = paraAsignar(esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!);
+      // FONCOR (5.15) con una cuenta de Canon (5.18).
+      const id = crearAsignacion(ana, datos(origen.idCorrelativo, [[destino.idCorrelativo, 10]], { concepto: '25' }));
+      esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
+      const verificar = esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
+      expect(verificar.error?.status).toBe(400);
+      expect((verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.motivo)).toEqual(['No es de la fuente 5.15, la del concepto financiero.']);
+    }));
+
+    it('los documentos de ejemplo solo tienen destinos de la fuente de su concepto', fakeAsync(() => {
+      const ana = entrar('45872163');
+      const docs = esperar(http.get<SolicitudResponse[]>(`${API}/solicitudes/bandeja-creador?tipos=RAFI`, { headers: ana })).valor!;
+      expect(docs.length).toBe(8);
+      for (const doc of docs) {
+        const d = esperar(http.get<SolicitudResponse>(`${API}/solicitudes/${doc.id}`, { headers: ana })).valor!.detalleAsignacion!;
+        expect(d.asignaciones.every((a) => esDeFuenteDelConcepto(a.destino, d.concepto))).withContext(doc.id).toBeTrue();
+      }
+    }));
+
+    it('verificar exige un concepto del catálogo', fakeAsync(() => {
+      const ana = entrar('45872163');
+      const [origen, destino] = paraAsignar(esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!);
+      for (const concepto of [null, '999']) {
+        const id = crearAsignacion(ana, datos(origen.idCorrelativo, [[destino.idCorrelativo, 10]], { concepto }));
+        esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
+        const verificar = esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
+        expect((verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.campo)).toEqual(['Concepto financiero']);
+      }
+    }));
+
     it('la DGTP ve todos; la entidad solo los suyos (ni los de la DGTP); solo la entidad que lo creó lo trabaja y solo la DGTP aprueba', fakeAsync(() => {
       const ana = entrar('45872163');
       const lucia = entrar('43718520');
-      const [origen, destino] = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!;
+      const [origen, destino] = paraAsignar(esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!);
       const deLaDgtp = crearAsignacion(ana, datos(origen.idCorrelativo, [[destino.idCorrelativo, 10]]));
       esperar(http.patch(`${API}/solicitudes/${deLaDgtp}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
       const deLaEntidad = crearAsignacion(lucia, datos(origen.idCorrelativo, [[destino.idCorrelativo, 10]]));
@@ -362,7 +431,7 @@ describe('mockBackendInterceptor', () => {
       const lucia = entrar('43718520');
       const diego = entrar('42617385');
       const luis = entrar('70318246');
-      const [origen, destino] = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: lucia })).valor!;
+      const [origen, destino] = paraAsignar(esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: lucia })).valor!);
       const id = crearAsignacion(lucia, datos(origen.idCorrelativo, [[destino.idCorrelativo, 10]]));
       const cambiar = (h: HttpHeaders, estadoNuevo: string, comentario?: string) =>
         esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo, comentario }, { headers: h }));

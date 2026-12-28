@@ -32,32 +32,34 @@ const documentColumns: DocumentsRecordsColumn[] = [
   { key: 'approvalUser', label: 'Usuario de aprobación', visibility: 'hidden', group: 'more', widthClass: 'w-[220px]' },
 ];
 
-/**
- * Registros: igual que el traslado, empiezan por F. Operación y la cuenta de origen (sin Entidad, 2026-12-11). Sec. y Denominación
- * van en «más columnas»; el importe asignado, fijo a la derecha.
- */
 /** Acción de fila de Registros: abre el panel con el origen y sus destinos. */
 export const ACCION_VER_DESTINOS = 'ver-destinos';
 
+/**
+ * Registros (definición del usuario, 2026-12-28), como en Traslado: secuencia, fecha de asignación, cuenta principal (la
+ * de origen o, en Deducción, la de destino), moneda, estados, documento que lo creó y total. Las demás cuentas se ven en
+ * «Ver detalle de la asignación»; el resto de datos queda en «más columnas».
+ */
 const recordColumns: DocumentsRecordsColumn[] = [
+  { key: 'secuencia', label: ABREVIATURAS.secuencia.abreviatura, tooltip: ABREVIATURAS.secuencia.termino, visibility: 'visible', group: 'default', widthClass: 'w-[100px]' },
   { key: 'fechaAsignacion', label: ABREVIATURAS.fechaAsignacion.abreviatura, tooltip: ABREVIATURAS.fechaAsignacion.termino, visibility: 'visible', group: 'default', widthClass: 'w-[130px]' },
+  { key: 'cuentaDescripcion', label: 'Descripción', visibility: 'visible', group: 'default', widthClass: 'w-[380px] min-w-[300px]' },
+  { key: 'moneda', label: 'Moneda', visibility: 'visible', group: 'default', widthClass: 'w-[100px]' },
   // Propuesta 2026-12-18: procesamiento simulado como en Traslado.
   { key: 'procesamiento', label: 'Estado de procesamiento', visibility: 'visible', group: 'default', widthClass: 'w-[160px]', kind: 'status-tag',
     tones: { Pendiente: 'warning', Registrado: 'default', Procesado: 'success', Rechazado: 'danger' } },
-  { key: 'origenId', label: ABREVIATURAS.idCorrelativo.abreviatura, tooltip: ABREVIATURAS.idCorrelativo.termino, headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'min-w-[140px]', sinCorte: true },
-  { key: 'origenDescripcion', label: 'Descripción', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'w-[380px] min-w-[380px]' },
-  { key: 'origenNumero', label: 'Número', headerGroup: 'Cuenta de origen - Débito', visibility: 'visible', group: 'default', widthClass: 'min-w-[200px]', sinCorte: true },
-  { key: 'tipoDestino', label: 'Tipo de destino', visibility: 'visible', group: 'default', widthClass: 'min-w-[140px]', sinCorte: true },
-  { key: 'periodo', label: 'Período', visibility: 'visible', group: 'default', widthClass: 'min-w-[280px]', sinCorte: true },
-  { key: 'cuentaBancaria', label: 'Número', headerGroup: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[220px]' },
-  { key: 'moneda', label: 'Moneda', headerGroup: 'Cuenta bancaria', visibility: 'visible', group: 'default', widthClass: 'w-[100px]' },
-  { key: 'status', label: 'Estado de registro', visibility: 'visible', group: 'default', widthClass: 'w-[120px]', kind: 'record-status' },
+  { key: 'status', label: 'Estado de registro', visibility: 'visible', group: 'default', widthClass: 'w-[140px]', kind: 'record-status' },
   { key: 'number', label: 'Número', headerGroup: 'Documentos', visibility: 'visible', group: 'default', widthClass: 'min-w-[240px]', kind: 'document-link', sinCorte: true },
   { key: 'descripcionDocumento', label: 'Descripción', headerGroup: 'Documentos', visibility: 'visible', group: 'default', widthClass: 'w-[320px] min-w-[320px]' },
-  { key: 'secuencia', label: ABREVIATURAS.secuencia.abreviatura, tooltip: ABREVIATURAS.secuencia.termino, visibility: 'hidden', group: 'more', widthClass: 'w-[100px]' },
-  { key: 'denominacion', label: 'Denominación', visibility: 'hidden', group: 'more', widthClass: 'w-[240px]' },
+  { key: 'cuentaId', label: ABREVIATURAS.idCorrelativo.abreviatura, tooltip: ABREVIATURAS.idCorrelativo.termino, visibility: 'hidden', group: 'more', widthClass: 'min-w-[140px]', sinCorte: true },
+  { key: 'cuentaNumero', label: 'N.° de cuenta de registro', visibility: 'hidden', group: 'more', widthClass: 'min-w-[220px]', sinCorte: true },
+  { key: 'tipoDestino', label: 'Tipo de destino', visibility: 'hidden', group: 'more', widthClass: 'min-w-[140px]', sinCorte: true },
+  { key: 'periodo', label: 'Período', visibility: 'hidden', group: 'more', widthClass: 'min-w-[280px]', sinCorte: true },
+  { key: 'fechaProcesamiento', label: ABREVIATURAS.fechaProcesamiento.abreviatura, tooltip: ABREVIATURAS.fechaProcesamiento.termino, visibility: 'hidden', group: 'more', widthClass: 'min-w-[160px]' },
+  { key: 'cuentaBancaria', label: 'Cuenta bancaria', visibility: 'hidden', group: 'more', widthClass: 'w-[220px]' },
+  { key: 'denominacion', label: 'Denominación', visibility: 'hidden', group: 'more', widthClass: 'w-[260px]' },
   // Fija a la derecha, junto a las acciones, al desplazar la tabla.
-  { key: 'total', label: 'Importe asignado', visibility: 'visible', group: 'default', widthClass: 'w-[170px]', align: 'right', stickyRight: true },
+  { key: 'total', label: ABREVIATURAS.importeAsignar.abreviatura, tooltip: ABREVIATURAS.importeAsignar.termino, visibility: 'visible', group: 'default', widthClass: 'w-[170px]', align: 'right', stickyRight: true },
 ];
 
 const fieldsMenuOptions: DocumentsRecordsMenuOption[] = [
@@ -98,7 +100,7 @@ export const ASIGNACION_DOCUMENTS_CONFIG: DocumentsRecordsConfig = {
   recordColumns,
   recordRowActions: [{ id: ACCION_VER_DESTINOS, icon: 'account_tree', label: 'Ver detalle de la asignación' }],
   documentTableMinWidthClass: 'min-w-[1700px]',
-  recordTableMinWidthClass: 'min-w-[1900px]',
+  recordTableMinWidthClass: 'min-w-[1700px]',
   recordTrackKey: 'recordId',
   recordHistoryDocumentLabel: 'Solicitud de Asignación Financiera',
   recordHistoryKind: 'propio',

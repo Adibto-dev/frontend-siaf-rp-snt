@@ -26,14 +26,12 @@ import { RegistroHistorial, RegistroHistorialPanelComponent } from '../../../tra
 import { ENTIDAD_DGTP_ID, cuentaOculta, esUsuarioDgtp, etiquetaEntidad } from '../../../../../shared/utils/entidad-cabecera.util';
 import { CurrentUserService } from '../../../../../core/auth/current-user.service';
 
-/** «000032, 000033» para las columnas Origen y Destino. */
-const cuentas = (r: AsignacionRegistro, naturaleza: 'Débito' | 'Crédito'): string =>
-  r.movimientos.filter((m) => m.naturaleza === naturaleza).map((m) => m.idCorrelativo).join(', ');
+/** dd/mm/aaaa, o «—» si no hay fecha. */
+const soloFecha = (iso: string | null | undefined): string =>
+  iso ? new Date(iso).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
 
 const idsDe = (r: AsignacionRegistro, naturaleza: 'Débito' | 'Crédito'): string[] =>
   r.movimientos.filter((m) => m.naturaleza === naturaleza).map((m) => m.idCorrelativo);
-const tooltipCuentas = (ids: string[]): string =>
-  !ids.length ? '' : ids.slice(0, 10).join(', ') + (ids.length > 10 ? ` … y ${ids.length - 10} más` : '');
 
 /**
  * «Documentos y registros» de la asignación financiera. La pantalla entera la arma
@@ -90,7 +88,8 @@ export class AsignacionDocumentsComponent implements OnInit {
       saldosAntes: (id: string) => this.asignacionesApi.saldosAntes(id),
       clasificacion: (id: string) => ({ entidadUe: entidadUe(id), fuente: codigoFuente(id), concepto: nombreConcepto(id) }),
       ocultarOrigen: false, // La entidad o UE también ve el origen (2026-12-21).
-      fecha: r ? { caption: ABREVIATURAS.fechaAsignacion.termino, value: new Date(r.fechaRegistro).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) } : null,
+      fecha: { caption: ABREVIATURAS.fechaAsignacion.termino, value: soloFecha(r?.fechaAsignacion) },
+      fechaProcesamiento: { caption: ABREVIATURAS.fechaProcesamiento.termino, value: soloFecha(r?.fechaProcesamiento) },
     };
   });
 
@@ -118,10 +117,13 @@ export class AsignacionDocumentsComponent implements OnInit {
         importeOrigen: ABREVIATURAS.importeAsignar,
         motivo: 'Motivo de la asignación',
       },
-      campos: [{ caption: 'Período', value: textoPeriodo(r.periodicidad) }],
+      campos: [
+        { caption: ABREVIATURAS.fechaAsignacion.termino, value: r.fechaAsignacion ? formatFechaHora(r.fechaAsignacion) : '—' },
+        { caption: 'Período', value: textoPeriodo(r.periodicidad) },
+      ],
       procesamiento: {
-        fechaCaption: 'Fecha de asignación',
-        fecha: formatFechaHora(r.fechaRegistro),
+        fechaCaption: ABREVIATURAS.fechaProcesamiento.termino,
+        fecha: r.fechaProcesamiento ? formatFechaHora(r.fechaProcesamiento) : '—',
         estado: r.procesamiento ?? 'Procesado',
         motivo: r.procesamiento === 'Rechazado' && r.descripcionError ? `${r.codigoError ?? ''} - ${r.descripcionError}` : undefined,
       },
@@ -190,14 +192,17 @@ export class AsignacionDocumentsComponent implements OnInit {
     });
 
     const recordRows: DocumentsRecordsRow[] = this.registros().map((r) => {
-      // Un solo origen por asignación: sus datos encabezan la fila, como en el traslado.
-      const origenId = idsDe(r, 'Débito')[0] ?? '';
-      const origen = cuentasRegistroDe(r.cuentaBancaria).find((c) => c.idCorrelativo === origenId);
+      // Cuenta principal, como en el traslado: la de origen o, en Deducción, la de destino (2026-12-28).
+      const cuentasBanco = new Map(cuentasRegistroDe(r.cuentaBancaria).map((c) => [c.idCorrelativo, c]));
+      const principalId = idsDe(r, r.tipoDestino === 'DD' ? 'Crédito' : 'Débito')[0] ?? '';
+      const principal = cuentasBanco.get(principalId);
       return {
       recordId: r.id,
-      origenId: origenId || '—',
-      origenDescripcion: origen?.descripcion ?? '—',
-      origenNumero: origen?.numero ?? '—',
+      cuentaDescripcion: principal?.descripcion ?? '—',
+      cuentaId: principalId || '—',
+      cuentaNumero: principal?.numero ?? '—',
+      // No se ve: permite buscar la asignación por cualquiera de sus cuentas.
+      cuentasBusqueda: r.movimientos.map((m) => `${m.idCorrelativo} ${cuentasBanco.get(m.idCorrelativo)?.descripcion ?? ''} ${cuentasBanco.get(m.idCorrelativo)?.numero ?? ''}`).join(' · '),
       status: r.estado,
       secuencia: r.secuencia,
       cuentaBancaria: this.verCuenta(r.cuentaBancaria),
@@ -205,15 +210,11 @@ export class AsignacionDocumentsComponent implements OnInit {
       tipoPeriodicidad: r.periodicidad ? NOMBRE_PERIODICIDAD[r.periodicidad.tipo] : '—',
       tipoDestino: NOMBRE_TIPO_DESTINO[r.tipoDestino ?? 'AF'],
       periodo: textoPeriodo(r.periodicidad),
-      origenes: cuentas(r, 'Débito'),
-      // Solo la cantidad, como en el traslado: el tooltip lista los primeros 10 y el panel, todos.
-      destinos: String(idsDe(r, 'Crédito').length),
-      destinosTooltip: tooltipCuentas(idsDe(r, 'Crédito')),
-      destinosLista: idsDe(r, 'Crédito').join(', '),
       moneda: r.moneda,
       total: formatoImporte(r.total),
-      // F. Operación: la fecha del registro (al autorizar), como en el traslado.
-      fechaAsignacion: new Date(r.fechaRegistro).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+      // F. Asignación: cuándo pasó a Elaborado; F. Procesamiento: cuándo respondió el Motor (2026-12-28).
+      fechaAsignacion: soloFecha(r.fechaAsignacion),
+      fechaProcesamiento: soloFecha(r.fechaProcesamiento),
       procesamiento: r.procesamiento ?? '',
       // Para el historial del registro: el documento que lo creó.
       document: NOMBRE_DOCUMENTO,

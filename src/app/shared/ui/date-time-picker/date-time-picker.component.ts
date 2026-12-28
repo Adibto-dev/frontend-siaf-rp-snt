@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, Input, inject, OnChanges, OnInit, Output, SimpleChanges } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, EventEmitter, Input, inject, OnChanges, OnInit, Output, SimpleChanges } from '@angular/core';
 
 import { ButtonComponent } from '../button/button.component';
 import { IconComponent } from '../icon/icon.component';
 import { ReadonlyFieldComponent } from '../readonly-field/readonly-field.component';
 import { TooltipDirective } from '../tooltip/tooltip.directive';
 import { FocoDirective } from '../foco/foco.directive';
+import { aplicarFormatoFecha, fechaEscritaAIso, isoToDdmmyyyy } from '../../utils/fecha.util';
 
 export type DatePickerVariant = 'date' | 'datetime';
 export type DatePickerState = 'enabled' | 'error' | 'success';
@@ -20,9 +21,19 @@ type CalendarDay = {
 /** Alto aproximado del calendario abierto (cabecera, días de la semana y 6 semanas): decide si abre arriba. */
 const ALTO_CALENDARIO = 330;
 
+/** Formato que se muestra dentro del campo al enfocarlo. */
+const FORMATO_FECHA = 'DD/MM/AAAA';
+
+let siguienteId = 0;
+
 /**
- * Selector de fecha (y opcionalmente hora) con calendario propio, label flotante,
+ * Campo de fecha que se escribe (`DD/MM/AAAA`) o se elige en un calendario propio, con label flotante,
  * estados de error/éxito, `[minDate]` para deshabilitar días anteriores y `[maxDate]` para los posteriores.
+ *
+ * Al hacer clic en el campo la etiqueta sube, aparece el formato `DD/MM/AAAA` como ayuda y las barras se ponen solas
+ * al escribir; el calendario se abre solo con el botón del ícono. Una fecha completa y válida se emite al instante. Una
+ * incompleta, inexistente o fuera de `minDate`/`maxDate` se conserva escrita, muestra su error al salir del campo y
+ * emite vacío. `variant="datetime"` no se escribe: todo el campo abre el calendario.
  *
  * La grilla muestra solo los días del mes (6 semanas fijas, con casillas vacías), y el calendario abre hacia arriba
  * cuando no cabe debajo del campo.
@@ -49,28 +60,29 @@ const ALTO_CALENDARIO = 330;
  *   muestra con 00:00:00.
  * - Para mostrar una fecha que no se edita: en modo lectura va `readonly-field`, no el selector `[disabled]`.
  * @teclado
- * - **Tab**: enfoca el campo. Al abrir el calendario el foco entra en el día elegido (o en hoy); desde ahí recorre
- *   las flechas de la cabecera, el mes, el año y cada día habilitado, y salir con Tab cierra el calendario.
- * - **Enter / Espacio**: en el campo abren o cierran el calendario; dentro, activan la flecha o eligen el día, mes o
+ * - **Tab**: enfoca el campo para escribir y luego el botón «Abrir calendario». Al abrirlo el foco entra en el día
+ *   elegido (o en hoy); desde ahí recorre las flechas de la cabecera, el mes, el año y cada día habilitado, y salir con
+ *   Tab cierra el calendario.
+ * - **Enter**: en el campo valida lo escrito.
+ * - **Enter / Espacio**: en el botón abren o cierran el calendario; dentro, activan la flecha o eligen el día, mes o
  *   año enfocado (botones nativos). Cancelar y Aceptar de `datetime` siguen `siaf-button`.
- * - **Escape**: cierra el calendario y el foco vuelve al campo.
+ * - **Escape**: cierra el calendario y el foco vuelve al botón que lo abrió.
  * - **Flechas**: no están implementadas entre los días; el calendario también se cierra al elegir un día (variante
  *   `date`) o con Cancelar o Aceptar.
  * @accesibilidad
- * - **Pendiente · 1.3.1 Información y relaciones (A)**: la etiqueta no se une al botón del campo con `aria-labelledby`
- *   ni `aria-label`: un único `<label>` envuelve etiqueta flotante, botón, ayuda, error y calendario, y con fecha
- *   elegida el botón muestra solo la fecha. En `datetime`, los tres campos de hora no tienen etiqueta.
- * - **Pendiente · 3.3.1 Identificación de errores (A)**: el texto de `error` se ve bajo el campo, pero no se asocia con
- *   `aria-describedby` ni se anuncia al aparecer; con `state="error"` y sin `error`, el aviso es solo el borde rojo.
- * - **Pendiente · 3.3.2 Etiquetas o instrucciones (A)**: el obligatorio es solo el asterisco rojo: `aria-required` va
- *   en un `<button>`, rol que no admite ese atributo en ARIA 1.2.
- * - **4.1.2 Nombre, función y valor (A)**: el campo publica `aria-haspopup="dialog"` y `aria-expanded`; el calendario
+ * - **1.3.1 Información y relaciones (A)**: la etiqueta es un `<label for>` del campo de texto. En `datetime` el botón
+ *   se nombra con `aria-label` (etiqueta y valor) y los tres campos de hora siguen sin etiqueta (pendiente).
+ * - **3.3.1 Identificación de errores (A)**: con error el campo publica `aria-invalid` y une el texto con
+ *   `aria-describedby`. **Pendiente**: no se anuncia al aparecer, solo al volver al campo.
+ * - **3.3.2 Etiquetas o instrucciones (A)**: el campo publica `aria-required` y, al enfocarlo, el formato
+ *   `DD/MM/AAAA` como `placeholder`.
+ * - **4.1.2 Nombre, función y valor (A)**: el botón «Abrir calendario» publica `aria-haspopup="dialog"` y `aria-expanded`; el calendario
  *   es `role="dialog"` con `aria-label`, y las grillas de meses y años, `role="listbox"` con `aria-selected`.
  * - **Pendiente · 4.1.2 Nombre, función y valor (A)**: cada día se lee solo como número («05») y el día elegido no
  *   publica estado (`aria-selected` o `aria-pressed`); las grillas `listbox` no responden a flechas.
  * - **2.4.3 Orden del foco (A)**: con `siafFoco`, al abrir el foco entra en el día elegido (o en hoy) y al cerrarse
- *   (un día, Cancelar, Aceptar, Escape o salir con Tab) vuelve al campo.
- * - **2.4.7 Foco visible (AA)**: el botón del campo pasa al borde azul de 2 px (`border-states-focus`, 5.35:1 claro /
+ *   (un día, Cancelar, Aceptar, Escape o salir con Tab) vuelve al botón que lo abrió.
+ * - **2.4.7 Foco visible (AA)**: el campo pasa al borde azul de 2 px (`border-states-focus`, 5.35:1 claro /
  *   10.15:1 oscuro) al recibir el foco, también con valor (éxito); con error, el borde sigue rojo y el foco se ve en un
  *   contorno azul por fuera. Los botones del calendario conservan el anillo nativo.
  * - **Pendiente · 1.4.11 Contraste no textual (AA)**: el borde del campo vacío es `border-states-enabled` (2.44:1
@@ -89,8 +101,50 @@ const ALTO_CALENDARIO = 330;
     @if (readonly) {
       <readonly-field [caption]="labelText" [value]="hasValue ? displayValue : ''" [required]="required" [help]="help" [hint]="hint" />
     } @else {
-    <label class="grid gap-1.5">
+    <div class="grid gap-1.5">
       <span class="relative block w-full" [class.max-w-[300px]]="!fullWidth">
+        @if (variant === 'date') {
+          <label
+            class="absolute z-[1] truncate"
+            [attr.for]="idCampo"
+            [class]="floatingLabel
+              ? 'siaf-text-caption-1-medium -top-2.5 left-3 rounded-siaf-sm bg-surface px-siaf-xxs ' + labelClass
+              : 'siaf-text-body-2 pointer-events-none left-siaf-md right-10 top-1/2 -translate-y-1/2 ' + (disabled ? 'text-[var(--sys-color-text-neutral-disabled)]' : 'text-[var(--sys-color-text-neutral-low)]')"
+          >{{ labelText }}@if (required) { <span class="text-[var(--sys-color-text-feedback-danger)]">*</span> }</label>
+
+          <input
+            class="siaf-text-body-2 h-10 w-full rounded-siaf-md border bg-surface pl-siaf-md pr-10 text-left text-text outline-none transition placeholder:text-[var(--sys-color-text-neutral-low)] disabled:cursor-not-allowed disabled:border-[var(--sys-color-border-states-disabled)] disabled:bg-[var(--sys-color-bg-surfaces-disabled)] disabled:text-[var(--sys-color-text-neutral-medium)]"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            maxlength="10"
+            data-campo-fecha
+            [id]="idCampo"
+            [class]="controlClass"
+            [disabled]="disabled"
+            [placeholder]="enfocado ? formato : ''"
+            [value]="texto"
+            [attr.aria-required]="required || null"
+            [attr.aria-invalid]="mensajeError ? 'true' : null"
+            [attr.aria-describedby]="mensajeError || hint ? idCampo + '-ayuda' : null"
+            (focus)="enfocado = true"
+            (blur)="enfocado = false; alSalir($event)"
+            (input)="escribir($event)"
+            (keydown.enter)="confirmarTexto()"
+          />
+          <button
+            class="absolute right-1 top-1 z-[1] inline-flex size-8 items-center justify-center rounded-full text-text-muted transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:text-[var(--sys-color-text-neutral-disabled)] disabled:hover:bg-transparent"
+            type="button"
+            aria-haspopup="dialog"
+            [disabled]="disabled"
+            [attr.aria-expanded]="pickerOpen"
+            [attr.aria-label]="'Abrir calendario' + (labelText ? ', ' + labelText : '')"
+            (blur)="alSalir($event)"
+            (click)="togglePicker()"
+          >
+            <siaf-icon name="calendar_today" [size]="20" />
+          </button>
+        } @else {
         @if (floatingLabel) {
           <span class="siaf-text-caption-1-medium absolute -top-2.5 left-3 z-[1] rounded-siaf-sm bg-surface px-siaf-xxs" [class]="labelClass">
             {{ labelText }}@if (required) { <span class="text-[var(--sys-color-text-feedback-danger)]">*</span> }
@@ -100,10 +154,11 @@ const ALTO_CALENDARIO = 330;
         <button
           class="siaf-text-body-2 flex h-10 w-full items-center rounded-siaf-md border bg-surface px-siaf-md text-left text-text outline-none transition disabled:cursor-not-allowed disabled:border-[var(--sys-color-border-states-disabled)] disabled:bg-[var(--sys-color-bg-surfaces-disabled)] disabled:text-[var(--sys-color-text-neutral-medium)]"
           type="button"
+          data-campo-fecha
           [class]="controlClass"
           [disabled]="disabled"
           [attr.aria-expanded]="pickerOpen"
-          [attr.aria-required]="required"
+          [attr.aria-label]="labelText + (displayValue ? ', ' + displayValue : '')"
           aria-haspopup="dialog"
           (click)="togglePicker()"
         >
@@ -112,6 +167,7 @@ const ALTO_CALENDARIO = 330;
           </span>
           <siaf-icon class="shrink-0 text-text-muted" name="calendar_today" [size]="20" />
         </button>
+        }
 
         @if (pickerOpen) {
           <button class="fixed inset-0 z-30 cursor-default bg-transparent" type="button" data-capa-cierre tabindex="-1" aria-hidden="true" (mousedown)="$event.preventDefault()" (click)="closePicker()"></button>
@@ -269,14 +325,12 @@ const ALTO_CALENDARIO = 330;
         }
       </span>
 
-      @if (hint && !error) {
-        <span class="siaf-text-caption-1" [class]="supportingClass">{{ hint }}</span>
+      @if (mensajeError) {
+        <span class="siaf-text-caption-1 text-[var(--sys-color-text-feedback-danger)]" [id]="idCampo + '-ayuda'">{{ mensajeError }}</span>
+      } @else if (hint) {
+        <span class="siaf-text-caption-1" [class]="supportingClass" [id]="idCampo + '-ayuda'">{{ hint }}</span>
       }
-
-      @if (error) {
-        <span class="siaf-text-caption-1 text-[var(--sys-color-text-feedback-danger)]">{{ error }}</span>
-      }
-    </label>
+    </div>
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -305,6 +359,7 @@ export class DateTimePickerComponent implements OnChanges, OnInit {
   @Input() maxDate = '';
 
   private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly cdr = inject(ChangeDetectorRef);
   /** El calendario abre arriba del campo cuando debajo no hay espacio en la ventana. */
   abreArriba = false;
 
@@ -314,6 +369,15 @@ export class DateTimePickerComponent implements OnChanges, OnInit {
   /** Qué muestra el calendario: los días del mes, la grilla de meses o la de años. */
   vista: 'dias' | 'meses' | 'anios' = 'dias';
   selectedDate = '';
+  readonly formato = FORMATO_FECHA;
+  readonly idCampo = `siaf-fecha-${(siguienteId += 1)}`;
+  /** Lo que se ve en el campo de texto: puede estar incompleto o no ser una fecha válida. */
+  texto = '';
+  /** Error de lo escrito; el `error` del padre tiene prioridad. */
+  errorTexto = '';
+  enfocado = false;
+  /** Último valor emitido, hasta que el padre lo devuelve: ese regreso no debe borrar lo que se está escribiendo. */
+  private emitido: string | null = null;
   viewYear = this.currentDate.getFullYear();
   viewMonth = this.currentDate.getMonth();
 
@@ -326,8 +390,25 @@ export class DateTimePickerComponent implements OnChanges, OnInit {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['value']) {
-      this.setSelectedDate(this.value || (this.defaultToToday ? this.todayValue : ''));
+      if (!changes['value'].firstChange && this.value === this.emitido) {
+        this.selectedDate = this.value;
+        this.syncViewToSelection();
+      } else {
+        this.setSelectedDate(this.value || (this.defaultToToday ? this.todayValue : ''));
+      }
+      this.emitido = null;
     }
+    // Si cambió el rango, lo escrito con error se vuelve a validar (fuera del ciclo de detección, porque emite).
+    if ((changes['minDate'] || changes['maxDate']) && this.errorTexto) {
+      queueMicrotask(() => {
+        this.confirmarTexto();
+        this.cdr.markForCheck();
+      });
+    }
+  }
+
+  get mensajeError(): string {
+    return this.error || this.errorTexto;
   }
 
   get labelText(): string {
@@ -339,7 +420,7 @@ export class DateTimePickerComponent implements OnChanges, OnInit {
   }
 
   get floatingLabel(): boolean {
-    return this.pickerOpen || this.hasValue;
+    return this.pickerOpen || this.enfocado || Boolean(this.texto) || (this.variant === 'datetime' && this.hasValue);
   }
 
   get displayValue(): string {
@@ -388,7 +469,7 @@ export class DateTimePickerComponent implements OnChanges, OnInit {
   }
 
   get effectiveState(): DatePickerState {
-    if (this.error) {
+    if (this.mensajeError) {
       return 'error';
     }
 
@@ -427,11 +508,84 @@ export class DateTimePickerComponent implements OnChanges, OnInit {
       return 'text-[var(--sys-color-text-feedback-danger)]';
     }
 
-    return this.pickerOpen ? 'text-[var(--sys-color-text-neutral-activated)]' : 'text-[var(--sys-color-text-neutral-low)]';
+    return this.pickerOpen || this.enfocado ? 'text-[var(--sys-color-text-neutral-activated)]' : 'text-[var(--sys-color-text-neutral-low)]';
   }
 
   get supportingClass(): string {
     return this.effectiveState === 'success' ? 'text-[var(--sys-color-text-feedback-success)]' : 'text-text-muted';
+  }
+
+  /** Aplica el formato mientras se escribe y emite apenas la fecha queda completa y válida. */
+  escribir(event: Event): void {
+    const campo = event.target as HTMLInputElement;
+    const escrito = campo.value;
+    const borrando = ((event as InputEvent).inputType ?? '').startsWith('delete');
+    const conFormato = aplicarFormatoFecha(escrito, borrando);
+    if (conFormato !== escrito) {
+      const cursor = campo.selectionStart ?? escrito.length;
+      const digitosAntes = escrito.slice(0, cursor).replace(/\D/g, '').length;
+      campo.value = conFormato;
+      let posicion = conFormato.length;
+      if (cursor < escrito.length) {
+        posicion = 0;
+        for (let vistos = 0; posicion < conFormato.length && vistos < digitosAntes; posicion += 1) {
+          if (/\d/.test(conFormato[posicion])) vistos += 1;
+        }
+      }
+      campo.setSelectionRange(posicion, posicion);
+    }
+    this.texto = conFormato;
+    this.errorTexto = '';
+
+    const iso = fechaEscritaAIso(conFormato);
+    if (iso && !this.errorDeRango(iso)) this.emitirFecha(iso);
+  }
+
+  /** Al salir del campo o de su botón se valida lo escrito; pasar al calendario no cuenta como salir. */
+  alSalir(event: FocusEvent): void {
+    const destino = event.relatedTarget as Node | null;
+    if (destino && (this.host.nativeElement as HTMLElement).contains(destino)) return;
+    this.confirmarTexto();
+  }
+
+  /** Completa la fecha («1/2/2026» → «01/02/2026») o muestra por qué no es válida y deja el valor vacío. */
+  confirmarTexto(): void {
+    // Una fecha que no se tocó no se valida: puede venir guardada de antes y estar fuera del rango de hoy.
+    if (this.variant !== 'date' || this.texto === this.displayValue) return;
+    if (!this.texto) {
+      this.emitirFecha('');
+      return;
+    }
+
+    const iso = fechaEscritaAIso(this.texto);
+    this.errorTexto = iso ? this.errorDeRango(iso) : `Ingresa una fecha válida: ${FORMATO_FECHA}.`;
+    if (this.errorTexto) {
+      this.emitirFecha('');
+      return;
+    }
+    this.emitirFecha(iso);
+    this.texto = this.displayValue;
+  }
+
+  /** Descarta lo escrito que no llegó a ser una fecha: para los «Limpiar» del padre, cuyo valor ya estaba vacío. */
+  descartarTexto(): void {
+    this.texto = this.displayValue;
+    this.errorTexto = '';
+    this.cdr.markForCheck();
+  }
+
+  private errorDeRango(iso: string): string {
+    if (this.minDate && iso < this.minDate) return `La fecha debe ser desde el ${isoToDdmmyyyy(this.minDate)}.`;
+    if (this.maxDate && iso > this.maxDate) return `La fecha debe ser hasta el ${isoToDdmmyyyy(this.maxDate)}.`;
+    return '';
+  }
+
+  private emitirFecha(iso: string): void {
+    if (iso === this.selectedDate) return;
+    this.selectedDate = iso;
+    this.syncViewToSelection();
+    this.emitido = iso;
+    this.valueChange.emit(iso);
   }
 
   togglePicker(): void {
@@ -441,7 +595,7 @@ export class DateTimePickerComponent implements OnChanges, OnInit {
 
     this.pickerOpen = !this.pickerOpen;
     if (this.pickerOpen) {
-      const campo = ((this.host.nativeElement as HTMLElement).querySelector('button') ?? this.host.nativeElement).getBoundingClientRect();
+      const campo = ((this.host.nativeElement as HTMLElement).querySelector('[data-campo-fecha]') ?? this.host.nativeElement).getBoundingClientRect();
       const abajo = window.innerHeight - campo.bottom;
       this.abreArriba = abajo < ALTO_CALENDARIO && campo.top > abajo;
       this.vista = 'dias';
@@ -507,6 +661,7 @@ export class DateTimePickerComponent implements OnChanges, OnInit {
   selectDate(value: string, event?: Event): void {
     event?.stopPropagation();
     this.selectedDate = value;
+    this.descartarTexto();
     this.valueChange.emit(value);
 
     if (this.variant === 'date') {
@@ -538,6 +693,8 @@ export class DateTimePickerComponent implements OnChanges, OnInit {
 
   private setSelectedDate(value: string): void {
     this.selectedDate = value;
+    this.texto = this.displayValue;
+    this.errorTexto = '';
     this.syncViewToSelection();
   }
 

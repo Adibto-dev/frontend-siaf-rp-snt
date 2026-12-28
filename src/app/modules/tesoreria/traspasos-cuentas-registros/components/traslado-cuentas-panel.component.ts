@@ -17,8 +17,10 @@ export type RegistroConCuentas = Pick<TrasladoRegistro, 'id' | 'secuencia' | 'fe
 export interface OpcionesPanelCuentas {
   titulo: string;
   campo: { caption: string; value: string } | null;
-  /** Fecha que reemplaza a «Fecha de operación» (el traslado muestra la de procesamiento, 2026-12-16). */
+  /** Fecha que reemplaza a «Fecha de operación» (el traslado muestra la de traslado, 2026-12-28). */
   fecha: { caption: string; value: string } | null;
+  /** Fecha en que el Motor procesó el traslado; `null` no la muestra. */
+  fechaProcesamiento: { caption: string; value: string } | null;
   total: string;
   importeOrigen: { abreviatura: string; termino: string };
   saldosAntes: ((id: string) => Observable<{ idCorrelativo: string; saldoAntes: number }[]>) | null;
@@ -45,6 +47,7 @@ const OPCIONES_TRASLADO: OpcionesPanelCuentas = {
   titulo: 'Detalle del traslado',
   campo: null,
   fecha: null,
+  fechaProcesamiento: null,
   total: 'Total a trasladar',
   importeOrigen: ABREVIATURAS.importeDebitar,
   saldosAntes: null,
@@ -64,6 +67,9 @@ const OPCIONES_TRASLADO: OpcionesPanelCuentas = {
           <div class="grid gap-x-siaf-lg gap-y-siaf-md sm:grid-cols-3">
             <readonly-field caption="Secuencia" [value]="r.secuencia" />
             <readonly-field [caption]="opc().fecha?.caption ?? 'Fecha de operación'" [value]="opc().fecha?.value ?? formatoFecha(r.fechaRegistro)" />
+            @if (opc().fechaProcesamiento; as fp) {
+              <readonly-field [caption]="fp.caption" [value]="fp.value" />
+            }
             <!-- Traslado: sin «Tipo de traslado» en lectura (2026-12-21); Asignación muestra su campo. -->
             @if (opc().campo; as c) {
               <readonly-field [caption]="c.caption" [value]="c.value" />

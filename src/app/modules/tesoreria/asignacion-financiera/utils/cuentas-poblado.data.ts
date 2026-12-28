@@ -3,12 +3,13 @@
  * proceso Traslado). Generado desde PRY-000-data-demos (data v1.3): no editar a mano.
  * - Reales: 6 gobiernos regionales y 14 municipalidades con todas sus cuentas, y las cuentas de fuente 2 (sin repetidos).
  * - `sintetica`: FONCOR (5.15), Impuestos Municipales (5.08) y las de la cuenta en dólares, que el poblado no trae.
- * `banco`: S = cuenta en soles (CUT), D = cuenta en dólares.
+ * `banco`: S / D = BCRP en soles (CUT) o dólares; NS / ND = Banco de la Nación en soles o dólares.
  */
 export interface CuentaPoblado {
   id: string;
   numero: string;
-  banco: 'S' | 'D';
+  /** S / D: BCRP en soles o en dólares. NS / ND: Banco de la Nación en soles o en dólares. */
+  banco: 'S' | 'D' | 'NS' | 'ND';
   fuente: string;
   subfuente: string;
   concepto: string;
@@ -270,4 +271,7 @@ export const CUENTAS_POBLADO: CuentaPoblado[] = [
   {"id": "0000090212", "numero": "11111 0009 000 3.00 001 000123 01", "banco": "D", "fuente": "3 - Recursos por Operaciones Oficiales de Crédito", "subfuente": "", "concepto": "", "grupo": "1 - Gobierno Central", "subgrupo": "1 - Gobierno Nacional", "area": "1 - Poder Ejecutivo", "departamento": "LIMA", "provincia": "LIMA", "distrito": "", "entidad": "M. DE ECONOMIA Y FINANZAS", "beneficiario": "111110009000 - M. DE ECONOMIA Y FINANZAS", "pliego": "0009", "sintetica": true},
   {"id": "0000090213", "numero": "11111 0009 000 3.00 001 000123 02", "banco": "D", "fuente": "3 - Recursos por Operaciones Oficiales de Crédito", "subfuente": "", "concepto": "", "grupo": "1 - Gobierno Central", "subgrupo": "1 - Gobierno Nacional", "area": "1 - Poder Ejecutivo", "departamento": "LIMA", "provincia": "LIMA", "distrito": "", "entidad": "M. DE ECONOMIA Y FINANZAS", "beneficiario": "111110009000 - M. DE ECONOMIA Y FINANZAS", "pliego": "0009", "sintetica": true},
   {"id": "0000090214", "numero": "11111 0009 001 3.00 002 000456 01", "banco": "D", "fuente": "3 - Recursos por Operaciones Oficiales de Crédito", "subfuente": "", "concepto": "", "grupo": "1 - Gobierno Central", "subgrupo": "1 - Gobierno Nacional", "area": "1 - Poder Ejecutivo", "departamento": "LIMA", "provincia": "LIMA", "distrito": "", "entidad": "M. DE ECONOMIA Y FINANZAS", "beneficiario": "111110009000 - M. DE ECONOMIA Y FINANZAS", "pliego": "0009", "sintetica": true},
+  // Banco de la Nación (poblado v1.4, hoja BANCO NACION): cuentas de la DGTP, origen en la asignación financiera.
+  {"id": "0000021154", "numero": "11111 0009 000 1.00 000 000000 03", "banco": "NS", "fuente": "1 - Recursos Ordinarios", "subfuente": "", "concepto": "", "grupo": "1 - Gobierno Central", "subgrupo": "1 - Gobierno Nacional", "area": "1 - Poder Ejecutivo", "departamento": "LIMA", "provincia": "LIMA", "distrito": "LIMA", "entidad": "M. DE ECONOMIA Y FINANZAS", "beneficiario": "111110009000 - M. DE ECONOMIA Y FINANZAS", "pliego": "0009", "ueSiafSp": "5000"},
+  {"id": "0000021155", "numero": "11111 0009 000 1.00 000 000000 04", "banco": "ND", "fuente": "1 - Recursos Ordinarios", "subfuente": "", "concepto": "", "grupo": "1 - Gobierno Central", "subgrupo": "1 - Gobierno Nacional", "area": "1 - Poder Ejecutivo", "departamento": "LIMA", "provincia": "LIMA", "distrito": "LIMA", "entidad": "M. DE ECONOMIA Y FINANZAS", "beneficiario": "111110009000 - M. DE ECONOMIA Y FINANZAS", "pliego": "0009", "ueSiafSp": "5000"},
 ];

@@ -499,3 +499,22 @@ describe('TextFieldComponent — lineamiento del buscador (más de 6 opciones)',
     expect(opcion.getAttribute('aria-selected')).toBe('true');
   });
 });
+
+describe('TextFieldComponent — maxDigitos', () => {
+  it('admite solo dígitos hasta el máximo y no separa los miles', () => {
+    TestBed.configureTestingModule({ imports: [TextFieldComponent] });
+    const fixture = TestBed.createComponent(TextFieldComponent);
+    fixture.componentRef.setInput('label', 'Año');
+    fixture.componentRef.setInput('maxDigitos', 4);
+    fixture.detectChanges();
+    const emitido: unknown[] = [];
+    fixture.componentInstance.valueChange.subscribe((v) => emitido.push(v));
+    const input = fixture.debugElement.query(By.css('input')).nativeElement as HTMLInputElement;
+    input.value = '20a2-75';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(input.value).toBe('2027');
+    expect(emitido).toEqual(['2027']);
+    expect(input.getAttribute('inputmode')).toBe('numeric');
+  });
+});

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, computed, signal, viewChildren } from '@angular/core';
 
 import type { QueryReportParameterField, QueryReportParameters } from '../../types/query-report.types';
 import { ButtonComponent } from '../../ui/button/button.component';
@@ -177,6 +177,7 @@ export class QueryParametersPanelComponent implements OnChanges {
   readonly visibles = computed(() => this.campos().filter((c) => esVisible(c, this.borrador())));
 
   readonly hayValores = computed(() => Object.values(this.borrador()).some((v) => tieneValor(v)));
+  private readonly fechas = viewChildren(DateTimePickerComponent);
   readonly completo = computed(() => this.hayValores() && this.visibles().every((c) => !c.required || tieneValor(this.borrador()[c.key])));
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -210,6 +211,8 @@ export class QueryParametersPanelComponent implements OnChanges {
   }
 
   limpiar(): void {
+    // Una fecha a medio escribir no está en el borrador: hay que quitarla del campo.
+    this.fechas().forEach((f) => f.descartarTexto());
     // Conserva la opción elegida (el campo del que dependen otros) y vuelve a los valores iniciales.
     const opciones = new Set(this.campos().map((c) => c.visibleWhen?.key).filter((k): k is string => !!k));
     const base = Object.fromEntries(Object.entries(this.borrador()).filter(([k]) => opciones.has(k)));

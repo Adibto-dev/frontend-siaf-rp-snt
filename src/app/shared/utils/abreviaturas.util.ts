@@ -15,6 +15,7 @@ export const ABREVIATURAS = {
   secuencia: { abreviatura: 'Sec.', termino: 'Secuencia' },
   fechaOperacion: { abreviatura: 'F. Operación', termino: 'Fecha de operación' },
   fechaTraslado: { abreviatura: 'F. Traslado', termino: 'Fecha de traslado' },
+  fechaProcesamiento: { abreviatura: 'F. Procesamiento', termino: 'Fecha de procesamiento' },
   importeCuenta: { abreviatura: 'Imp. M. Cuenta', termino: 'Importe en moneda de la cuenta' },
   importeNacional: { abreviatura: 'Imp. M. Nacional', termino: 'Importe en moneda nacional' },
   idCorrelativo: { abreviatura: 'ID Corr.', termino: 'ID correlativo' },

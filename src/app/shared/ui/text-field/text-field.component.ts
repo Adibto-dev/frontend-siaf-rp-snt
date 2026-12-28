@@ -44,6 +44,7 @@ export type TextFieldState = 'enabled' | 'error' | 'success';
  *   gris mientras está vacío sin volverse etiqueta (`placeholder` sí es etiqueta: flota y nombra al campo).
  * - `type="select"` o `select-multiple` para listas cortas y cerradas: tipo de plan contable, tipo de libro y mes,
  *   ámbitos institucionales o estados en los paneles de búsqueda.
+ * - `[maxDigitos]="4"` para un año escrito a mano: descarta letras y signos, sin separador de miles.
  * - `type="decimal"` para importes, como el importe de cada cuenta del asiento de ajuste; `number` solo para enteros.
  * - `select-multiple` con `selectAllLabel="Seleccionar todo"` en los paneles de parámetros de las consultas: casillas,
  *   la fila para marcar todas y el valor en una línea.
@@ -395,6 +396,8 @@ export class TextFieldComponent implements OnChanges, OnDestroy, ControlValueAcc
   @Input() autoSuccess = false;
   /** Decimales admitidos cuando `type="decimal"` (importes contables: 2). */
   @Input() decimals = 2;
+  /** Con `type="text"`: admite solo dígitos y hasta esta cantidad (p. ej. 4 para un año). 0 = sin límite ni filtro. */
+  @Input() maxDigitos = 0;
   /**
    * En `select-multiple`, la lista del Figma «Parámetros de consulta»: una casilla por opción, arriba esta fila para
    * marcar o desmarcar todas, y el valor en una sola línea en vez de chips.
@@ -585,7 +588,7 @@ export class TextFieldComponent implements OnChanges, OnDestroy, ControlValueAcc
 
   /** Teclado numérico en móvil para el tipo decimal. */
   get inputMode(): string | null {
-    return this.type === 'decimal' ? 'decimal' : null;
+    return this.type === 'decimal' ? 'decimal' : this.maxDigitos ? 'numeric' : null;
   }
 
   get inputValue(): string | number {
@@ -667,8 +670,8 @@ export class TextFieldComponent implements OnChanges, OnDestroy, ControlValueAcc
     const input = event.target as HTMLInputElement;
     let value = input.value;
 
-    if (this.type === 'decimal') {
-      const limpio = this.sanitizarDecimal(value);
+    if (this.type === 'decimal' || this.maxDigitos) {
+      const limpio = this.type === 'decimal' ? this.sanitizarDecimal(value) : value.replace(/\D/g, '').slice(0, this.maxDigitos);
 
       // Rechazar la tecla inválida sin mandar el cursor al final: si el usuario
       // corrige en medio del número, escribir siempre al final sería inusable.

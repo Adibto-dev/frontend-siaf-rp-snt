@@ -13,7 +13,9 @@ import { nombreCuentaRegistro, prefijoCuentaRegistro } from '../../../asignacion
 import { CUENTAS_BANCARIAS, CUENTAS_REGISTRO, MonedaSaldo, cuentaPorNumero, formatoImporte } from '../../../saldos-iniciales/models/saldo-inicial.model';
 import { DocumentoTrasladoConsulta, TrasladosApiService } from '../../api/traslados-api.service';
 import { CONSULTAS_PROCESS_ID, CONSULTAS_ROUTE, REQUEST_ROUTE } from '../../config/traslados.rutas';
-import { NOMBRE_TIPO_TRASLADO, TIPOS_TRASLADO, tipoTrasladoDe } from '../../models/traslado.model';
+import { type CuentasTraslado, type DetalleReporte, ReporteTrasladosPanelComponent } from '../../components/reporte-traslados-panel.component';
+import { ID_MAXIMO_TRASLADO, MOVIMIENTO_INTERNO, NOMBRE_TIPO_TRASLADO, TIPOS_TRASLADO, type TipoMovimiento, tipoTrasladoDe } from '../../models/traslado.model';
+import { type GrupoReporte, type LineaTraslado, type TipoConsolidacion, aCentimos, consolidar, saldoFinalDe, totalizar } from '../../utils/reporte-movimientos.util';
 import { exportarTraslados } from '../../utils/traslados-export.util';
 
 import { formatHora } from '../../../../../shared/utils/fecha.util';
@@ -23,7 +25,8 @@ type Rol = 'ambos' | 'origen' | 'destino';
 
 const OPCION_DOCUMENTOS = '01';
 const OPCION_CONSOLIDADO = '02';
-const solo = (opcion: string) => ({ key: 'opcion', values: [opcion] });
+const OPCION_MOVIMIENTOS = '03';
+const solo = (...opciones: string[]) => ({ key: 'opcion', values: opciones });
 
 const ANIO_ACTUAL = String(new Date().getFullYear());
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -48,6 +51,17 @@ const NOTAS_CONSOLIDADO = [
   'Los traslados internos no constituyen nueva recaudación; el neto no representa saldo de cierre.',
 ];
 
+/** Opción 03: movimiento interno, tipos de consolidación y nota al pie. */
+const TITULO_MOVIMIENTOS = 'Reporte consolidado de traslados entre cuentas de registro';
+const TODOS = 'todos';
+const nombreMovimiento = (t: TipoMovimiento): string => `${MOVIMIENTO_INTERNO[t].codigo} – ${MOVIMIENTO_INTERNO[t].denominacion}`;
+const CONSOLIDACIONES: { value: TipoConsolidacion; label: string }[] = [
+  { value: 'acumulada', label: 'Acumulada' }, { value: 'diaria', label: 'Diaria' }, { value: 'mensual', label: 'Mensual' },
+];
+const NOTA_MOVIMIENTOS =
+  'Solo traslados procesados. La fecha de acreditación es un dato simulado: se usa la fecha de procesamiento. El saldo final es el del último ' +
+  'movimiento de cada fila y el total lo suma una sola vez por cuenta.';
+
 const nombreEstado = (codigo: string): string => codigo.charAt(0) + codigo.slice(1).toLowerCase();
 const fechaCorta = (iso: string | null | undefined): string => {
   if (!iso) return '—';
@@ -65,6 +79,16 @@ const descripcionCuenta = (id: string): string => CUENTAS_REGISTRO.find((c) => c
 const opcionCuenta = (id: string): TextFieldOption => ({ value: id, label: descripcionCuenta(id), descripcion: prefijoCuentaRegistro(id) });
 /** «0000007996 · Fondo de Compensación Municipal – …». */
 const cuentaCorta = (id: string): string => `${id} · ${descripcionCuenta(id)}`;
+
+/** Cuentas que admite el traslado (ID 1 a 81), sus cuentas bancarias y el inicio del rango con datos de ejemplo. */
+const CUENTAS_TRASLADO = CUENTAS_REGISTRO.filter((c) => Number(c.idCorrelativo) <= ID_MAXIMO_TRASLADO);
+const BANCARIAS_TRASLADO = CUENTAS_BANCARIAS.filter((b) => CUENTAS_TRASLADO.some((c) => c.cuentaBancaria === b.numero));
+/** Número completo de la cuenta: el prefijo se repite entre cuentas y no las distingue. */
+const numeroCompleto = (id: string): string => CUENTAS_REGISTRO.find((c) => c.idCorrelativo === id)?.numero ?? prefijoCuentaRegistro(id);
+const INICIO_DATOS = '2026-01-01';
+const deCentimos = (valor: number): string => formatoImporte(valor / 100);
+/** aaaa-mm-dd → dd/mm/aaaa. */
+const fechaDeDia = (d: string): string => d.split('-').reverse().join('/');
 
 const fechaDe = (d: DocumentoConsulta): string => d.solicitud.fechaRegistro ?? d.solicitud.createdAt ?? '';
 /** Período del documento (AAAA-MM); sin período, el mes de la fecha de registro. */
@@ -134,12 +158,13 @@ function camposParametros(): QueryReportParameterField[] {
   const anios = ['2025', '2026', '2027'].map((a) => ({ value: a, label: a }));
   const cuentasRegistro = CUENTAS_REGISTRO.map((c) => opcionCuenta(c.idCorrelativo));
   return [
-    { key: 'opcion', label: 'Tipo de reporte', type: 'select', icon: 'list_alt', required: true, defaultValue: OPCION_CONSOLIDADO, options: [
+    { key: 'opcion', label: 'Tipo de reporte', type: 'select', icon: 'list_alt', required: true, defaultValue: OPCION_MOVIMIENTOS, options: [
       { value: OPCION_DOCUMENTOS, label: '01 – Consulta de Documentos de Traslado' },
       { value: OPCION_CONSOLIDADO, label: '02 – Reporte consolidado de recursos por Cuenta de Registro' },
+      { value: OPCION_MOVIMIENTOS, label: '03 – Reporte consolidado de traslados entre cuentas de registro' },
     ] },
-    { key: 'anio', label: 'Año fiscal', type: 'select', icon: 'calendar_month', required: true, defaultValue: ANIO_ACTUAL, options: anios },
-    { key: 'moneda', label: 'Moneda', type: 'select', icon: 'payments', required: true, defaultValue: 'PEN', options: MONEDAS },
+    { key: 'anio', label: 'Año fiscal', type: 'select', icon: 'calendar_month', required: true, visibleWhen: solo(OPCION_DOCUMENTOS, OPCION_CONSOLIDADO), defaultValue: ANIO_ACTUAL, options: anios },
+    { key: 'moneda', label: 'Moneda', type: 'select', icon: 'payments', required: true, visibleWhen: solo(OPCION_DOCUMENTOS, OPCION_CONSOLIDADO), defaultValue: 'PEN', options: MONEDAS },
     // 01 – Consulta de Documentos de Traslado (filtros de la v1.12; en la v1.13 quedan como propuesta, duda 89)
     { key: 'desde', label: 'Fecha de registro desde', type: 'date', icon: 'calendar_today', visibleWhen: solo(OPCION_DOCUMENTOS) },
     { key: 'hasta', label: 'Fecha de registro hasta', type: 'date', icon: 'event', visibleWhen: solo(OPCION_DOCUMENTOS) },
@@ -149,7 +174,7 @@ function camposParametros(): QueryReportParameterField[] {
     { key: 'origenes', label: 'Cuenta de Registro de origen', type: 'select-multiple', icon: 'north_east', visibleWhen: solo(OPCION_DOCUMENTOS), options: cuentasRegistro },
     { key: 'destinos', label: 'Cuenta de Registro de destino', type: 'select-multiple', icon: 'south_west', visibleWhen: solo(OPCION_DOCUMENTOS), options: cuentasRegistro },
     { key: 'cuentas', label: 'Cuenta de Registro (cualquier rol) – propuesta', type: 'select-multiple', icon: 'account_balance', visibleWhen: solo(OPCION_DOCUMENTOS), options: cuentasRegistro },
-    { key: 'tipo', label: 'Tipo de traslado', type: 'select', icon: 'swap_horiz', visibleWhen: solo(OPCION_DOCUMENTOS),
+    { key: 'tipo', label: 'Modalidad', type: 'select', icon: 'swap_horiz', visibleWhen: solo(OPCION_DOCUMENTOS),
       options: [{ value: 'todos', label: 'Todos' }, ...TIPOS_TRASLADO.map((t) => ({ value: t.valor, label: t.nombre }))] },
     { key: 'estados', label: 'Estado del documento', type: 'select-multiple', icon: 'flag', visibleWhen: solo(OPCION_DOCUMENTOS),
       options: ESTADOS_DOCUMENTO.map((e) => ({ value: e, label: nombreEstado(e) })) },
@@ -161,6 +186,16 @@ function camposParametros(): QueryReportParameterField[] {
     { key: 'meses', label: 'Mes', type: 'select-multiple', icon: 'date_range', required: true, visibleWhen: solo(OPCION_CONSOLIDADO),
       options: MESES.map((m, i) => ({ value: String(i + 1).padStart(2, '0'), label: m })) },
     { key: 'cuentasRegistro', label: 'Cuentas de Registro', type: 'select-multiple', icon: 'account_balance', required: true, visibleWhen: solo(OPCION_CONSOLIDADO), options: cuentasRegistro },
+    // 03 – Reporte consolidado de traslados (2026-12-27): solo las cuentas que admite el traslado.
+    { key: 'cuentaBancaria', label: 'Cuenta bancaria', type: 'select', icon: 'account_balance_wallet', required: true, defaultValue: BANCARIAS_TRASLADO[0].numero, visibleWhen: solo(OPCION_MOVIMIENTOS),
+      options: BANCARIAS_TRASLADO.map((c) => ({ value: c.numero, label: `${c.numero} - ${c.denominacion} (${c.moneda})` })) },
+    { key: 'acreditacionDesde', label: 'Fecha de acreditación desde', type: 'date', icon: 'calendar_today', required: true, defaultValue: INICIO_DATOS, visibleWhen: solo(OPCION_MOVIMIENTOS) },
+    { key: 'acreditacionHasta', label: 'Fecha de acreditación hasta', type: 'date', icon: 'event', required: true, defaultValue: dia(new Date().toISOString()), visibleWhen: solo(OPCION_MOVIMIENTOS) },
+    { key: 'movimientoInterno', label: 'Movimiento interno', type: 'select', icon: 'swap_horiz', required: true, defaultValue: 'traslado', visibleWhen: solo(OPCION_MOVIMIENTOS),
+      options: [{ value: 'traslado', label: nombreMovimiento('traslado') }, { value: 'devolucion', label: nombreMovimiento('devolucion') }, { value: TODOS, label: 'Todos' }] },
+    { key: 'consolidacion', label: 'Tipo de consolidación', type: 'select', icon: 'view_agenda', required: true, defaultValue: 'acumulada', visibleWhen: solo(OPCION_MOVIMIENTOS), options: CONSOLIDACIONES },
+    { key: 'cuentasMovimiento', label: 'Cuenta de registro', type: 'select-multiple', icon: 'account_balance', visibleWhen: solo(OPCION_MOVIMIENTOS),
+      options: CUENTAS_TRASLADO.map((c) => opcionCuenta(c.idCorrelativo)) },
   ];
 }
 
@@ -209,6 +244,19 @@ function columnasConsolidado(mensual: boolean): QueryReportColumn[] {
   ];
 }
 
+/** Opción 03: la estructura que pidió el equipo (2026-12-27). */
+function columnasMovimientos(tipo: TipoConsolidacion): QueryReportColumn[] {
+  return [
+    { key: 'numeroCuenta', label: 'N.° de cuenta de registro', width: 290 },
+    { key: 'denominacion', label: 'Denominación', width: 280 },
+    ...(tipo === 'acumulada' ? [] : [{ key: 'periodo', label: tipo === 'diaria' ? 'Fecha' : 'Periodo', width: 120 }]),
+    { key: 'creditos', label: 'Créditos', align: 'right', width: 150 },
+    { key: 'debitos', label: 'Débitos', align: 'right', width: 150 },
+    { key: 'saldoFinal', label: 'Saldo final', align: 'right', width: 150, summable: false },
+    { key: 'traslado', label: 'Traslado', kind: 'link', width: 140 },
+  ];
+}
+
 const INTRO: Record<Agrupacion, string> = {
   cuenta:
     'cada grupo es una Cuenta de Registro y cada fila, un movimiento suyo en un traslado. Total a trasladar es lo que salió de la cuenta ' +
@@ -228,13 +276,15 @@ const INTRO: Record<Agrupacion, string> = {
  *   agrupar) y «Rol de la cuenta». Solo suman los movimientos Procesados; lo Reservado se informa y no suma.
  * - **02 Reporte consolidado de recursos por Cuenta de Registro**: créditos, débitos e importe neto de los traslados
  *   Procesados, acumulados o por mes; el Excel y el PDF llevan el formato oficial (4.8.1).
+ * - **03 Reporte consolidado de traslados** (requerimiento 2026-12-27): créditos, débitos y saldo final por cuenta, con
+ *   consolidación acumulada, diaria o mensual, fila de total y el detalle de los traslados de cada fila en un panel.
  * La pantalla la arma `siaf-query-report-page`; esta página solo responde la consulta y genera el archivo. Todo es de
  * solo lectura.
  */
 @Component({
   selector: 'siaf-traslados-consultas',
   standalone: true,
-  imports: [QueryReportPageComponent],
+  imports: [QueryReportPageComponent, ReporteTrasladosPanelComponent],
   template: `
     <siaf-query-report-page
       [config]="config()"
@@ -243,8 +293,9 @@ const INTRO: Record<Agrupacion, string> = {
       (queried)="consultar($event)"
       (exported)="exportar($event)"
       (controlChanged)="presentar($event.controls)"
-      (linkClicked)="abrirDocumento($event.row)"
+      (linkClicked)="abrirEnlace($event.row)"
     />
+    <siaf-reporte-traslados-panel [detalle]="detalle()" (closed)="detalle.set(null)" />
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -255,28 +306,35 @@ export class TrasladosConsultasComponent {
 
   readonly resultado = signal<QueryReportResult | null>(null);
   readonly cargando = signal(false);
-  readonly config = signal<QueryReportConfig>(this.armarConfig(OPCION_CONSOLIDADO, { agrupacion: 'cuenta', rol: 'ambos', mensual: false }));
+  /** Opción 03: traslados de la fila abierta en el panel. */
+  readonly detalle = signal<DetalleReporte | null>(null);
+  readonly config = signal<QueryReportConfig>(this.armarConfig(OPCION_MOVIMIENTOS, { agrupacion: 'cuenta', rol: 'ambos', mensual: false }));
 
   /** Documentos de la última consulta de la opción 01 (ya filtrados) y sus parámetros. */
   private documentos: DocumentoConsulta[] = [];
   private parametros: QueryReportParameters = {};
   private agrupacion: Agrupacion = 'cuenta';
   private rol: Rol = 'ambos';
+  /** Opción 03: líneas de todos los traslados de la consulta y filas del último resultado. */
+  private lineas: LineaTraslado[] = [];
+  private grupos = new Map<string, GrupoReporte>();
+  private monedaReporte: MonedaSaldo = 'PEN';
   /** Encabezado y notas del reporte generado (vista de impresión y Excel). */
   private encabezado: string[] = [];
   private notas: string[] = [];
 
-  private armarConfig(opcion: string, v: { agrupacion: Agrupacion; rol: Rol; mensual: boolean }): QueryReportConfig {
+  private armarConfig(opcion: string, v: { agrupacion: Agrupacion; rol: Rol; mensual: boolean; consolidacion?: TipoConsolidacion }): QueryReportConfig {
     const documentos = opcion === OPCION_DOCUMENTOS;
+    const movimientos = opcion === OPCION_MOVIMIENTOS;
     return {
       title: nombreDeProceso(CONSULTAS_PROCESS_ID, 'Consultas y reportes de Traslado de Recursos entre Cuentas de Registro'),
       breadcrumbs: buildProcessBreadcrumbs(CONSULTAS_PROCESS_ID, CONSULTAS_ROUTE),
       parameterFields: camposParametros(),
-      columns: documentos ? columnasDocumentos(v.agrupacion, v.rol) : columnasConsolidado(v.mensual),
+      columns: movimientos ? columnasMovimientos(v.consolidacion ?? 'acumulada') : documentos ? columnasDocumentos(v.agrupacion, v.rol) : columnasConsolidado(v.mensual),
       rowKey: 'id',
       favoritesKey: 'traslados-cuentas-registros/consultas',
-      resultTitle: documentos ? 'Documentos de traslado' : 'Reporte consolidado de recursos por Cuenta de Registro',
-      tableLabel: documentos ? 'Documentos de traslado entre cuentas de registro' : 'Reporte consolidado de recursos por Cuenta de Registro',
+      resultTitle: movimientos ? TITULO_MOVIMIENTOS : documentos ? 'Documentos de traslado' : 'Reporte consolidado de recursos por Cuenta de Registro',
+      tableLabel: movimientos ? TITULO_MOVIMIENTOS : documentos ? 'Documentos de traslado entre cuentas de registro' : 'Reporte consolidado de recursos por Cuenta de Registro',
       tableControls: documentos
         ? [
             { key: 'agrupacion', label: 'Agrupar por', defaultValue: 'cuenta', options: [
@@ -293,14 +351,14 @@ export class TrasladosConsultasComponent {
   }
 
   consultar(p: QueryReportParameters): void {
-    const opcion = String(p['opcion'] ?? OPCION_CONSOLIDADO);
+    const opcion = String(p['opcion'] ?? OPCION_MOVIMIENTOS);
     this.agrupacion = 'cuenta';
     this.rol = 'ambos';
-    this.config.set(this.armarConfig(opcion, { agrupacion: this.agrupacion, rol: this.rol, mensual: p['presentacion'] === 'mensual' }));
+    this.config.set(this.armarConfig(opcion, { agrupacion: this.agrupacion, rol: this.rol, mensual: p['presentacion'] === 'mensual', consolidacion: p['consolidacion'] as TipoConsolidacion | undefined }));
     this.cargando.set(true);
     this.trasladosApi.listarDocumentos().subscribe({
       next: (lista) => {
-        this.resultado.set(opcion === OPCION_CONSOLIDADO ? this.consolidado(lista, p) : this.consultaDocumentos(lista, p));
+        this.resultado.set(opcion === OPCION_MOVIMIENTOS ? this.reporteMovimientos(lista, p) : opcion === OPCION_CONSOLIDADO ? this.consolidado(lista, p) : this.consultaDocumentos(lista, p));
         this.cargando.set(false);
       },
       error: () => this.cargando.set(false),
@@ -560,6 +618,124 @@ export class TrasladosConsultasComponent {
     };
   }
 
+  /** Opción 03: créditos, débitos y saldo final de los traslados procesados, por cuenta y, si se pide, por día o mes. */
+  private reporteMovimientos(lista: DocumentoConsulta[], p: QueryReportParameters): QueryReportResult {
+    const [bancaria, desde, hasta, movimiento, consolidacion] = ['cuentaBancaria', 'acreditacionDesde', 'acreditacionHasta', 'movimientoInterno', 'consolidacion'].map((k) => String(p[k] ?? ''));
+    const cuentas = (p['cuentasMovimiento'] as string[] | undefined) ?? [];
+    const tipo = consolidacion as TipoConsolidacion;
+    const cuenta = cuentaPorNumero(bancaria);
+    this.monedaReporte = cuenta?.moneda ?? 'PEN';
+    this.lineas = [];
+    this.grupos = new Map();
+    const nombreTipo = CONSOLIDACIONES.find((c) => c.value === tipo)?.label ?? '';
+    const nombreMov = movimiento === TODOS ? 'Todos (TRL001 y TRL002)' : nombreMovimiento(movimiento as TipoMovimiento);
+    const rango = `${fechaDeDia(desde)} al ${fechaDeDia(hasta)}`;
+    const nombreCuenta = cuenta ? `${cuenta.numero} - ${cuenta.denominacion}` : bancaria;
+    const comun = {
+      title: TITULO_MOVIMIENTOS,
+      summary: {
+        label: 'Movimiento interno', icon: 'swap_horiz', title: nombreMov, description: `Cuenta bancaria ${nombreCuenta}`,
+        fields: [
+          { label: 'Tipo de consolidación', value: nombreTipo }, { label: 'Fecha de acreditación', value: rango },
+          { label: 'Moneda', value: this.monedaReporte },
+        ],
+      },
+    };
+    this.encabezado = this.armarEncabezado([
+      TITULO_MOVIMIENTOS, `Movimiento interno: ${nombreMov}`, `Tipo de consolidación: ${nombreTipo}`, `Fecha de acreditación: ${rango}`,
+      `Cuenta bancaria: ${nombreCuenta}`, `Moneda: ${this.monedaReporte}`,
+    ]);
+    this.notas = [NOTA_MOVIMIENTOS];
+    if (desde > hasta) return { ...comun, rows: [], footnote: 'La fecha «desde» no puede ser posterior a la fecha «hasta».' };
+
+    this.lineas = lista.flatMap((d) => this.lineasDe(d))
+      .filter((l) => l.cuentaBancaria === bancaria && l.fecha >= desde && l.fecha <= hasta && (movimiento === TODOS || l.tipoMovimiento === movimiento));
+    const grupos = consolidar(this.lineas.filter((l) => !cuentas.length || cuentas.includes(l.cuentaId)), tipo, numeroCompleto);
+    if (!grupos.length) return { ...comun, rows: [], footnote: 'No hay traslados en el rango de fechas. Amplíe las fechas de acreditación e inténtelo de nuevo.' };
+    this.grupos = new Map(grupos.map((g) => [g.clave, g]));
+    return {
+      ...comun,
+      rows: grupos.map((g) => ({
+        id: g.clave,
+        numeroCuenta: numeroCompleto(g.cuentaId),
+        denominacion: descripcionCuenta(g.cuentaId),
+        periodo: tipo === 'diaria' ? fechaDeDia(g.periodo) : g.periodo,
+        creditos: deCentimos(g.creditos),
+        debitos: deCentimos(g.debitos),
+        saldoFinal: deCentimos(g.saldoFinal),
+        traslado: `Ver ${g.documentos.length} ${g.documentos.length === 1 ? 'traslado' : 'traslados'}`,
+      })),
+      totals: this.totalMovimientos(grupos),
+      footnote: NOTA_MOVIMIENTOS,
+    };
+  }
+
+  private totalMovimientos(grupos: GrupoReporte[]): QueryReportRow {
+    const t = totalizar(grupos);
+    return { numeroCuenta: `Total (${this.monedaReporte})`, creditos: deCentimos(t.creditos), debitos: deCentimos(t.debitos), saldoFinal: deCentimos(t.saldoFinal) };
+  }
+
+  /** Líneas de un traslado ya procesado por el Motor; los demás documentos no generan movimientos. */
+  private lineasDe(d: DocumentoConsulta): LineaTraslado[] {
+    const r = d.registro;
+    if (!r || r.procesamiento !== 'Procesado' || d.solicitud.estado !== 'APROBADO') return [];
+    const saldos = new Map(d.saldosAntes?.map((s) => [s.idCorrelativo, s.saldoAntes]));
+    return r.movimientos.map((m) => ({
+      documentoId: d.solicitud.id,
+      numero: r.numeroDocumento,
+      tipoMovimiento: r.tipoMovimiento ?? 'traslado',
+      cuentaBancaria: r.cuentaBancaria,
+      // Fecha de acreditación simulada: la fecha de procesamiento (cuando lo procesó el Motor).
+      fecha: dia(r.solicitudProcesamiento?.fechaProcesamiento ?? r.procesamientoEn),
+      orden: `${r.fechaRegistro}|${r.secuencia}`,
+      secuencia: r.secuencia,
+      cuentaId: m.idCorrelativo,
+      naturaleza: m.naturaleza,
+      importe: m.importe,
+      saldoAnterior: saldos.get(m.idCorrelativo) ?? 0,
+    }));
+  }
+
+  /** En la opción 03 el enlace abre los traslados de la fila; en la 01, el documento. */
+  abrirEnlace(fila: QueryReportRow): void {
+    const grupo = this.grupos.get(fila['id']);
+    if (fila['solicitudId'] || !grupo) { this.abrirDocumento(fila); return; }
+    const simbolo = SIMBOLO[this.monedaReporte];
+    const conMoneda = (centimos: number): string => `${simbolo} ${deCentimos(centimos)}`;
+    const cuentas = (lineas: LineaTraslado[]): CuentasTraslado => ({
+      filas: lineas.map((l) => ({
+        id: l.cuentaId,
+        descripcion: descripcionCuenta(l.cuentaId),
+        numero: numeroCompleto(l.cuentaId),
+        saldoAnterior: conMoneda(aCentimos(l.saldoAnterior)),
+        importe: conMoneda(aCentimos(l.importe)),
+        saldoFinal: conMoneda(saldoFinalDe(l)),
+        consultada: l.cuentaId === grupo.cuentaId,
+      })),
+      total: conMoneda(lineas.reduce((t, l) => t + aCentimos(l.importe), 0)),
+    });
+    this.detalle.set({
+      cuenta: descripcionCuenta(grupo.cuentaId),
+      traslados: grupo.documentos.map((id) => {
+        const lineas = this.lineas.filter((l) => l.documentoId === id);
+        const consultada = lineas.find((l) => l.cuentaId === grupo.cuentaId)!;
+        const bancaria = cuentaPorNumero(consultada.cuentaBancaria);
+        return {
+          id,
+          numero: consultada.numero,
+          fecha: fechaDeDia(consultada.fecha),
+          secuencia: consultada.secuencia,
+          movimiento: MOVIMIENTO_INTERNO[consultada.tipoMovimiento].codigo,
+          cuentaBancaria: [bancaria?.denominacion, consultada.cuentaBancaria, this.monedaReporte].filter(Boolean).join(' · '),
+          rol: consultada.naturaleza === 'Débito' ? 'Origen' as const : 'Destino' as const,
+          importe: `${consultada.naturaleza === 'Débito' ? '−' : '+'} ${conMoneda(aCentimos(consultada.importe))}`,
+          origen: cuentas(lineas.filter((l) => l.naturaleza === 'Débito')),
+          destino: cuentas(lineas.filter((l) => l.naturaleza === 'Crédito')),
+        };
+      }),
+    });
+  }
+
   /** Encabezado del reporte generado, con la fecha y hora de generación y el usuario (propuesta). */
   private armarEncabezado(lineas: string[]): string[] {
     const ahora = new Date();
@@ -573,8 +749,16 @@ export class TrasladosConsultasComponent {
   }
 
   exportar(evento: QueryReportExportEvent): void {
-    const opcion = String(evento.parameters['opcion'] ?? OPCION_CONSOLIDADO);
+    const opcion = String(evento.parameters['opcion'] ?? OPCION_MOVIMIENTOS);
     const etiqueta = (c: QueryReportColumn) => [c.groupTooltip ?? c.group, c.tooltip ?? c.label].filter(Boolean).join(' - ');
+    if (opcion === OPCION_MOVIMIENTOS) {
+      // Las filas que se ven, sin la acción «Traslado», y el total de esas filas (también tras buscar o filtrar).
+      const visibles = evento.rows.map((f) => this.grupos.get(f['id'])).filter((g): g is GrupoReporte => !!g);
+      void exportarTraslados(evento.format, this.config().columns.filter((c) => c.key !== 'traslado'), evento.rows, {
+        encabezado: this.encabezado, total: visibles.length ? this.totalMovimientos(visibles) : null, notas: this.notas, nombre: 'reporte-consolidado-trl001', hoja: 'Traslados',
+      });
+      return;
+    }
     if (opcion === OPCION_CONSOLIDADO) {
       // Las mismas filas e importes que la vista previa (RN-1030); el formato oficial no trae la columna Documentos.
       const columnas = this.config().columns.filter((c) => c.key !== 'documentos').map((c) => ({ ...c, label: etiqueta(c) }));
@@ -614,7 +798,7 @@ export class TrasladosConsultasComponent {
       { key: 'fecha', label: 'Fecha de registro' },
       { key: 'numero', label: 'N.° de documento', width: 230 },
       { key: 'periodo', label: 'Período' },
-      { key: 'tipo', label: 'Tipo de traslado', width: 260 },
+      { key: 'tipo', label: 'Modalidad', width: 260 },
       { key: 'combinacion', label: 'Combinación' },
       { key: 'cuentaBancaria', label: 'Cuenta Bancaria', width: 260 },
       { key: 'estadoDocumento', label: 'Estado del documento' },

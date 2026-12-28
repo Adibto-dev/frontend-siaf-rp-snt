@@ -193,11 +193,11 @@ describe('Foco visible del kit (WCAG 2.4.7)', () => {
       });
 
       it('siaf-date-time-picker: borde azul al enfocar el campo y, con error, contorno azul', () => {
-        const campo = q('[data-prueba="fecha"] button[aria-haspopup="dialog"]');
+        const campo = q('[data-prueba="fecha"] input');
         enfocar(campo);
         expect(getComputedStyle(campo).borderTopColor).toBe(foco);
 
-        const conError = q('[data-prueba="fecha-error"] button[aria-haspopup="dialog"]');
+        const conError = q('[data-prueba="fecha-error"] input');
         enfocar(conError);
         expect(getComputedStyle(conError).borderTopColor).toBe(colorDe('--sys-color-border-feedback-danger'));
         esperarContorno(conError, 'fecha con error');

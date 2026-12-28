@@ -1,6 +1,7 @@
 import { CODIGOS_ANTERIORES_DGTP } from './codigos-anteriores-dgtp.data';
 import type { TextFieldOption } from '../../../../shared/ui/text-field/text-field.component';
 import { BENEFICIARIOS_RECAUDACION, BeneficiarioRecaudacion } from './beneficiarios-recaudacion.data';
+import { conceptoPorId } from '../models/catalogo-conceptos.data';
 import { CUENTAS_POBLADO, CuentaPoblado } from './cuentas-poblado.data';
 
 /**
@@ -34,34 +35,30 @@ export function beneficiarioRecaudacion(idCorrelativo: string): BeneficiarioReca
   return n < 100 ? POR_ID_RECAUDACION.get(n) : undefined;
 }
 
-/** Pliegos regionales del poblado (DIRESA Callao y Piura, GR Arequipa): departamento de cada uno. */
-const REGIONALES_RECAUDACION: Record<string, string> = { '0464': 'CALLAO', '0457': 'PIURA', '0443': 'AREQUIPA' };
-/** SUNAT: entidad captadora, ámbito 1-1-1-3-1 (dato del usuario): Extrapresupuestario · Entidades Captadoras. */
-const SUNAT = '0057';
-/** ZOFRATACNA (pliego 0001 del poblado): en el clasificador, 112320001 Organismos Públicos de los GR y GL. */
-const ZOFRATACNA = /ZONA FRANCA/i;
-/** Ministerio Público (pliego 0022): en el clasificador, 111140022 Organismos Autónomos. */
-const MINISTERIO_PUBLICO = '0022';
+/**
+ * Grupo, subgrupo y área de cada ámbito (5 primeros dígitos del Clasificador Institucional,
+ * `PRY-000-data-demos/data/01-clasificador-institucional/jerarquia.json`).
+ */
+const AMBITOS: Record<string, [string, string, string]> = {
+  '11111': ['1 - Gobierno Central', '1 - Gobierno Nacional', '1 - Poder Ejecutivo'],
+  '11114': ['1 - Gobierno Central', '1 - Gobierno Nacional', '4 - Organismos Autónomos'],
+  '11121': ['1 - Gobierno Central', '2 - Fondo de Seguridad Social', '1 - Seguro Social'],
+  '11131': ['1 - Gobierno Central', '3 - Extrapresupuestario', '1 - Entidades Captadoras'],
+  '11211': ['2 - Instancias Descentralizadas', '1 - Gobierno Regional', '1 - Gobiernos Regionales'],
+  '11221': ['2 - Instancias Descentralizadas', '2 - Gobierno Local', '1 - Gobiernos Locales'],
+};
 
 /**
- * Clasificación de una cuenta del poblado según el Clasificador Institucional preliminar (2026-09-25), cruzando el código
- * de entidad (pliego) y su nombre: Gobierno Regional para los pliegos regionales, Organismos Públicos de los GR y GL
- * para ZOFRATACNA, Extrapresupuestario · Entidades Captadoras para SUNAT y Gobierno Nacional para el resto. Sin fuente de financiamiento ni concepto.
+ * Clasificación de una cuenta de la hoja SUNAT. Poblado base (2026-12-28, duda 13 abierta): manda el poblado. El código
+ * del Clasificador Institucional es el de la entidad y UE en la hoja DATA, y de él salen grupo, subgrupo y área. Ya no
+ * se aplica el Clasificador Institucional preliminar a ZOFRATACNA, SUNAT, las DIRESA ni el Ministerio Público.
+ * Sin fuente de financiamiento ni concepto.
  */
 function clasificacionRecaudacion(b: BeneficiarioRecaudacion): ClasificacionCuenta {
-  const departamento = REGIONALES_RECAUDACION[b.codigoEntidad] ?? '';
-  const [grupo, subgrupo, area] = departamento
-    ? ['2 - Instancias Descentralizadas', '1 - Gobierno Regional', '1 - Gobiernos Regionales']
-    : ZOFRATACNA.test(b.entidad)
-      ? ['2 - Instancias Descentralizadas', '3 - Organismos Públicos de los GR y GL', '2 - Organismos Públicos de los Gobiernos Regionales']
-      : b.codigoEntidad === SUNAT
-        ? ['1 - Gobierno Central', '3 - Extrapresupuestario', '1 - Entidades Captadoras']
-        : b.codigoEntidad === MINISTERIO_PUBLICO
-          ? ['1 - Gobierno Central', '1 - Gobierno Nacional', '4 - Organismos Autónomos']
-          : ['1 - Gobierno Central', '1 - Gobierno Nacional', '1 - Poder Ejecutivo'];
+  const [grupo, subgrupo, area] = AMBITOS[b.codigoClasificador.slice(0, 5)] ?? AMBITOS['11111'];
   return {
-    fuente: '', subfuente: '', concepto: '', grupo, subgrupo, area, departamento, provincia: '', distrito: '',
-    entidad: b.entidad, beneficiario: entidadClasificador(codigoClasificador(subgrupo, area, b.codigoEntidad), b.entidad),
+    fuente: '', subfuente: '', concepto: '', grupo, subgrupo, area, departamento: b.departamento, provincia: '', distrito: '',
+    entidad: b.entidad, beneficiario: entidadClasificador(b.codigoClasificador, b.entidad),
   };
 }
 
@@ -213,9 +210,8 @@ export function codigoBeneficiario(idCorrelativo: string): string {
 export function prefijoCuentaRegistro(idCorrelativo: string): string {
   const recaudacion = beneficiarioRecaudacion(idCorrelativo);
   if (recaudacion) {
-    const c = clasificacionRecaudacion(recaudacion);
-    const ambito = recaudacion.codigoEntidad === SUNAT ? '11131' : (AMBITO[c.subgrupo] ?? '11111');
-    return [ambito, recaudacion.codigoEntidad, '000', '0.00', '000', '000000'].join(' ');
+    const cod = recaudacion.codigoClasificador;
+    return [cod.slice(0, 5), cod.slice(5, 9), cod.slice(9, 12), '0.00', '000', '000000'].join(' ');
   }
   return (cuentaPoblado(idCorrelativo)?.numero ?? '').split(' ').slice(0, 6).join(' ');
 }
@@ -257,6 +253,17 @@ export function mismaFuente(origen: string, destino: string): boolean {
   const o = clasificacionDe(origen);
   const d = clasificacionDe(destino);
   return o.fuente === d.fuente && o.subfuente === d.subfuente && (!o.concepto || o.concepto === d.concepto);
+}
+
+/**
+ * La cuenta es de la Fuente y Sub fuente del concepto financiero (definición del usuario, 2026-12-28). Las cuentas de
+ * fuente 1 a 4 no traen sub fuente: ahí se compara solo la fuente. Sin concepto o sin fuente en la cuenta, no cumple.
+ */
+export function esDeFuenteDelConcepto(idCorrelativo: string, conceptoId: string | null | undefined): boolean {
+  const concepto = conceptoPorId(conceptoId);
+  const c = clasificacionDe(idCorrelativo);
+  if (!concepto || !c.fuente) return false;
+  return codigo(c.fuente) === codigo(concepto.fuente) && (!c.subfuente || codigo(c.subfuente) === codigo(concepto.subfuente));
 }
 
 /** Código de fuente y subfuente separados por punto: «5.18»; las fuentes sin subfuente, solo «1». */
