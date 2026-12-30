@@ -256,14 +256,54 @@ export function mismaFuente(origen: string, destino: string): boolean {
 }
 
 /**
- * La cuenta es de la Fuente y Sub fuente del concepto financiero (definición del usuario, 2026-12-28). Las cuentas de
- * fuente 1 a 4 no traen sub fuente: ahí se compara solo la fuente. Sin concepto o sin fuente en la cuenta, no cumple.
+ * Conceptos del catálogo (por ID) que corresponden a cada cuenta (2026-12-30). El poblado usa otros códigos en la 5.18, por
+ * eso la equivalencia es por nombre: 7 Regalía Minera es el 208. No están en el catálogo: 5 Canon Forestal. FONCOMUN no
+ * distingue RPIF de PF MML en el poblado: sus cuentas valen para los dos. Las demás sub fuentes no traen concepto.
  */
-export function esDeFuenteDelConcepto(idCorrelativo: string, conceptoId: string | null | undefined): boolean {
-  const concepto = conceptoPorId(conceptoId);
-  const c = clasificacionDe(idCorrelativo);
-  if (!concepto || !c.fuente) return false;
-  return codigo(c.fuente) === codigo(concepto.fuente) && (!c.subfuente || codigo(c.subfuente) === codigo(concepto.subfuente));
+const CATALOGO_POR_CONCEPTO_518: Record<string, string[]> = {
+  '1': ['15'], '2': ['16'], '3': ['17'], '4': ['18'], '6': ['20'], '7': ['14'], '8': ['24'], '9': ['22'], '10': ['23'],
+};
+const CATALOGO_POR_SUBFUENTE: Record<string, string[]> = { '5.07': ['2', '4'], '5.15': ['25'] };
+
+/** La cuenta es del concepto financiero (definición del usuario, 2026-12-30). Una cuenta sin concepto no es de ninguno. */
+export function esDelConcepto(idCorrelativo: string, conceptoId: string | null | undefined): boolean {
+  if (!conceptoPorId(conceptoId)) return false;
+  const { concepto } = clasificacionDe(idCorrelativo);
+  const fuente = codigoFuente(idCorrelativo);
+  const ids = fuente === '5.18' ? CATALOGO_POR_CONCEPTO_518[codigo(concepto)] : CATALOGO_POR_SUBFUENTE[fuente];
+  return !!ids?.includes(conceptoId!);
+}
+
+/**
+ * Entidades (código de 4 dígitos) cuya UE pide lo que la SUNAT recaudó para ella (definición del usuario, 2026-12-30): el
+ * origen es una de sus cuentas del poblado SUNAT, sin fuente de financiamiento, y el destino, sus cuentas con fuente.
+ * Hoy solo MINCETUR.
+ */
+const ENTIDADES_ORIGEN_SUNAT = ['0035'];
+
+/** Código de la entidad si su Asignación sale de sus cuentas SUNAT; vacío si no. En Deducción no aplica. */
+export function entidadOrigenSunat(codigoEntidad: string | null | undefined, tipoDestino: string | null | undefined): string {
+  return codigoEntidad && tipoDestino !== 'DD' && ENTIDADES_ORIGEN_SUNAT.includes(codigoEntidad) ? codigoEntidad : '';
+}
+
+/** Cuenta del poblado SUNAT (sin fuente de financiamiento) de esa entidad. */
+export function esCuentaSunatDe(idCorrelativo: string, codigoEntidad: string): boolean {
+  return beneficiarioRecaudacion(idCorrelativo)?.codigoEntidad === codigoEntidad;
+}
+
+/**
+ * La cuenta puede ir en la lista de la solicitud: la del concepto financiero o, si la entidad usa sus cuentas SUNAT
+ * (`entidadSunat`), una cuenta suya con fuente de financiamiento; ahí el concepto es opcional y, si se elige, también filtra.
+ */
+export function admiteEnLista(idCorrelativo: string, conceptoId: string | null | undefined, entidadSunat = ''): boolean {
+  if (!entidadSunat) return esDelConcepto(idCorrelativo, conceptoId);
+  const c = cuentaPoblado(idCorrelativo);
+  return !!c?.fuente && c.pliego === entidadSunat && (!conceptoId || esDelConcepto(idCorrelativo, conceptoId));
+}
+
+/** El concepto tiene cuentas de registro en la demo, en alguna moneda. */
+export function conceptoTieneCuentas(conceptoId: string): boolean {
+  return [...Object.values(CATALOGO_POR_CONCEPTO_518), ...Object.values(CATALOGO_POR_SUBFUENTE)].some((ids) => ids.includes(conceptoId));
 }
 
 /** Código de fuente y subfuente separados por punto: «5.18»; las fuentes sin subfuente, solo «1». */
@@ -272,16 +312,25 @@ export function codigoFuente(idCorrelativo: string): string {
   return [c.fuente, c.subfuente].filter(Boolean).map(codigo).join('.');
 }
 
-/** Concepto de la cuenta, solo el nombre («Canon Minero»); «—» si no tiene. Es un dato de la cuenta, no un filtro. */
 /** «0443 - Gobierno Regional de … / UE 001»: entidad titular y unidad ejecutora de la cuenta (código del Clasificador). */
 export function entidadUe(id: string): string {
   const [, entidad = '', ue = ''] = prefijoCuentaRegistro(id).split(' ');
   return `${entidad} - ${clasificacionDe(id).entidad} / UE ${ue}`;
 }
 
+/**
+ * Concepto de las sub fuentes cuyas cuentas no traen código de concepto (2026-12-30): 5.07 con el nombre del poblado y
+ * 5.15 con su único concepto del catálogo reducido. Solo se muestra: no cambia los filtros ni las reglas.
+ */
+const CONCEPTO_POR_SUBFUENTE: Record<string, string> = {
+  '5.07': 'Fondo de Compensación Municipal',
+  '5.15': 'FONCOR',
+};
+
+/** Concepto de la cuenta, solo el nombre («Canon Minero»); «—» si no tiene. Es un dato de la cuenta, no un filtro. */
 export function nombreConcepto(idCorrelativo: string): string {
   const concepto = clasificacionDe(idCorrelativo).concepto;
-  return concepto ? concepto.split(' - ').slice(1).join(' - ') : '—';
+  return concepto ? concepto.split(' - ').slice(1).join(' - ') : (CONCEPTO_POR_SUBFUENTE[codigoFuente(idCorrelativo)] ?? '—');
 }
 
 /** «5 - Recursos Determinados / 15 - Fondo de Compensación Regional – FONCOR»: fuente y subfuente de una cuenta. */

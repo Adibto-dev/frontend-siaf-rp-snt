@@ -74,6 +74,7 @@ import { FocoDirective } from '../foco/foco.directive';
                   </label>
                 }
               </section>
+              @if (moreColumns.length) {
               <section class="grid gap-siaf-xs">
                 <h3 class="siaf-text-caption-1-caps m-0 px-[18px] text-[var(--sys-color-text-neutral-medium)]">Más columnas</h3>
                 @for (column of moreColumns; track column.key) {
@@ -83,6 +84,7 @@ import { FocoDirective } from '../foco/foco.directive';
                   </label>
                 }
               </section>
+              }
               @if (internalColumns.length) {
                 <section class="grid gap-siaf-xs">
                   <h3 class="siaf-text-caption-1-caps m-0 px-[18px] text-[var(--sys-color-text-neutral-medium)]">Interno</h3>

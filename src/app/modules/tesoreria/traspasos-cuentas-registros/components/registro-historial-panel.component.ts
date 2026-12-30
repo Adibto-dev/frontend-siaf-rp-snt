@@ -183,7 +183,7 @@ function fechaHora(iso: string | null | undefined): string {
                             }
                           </div>
                           <div class="siaf-table-shell">
-                            <table class="siaf-table w-full min-w-[720px] table-fixed">
+                            <table class="siaf-table w-full min-w-[720px]">
                               <caption class="sr-only">Cuentas de destino - Crédito de {{ t.id }}</caption>
                               <thead>
                                 <tr class="siaf-table-head-row">
@@ -237,15 +237,15 @@ function fechaHora(iso: string | null | undefined): string {
                     }
                     <!-- Procesamiento, como en el documento aprobado: separado con una línea (2026-12-18). -->
                     @if (r.procesamiento; as pr) {
-                      <div class="grid gap-siaf-md border-t border-[var(--sys-color-divider-default)] pt-siaf-md md:grid-cols-3">
+                      <div class="grid gap-x-siaf-lg gap-y-siaf-md border-t border-[var(--sys-color-divider-default)] pt-siaf-lg md:grid-cols-3" data-procesamiento>
                         <readonly-field [caption]="pr.fechaCaption" [value]="pr.fecha" />
-                        <div class="flex flex-col items-start gap-siaf-xxs md:col-span-2">
-                          <span class="siaf-text-caption-1 text-[var(--sys-color-text-neutral-medium)]">Estado de procesamiento</span>
+                        <div class="relative flex min-h-10 min-w-0 items-center px-siaf-md">
+                          <span class="siaf-text-caption-1-medium absolute -top-2.5 left-siaf-md text-[var(--sys-color-text-neutral-low)]">Estado de procesamiento</span>
                           <siaf-status-tag appearance="solid" size="small" [tone]="tonos[pr.estado]">{{ pr.estado }}</siaf-status-tag>
-                          @if (pr.motivo) {
-                            <span class="siaf-text-caption-1 text-[var(--sys-color-text-feedback-danger)]">Motivo: {{ pr.motivo }}</span>
-                          }
                         </div>
+                        @if (pr.motivo; as rechazo) {
+                          <readonly-field class="md:col-span-3" caption="Motivo del rechazo del procesamiento" [value]="rechazo" [multiline]="true" data-motivo-rechazo />
+                        }
                       </div>
                     }
                   </siaf-solicitude-form-card>
@@ -376,7 +376,9 @@ export class RegistroHistorialPanelComponent {
     const cuentas = new Map(cuentasRegistroDe(r.cuentaBancaria).map((c) => [c.idCorrelativo, c]));
     const saldos = this.saldos();
     const saldo = (id: string) => (saldos.has(id) ? formatoImporte(saldos.get(id)!) : '—');
-    const final = (id: string, importe: number) => (saldos.has(id) ? saldos.get(id)! - importe : null);
+    // Procesamiento rechazado: el importe no se movió (2026-12-29).
+    const rechazado = r.procesamiento?.estado === 'Rechazado';
+    const final = (id: string, importe: number) => (saldos.has(id) ? saldos.get(id)! - (rechazado ? 0 : importe) : null);
     const origenes = r.movimientos.filter((m) => m.naturaleza === 'Débito').sort((a, b) => a.idCorrelativo.localeCompare(b.idCorrelativo));
     return origenes.map((o) => ({
       id: o.idCorrelativo,

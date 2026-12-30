@@ -1,4 +1,6 @@
-import { esDeFuenteDelConcepto } from '../utils/clasificacion-cuentas.util';
+import { CUENTAS_POBLADO } from '../utils/cuentas-poblado.data';
+import { conceptoTieneCuentas, esDelConcepto } from '../utils/clasificacion-cuentas.util';
+import { CONCEPTOS_ASIGNACION } from './catalogo-conceptos.data';
 import { movimientosAsignacion } from './asignacion.model';
 
 describe('movimientosAsignacion', () => {
@@ -24,18 +26,32 @@ describe('movimientosAsignacion', () => {
   });
 });
 
-describe('esDeFuenteDelConcepto', () => {
-  it('compara fuente y sub fuente: Canon Minero (5.18) admite 5.18 y no FONCOR (5.15)', () => {
-    expect(esDeFuenteDelConcepto('0000004026', '15')).toBeTrue();
-    expect(esDeFuenteDelConcepto('0000090264', '15')).toBeFalse();
+describe('esDelConcepto', () => {
+  it('Canon Minero admite sus cuentas y no las de otro concepto de la 5.18 ni las de FONCOR', () => {
+    expect(esDelConcepto('0000004026', '15')).toBeTrue();
+    expect(esDelConcepto('0000017715', '15')).toBeFalse();
+    expect(esDelConcepto('0000017715', '20')).toBeTrue();
+    expect(esDelConcepto('0000090264', '15')).toBeFalse();
   });
 
-  it('sin sub fuente en la cuenta compara solo la fuente: Vigencia de Minas (2.09) admite las de fuente 2', () => {
-    expect(esDeFuenteDelConcepto('0000000082', '12')).toBeTrue();
+  it('FONCOMUN vale para sus dos conceptos; una cuenta sin concepto no es de ninguno', () => {
+    expect(['2', '4'].map((c) => esDelConcepto('0000018204', c))).toEqual([true, true]);
+    expect(CONCEPTOS_ASIGNACION.some((c) => esDelConcepto('0000000082', c.id))).toBeFalse();
+  });
+
+  it('la equivalencia con el poblado respeta el nombre del concepto', () => {
+    for (const c of CUENTAS_POBLADO.filter((x) => x.concepto)) {
+      const delCatalogo = CONCEPTOS_ASIGNACION.filter((x) => esDelConcepto(c.id, x.id)).map((x) => x.nombre);
+      const plano = (t: string): string => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+      const clave = plano(c.concepto.split(' - ')[1].split(' ').pop()!).slice(0, 5);
+      if (c.concepto.startsWith('5 -')) expect(delCatalogo).toEqual([]);
+      else expect(plano(delCatalogo[0])).withContext(c.concepto).toContain(clave);
+    }
+    expect(CONCEPTOS_ASIGNACION.filter((c) => conceptoTieneCuentas(c.id)).length).toBe(12);
   });
 
   it('sin concepto, o con una cuenta sin fuente, no cumple', () => {
-    expect(esDeFuenteDelConcepto('0000004026', '')).toBeFalse();
-    expect(esDeFuenteDelConcepto('0000000010', '15')).toBeFalse();
+    expect(esDelConcepto('0000004026', '')).toBeFalse();
+    expect(esDelConcepto('0000000010', '15')).toBeFalse();
   });
 });

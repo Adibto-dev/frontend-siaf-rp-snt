@@ -146,6 +146,10 @@ import { DATOS_RESUMEN_DE_MUESTRA } from './reporte-de-muestra';
           </div>
           <p class="m-0 p-siaf-lg text-sm text-text">El detalle no cambia: los campos con error se marcan solos.</p>
         </siaf-collapsible-card>
+        <h4 class="mb-2 mt-siaf-lg text-sm font-bold text-text">Sin detalle ([collapsible]="false")</h4>
+        <siaf-collapsible-card [collapsible]="false" [closable]="false">
+          <span card-info class="text-sm font-bold text-[var(--sys-color-text-neutral-high)]">Fondo de Recaudación General</span>
+        </siaf-collapsible-card>
         <p class="mt-2 text-xs text-text-muted">La X quita la tarjeta del ejemplo: en la app, el padre decide qué hacer con «closed».</p>
       }
       @case ('siaf-popover') {

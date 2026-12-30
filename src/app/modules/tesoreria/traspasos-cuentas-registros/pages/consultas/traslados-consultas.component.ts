@@ -14,7 +14,7 @@ import { CUENTAS_BANCARIAS, CUENTAS_REGISTRO, MonedaSaldo, cuentaPorNumero, form
 import { DocumentoTrasladoConsulta, TrasladosApiService } from '../../api/traslados-api.service';
 import { CONSULTAS_PROCESS_ID, CONSULTAS_ROUTE, REQUEST_ROUTE } from '../../config/traslados.rutas';
 import { type CuentasTraslado, type DetalleReporte, ReporteTrasladosPanelComponent } from '../../components/reporte-traslados-panel.component';
-import { ID_MAXIMO_TRASLADO, MOVIMIENTO_INTERNO, NOMBRE_TIPO_TRASLADO, TIPOS_TRASLADO, type TipoMovimiento, tipoTrasladoDe } from '../../models/traslado.model';
+import { cuentaPermitidaEnTraslado, MOVIMIENTO_INTERNO, NOMBRE_TIPO_TRASLADO, TIPOS_TRASLADO, type TipoMovimiento, tipoTrasladoDe } from '../../models/traslado.model';
 import { type GrupoReporte, type LineaTraslado, type TipoConsolidacion, aCentimos, consolidar, saldoFinalDe, totalizar } from '../../utils/reporte-movimientos.util';
 import { exportarTraslados } from '../../utils/traslados-export.util';
 
@@ -80,8 +80,8 @@ const opcionCuenta = (id: string): TextFieldOption => ({ value: id, label: descr
 /** «0000007996 · Fondo de Compensación Municipal – …». */
 const cuentaCorta = (id: string): string => `${id} · ${descripcionCuenta(id)}`;
 
-/** Cuentas que admite el traslado (ID 1 a 81), sus cuentas bancarias y el inicio del rango con datos de ejemplo. */
-const CUENTAS_TRASLADO = CUENTAS_REGISTRO.filter((c) => Number(c.idCorrelativo) <= ID_MAXIMO_TRASLADO);
+/** Cuentas que admite el traslado (ID 1 a 81 y las de dólares del BCRP), sus cuentas bancarias y el inicio del rango con datos de ejemplo. */
+const CUENTAS_TRASLADO = CUENTAS_REGISTRO.filter((c) => cuentaPermitidaEnTraslado(c.idCorrelativo));
 const BANCARIAS_TRASLADO = CUENTAS_BANCARIAS.filter((b) => CUENTAS_TRASLADO.some((c) => c.cuentaBancaria === b.numero));
 /** Número completo de la cuenta: el prefijo se repite entre cuentas y no las distingue. */
 const numeroCompleto = (id: string): string => CUENTAS_REGISTRO.find((c) => c.idCorrelativo === id)?.numero ?? prefijoCuentaRegistro(id);

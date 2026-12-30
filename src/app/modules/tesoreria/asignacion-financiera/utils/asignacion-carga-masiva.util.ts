@@ -3,8 +3,8 @@ import { redondear } from '../../saldos-iniciales/models/saldo-inicial.model';
 import { libroExcel } from '../../saldos-iniciales/utils/saldos-carga-masiva.util';
 import { EXCEL_COLORES, estilarCabecera, estilarCuerpo } from '../../../../shared/utils/excel-siaf.util';
 import type { LibretaSaldo } from '../../traspasos-cuentas-registros/models/traslado.model';
-import { conceptoPorId, fuenteDeConcepto } from '../models/catalogo-conceptos.data';
-import { codigoFuente, entidadUe, esDeFuenteDelConcepto, nombreConcepto } from './clasificacion-cuentas.util';
+import { conceptoPorId } from '../models/catalogo-conceptos.data';
+import { codigoFuente, entidadUe, admiteEnLista, nombreConcepto } from './clasificacion-cuentas.util';
 
 /**
  * Carga masiva de la asignación financiera: un Excel con una fila por cuenta de destino (ID correlativo e importe a
@@ -112,9 +112,11 @@ function importe(valor: unknown): number | null {
 
 /**
  * Lee el Excel: cada fila con importe mayor a cero es un destino. Revisa que la cuenta exista en la cuenta bancaria,
- * que no sea la de origen, que sea de la fuente del concepto financiero, que no se repita y que el importe sea un número positivo. Con un error no carga nada.
+ * que no sea la de origen, que sea del concepto financiero, que no se repita y que el importe sea un número positivo.
+ * Con `entidadSunat`, en lugar del concepto se exige una cuenta de esa entidad con fuente de financiamiento.
+ * En Deducción, `sinSaldo` trae las cuentas de origen sin saldo: no admiten importe. Con un error no carga nada.
  */
-export async function leerPlantillaAsignacion(archivo: File, libretas: LibretaSaldo[], origen: string, concepto: string): Promise<ResultadoCargaAsignacion> {
+export async function leerPlantillaAsignacion(archivo: File, libretas: LibretaSaldo[], origen: string, concepto: string, sinSaldo: string[] = [], entidadSunat = ''): Promise<ResultadoCargaAsignacion> {
   const errores: string[] = [];
   const destinos: DestinoCargado[] = [];
   try {
@@ -126,7 +128,7 @@ export async function leerPlantillaAsignacion(archivo: File, libretas: LibretaSa
     if (hoja.rowCount - (PRIMERA_FILA - 1) > MAX_FILAS_ASIGNACION) return { destinos, errores: [`El archivo supera las ${MAX_FILAS_ASIGNACION} filas.`] };
     const ids = new Set(libretas.map((l) => l.idCorrelativo));
     const elegido = conceptoPorId(concepto);
-    const fuente = elegido ? fuenteDeConcepto(elegido) : '--';
+    const nombre = elegido ? `${elegido.codigo} - ${elegido.nombre}` : '--';
     const vistos = new Set<string>();
     for (let n = PRIMERA_FILA; n <= hoja.rowCount; n++) {
       const fila = hoja.getRow(n);
@@ -135,9 +137,10 @@ export async function leerPlantillaAsignacion(archivo: File, libretas: LibretaSa
       if (!id && !valor) continue;
       if (!ids.has(id)) errores.push(`Fila ${n}: la cuenta de registro «${id || '--'}» no pertenece a la cuenta bancaria.`);
       else if (id === origen) errores.push(`Fila ${n}: la cuenta ${id} es la de origen.`);
-      else if (!esDeFuenteDelConcepto(id, concepto)) errores.push(`Fila ${n}: la cuenta ${id} no es de la fuente ${fuente}, la del concepto financiero.`);
+      else if (!admiteEnLista(id, concepto, entidadSunat)) errores.push(`Fila ${n}: la cuenta ${id} no es ${entidadSunat && !concepto ? 'de su entidad con fuente de financiamiento' : `del concepto financiero «${nombre}»`}.`);
       else if (vistos.has(id)) errores.push(`Fila ${n}: la cuenta ${id} está repetida.`);
       else if (valor === null || valor < 0) errores.push(`Fila ${n}: el importe a asignar no es válido.`);
+      else if (valor > 0 && sinSaldo.includes(id)) errores.push(`Fila ${n}: la cuenta de origen ${id} no tiene saldo.`);
       else if (valor > 0) destinos.push({ destino: id, importe: redondear(valor) });
       vistos.add(id);
     }

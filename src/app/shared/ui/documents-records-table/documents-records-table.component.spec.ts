@@ -49,6 +49,26 @@ describe('DocumentsRecordsTableComponent — tooltip de textos truncados', () =>
     return document.body.querySelector('[role="tooltip"]');
   }
 
+  it('una descripción larga se corta en la tercera línea y se lee entera en el tooltip', () => {
+    const larga = 'Fondo de Compensación Regional – GOBIERNO REGIONAL DEL DEPARTAMENTO DE CUSCO '.repeat(4).trim();
+    fixture.componentRef.setInput('columns', [
+      { key: 'descripcion', label: 'Descripción', visibility: 'visible', group: 'default', widthClass: 'w-[200px] min-w-[200px]' },
+      { key: 'estado', label: 'Estado de procesamiento', visibility: 'visible', group: 'default' },
+    ]);
+    fixture.componentRef.setInput('rows', [{ number: '1', descripcion: larga, estado: 'Activo' }]);
+    fixture.detectChanges();
+    const [texto, unaLinea]: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('tbody td > span'));
+    expect(texto.clientHeight).toBeGreaterThan(unaLinea.clientHeight * 2);
+    expect(texto.clientHeight).toBeLessThanOrEqual(unaLinea.clientHeight * 3 + 1);
+    expect(texto.scrollHeight).toBeGreaterThan(texto.clientHeight);
+
+    texto.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(tooltipVisible()?.textContent).toBe(larga);
+
+    const titulos: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('th button > span'));
+    expect(titulos.map((t) => t.classList.contains('truncate'))).toEqual([true, true]);
+  });
+
   it('muestra el N° de documento completo al pasar el mouse sobre el enlace truncado', () => {
     const enlace: HTMLElement = fixture.nativeElement.querySelector('a');
     expect(enlace.scrollWidth).toBeGreaterThan(enlace.clientWidth);

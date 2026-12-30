@@ -74,6 +74,14 @@ export class TrasladosDocumentsComponent implements OnInit {
     return {
       fecha: { caption: ABREVIATURAS.fechaTraslado.termino, value: soloFecha(r?.fechaTraslado) },
       fechaProcesamiento: { caption: ABREVIATURAS.fechaProcesamiento.termino, value: soloFecha(r?.solicitudProcesamiento?.fechaProcesamiento) },
+      procesamiento: r
+        ? {
+            estado: r.procesamiento,
+            motivo: r.procesamiento === 'Rechazado'
+              ? [r.solicitudProcesamiento?.codigoError, r.solicitudProcesamiento?.descripcionError].filter(Boolean).join(' - ') || 'El Motor Automático no informó el motivo.'
+              : undefined,
+          }
+        : null,
     };
   });
 

@@ -147,7 +147,7 @@ export type DocumentsRecordsSelectionChange = {
                   } @else if (column.kind === 'record-status') {
                     <siaf-record-status-tag [status]="recordStatus(row[column.key])" [size]="activeTab === 'records' ? 'small' : 'standard'" />
                   } @else {
-                    <span class="block" [ngClass]="column.sinCorte ? 'whitespace-nowrap' : anchoMaximo(column) ? 'line-clamp-3 whitespace-normal break-words' : 'truncate'" [siafTooltip]="column.cellTooltipKey ? textoDe(row[column.cellTooltipKey]) : ''">{{ row[column.key] }}</span>
+                    <span [ngClass]="column.sinCorte ? 'block whitespace-nowrap' : anchoMaximo(column) ? 'line-clamp-3 whitespace-normal break-words' : 'block truncate'" [siafTooltip]="column.cellTooltipKey ? textoDe(row[column.cellTooltipKey]) : ''">{{ row[column.key] }}</span>
                   }
                 </td>
               }

@@ -8,7 +8,8 @@ import type { SolicitudResponse } from '../core/api/solicitudes-api.service';
 import { APP_CONFIG } from '../core/config/app.config';
 import type { EstadoDocumento } from '../core/models/documento.model';
 import { CODIGO_DOCUMENTO as CODIGO_TRASLADO, TrasladoDatos, validarTraslado } from '../modules/tesoreria/traspasos-cuentas-registros/models/traslado.model';
-import { AsignacionDatos, CODIGO_DOCUMENTO as CODIGO_ASIGNACION, Periodicidad, movimientosAsignacion, textoPeriodo, validarAsignacion } from '../modules/tesoreria/asignacion-financiera/models/asignacion.model';
+import { entidadOrigenSunat } from '../modules/tesoreria/asignacion-financiera/utils/clasificacion-cuentas.util';
+import { AsignacionDatos, CODIGO_DOCUMENTO as CODIGO_ASIGNACION, Periodicidad, movimientosAsignacion, erroresOrigenSunat, textoPeriodo, validarAsignacion } from '../modules/tesoreria/asignacion-financiera/models/asignacion.model';
 import { AutorizacionDatos, AutorizacionVigente, CODIGO_DOCUMENTO as CODIGO_AUTORIZACION, PERMISO_AUTORIZAR, PROCEDIMIENTOS, USUARIO_AJUSTE_SALDO, autorizacionSuperpuesta, cuentaDeAutorizacion, errorAmpliacion, errorVigencia, estaVigente, responsablePorUsuario } from '../modules/tesoreria/autorizaciones/models/autorizacion.model';
 import { CODIGO_DOCUMENTO as CODIGO_SALDOS, SaldoInicial, SaldosInicialesDatos, calcularAjuste, calcularSaldo, cuentaPorNumero, entidadPorCodigo, erroresSaldoSuficiente, saldoOrigen, saldoVigente } from '../modules/tesoreria/saldos-iniciales/models/saldo-inicial.model';
 import {
@@ -140,6 +141,11 @@ function esValidadorEntidad(sesion: Sesion | null): boolean {
 /** Formato de Asignación financiera creado por una entidad o UE: lo valida el validador de la DGTP antes del aprobador. */
 function requiereValidacion(s: SolicitudResponse): boolean {
   return s.catDocumento?.codigo === CODIGO_ASIGNACION && !!s.entidadCreadora?.id && s.entidadCreadora.id !== ENTIDAD_CREADORA.id;
+}
+
+/** Asignación de una entidad que usa como origen sus cuentas SUNAT (UE MINCETUR, 2026-12-30): su código; vacío si no. */
+function entidadSunat(s: SolicitudResponse): string {
+  return entidadOrigenSunat(s.entidadCreadora?.codMef, s.detalleAsignacion?.tipoDestino);
 }
 
 /** Transiciones del validador de entidad y de la DGTP sobre un formato de entidad que requiere validación. */
@@ -800,7 +806,7 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
     const antes = textoPeriodo(s.detalleAsignacion.periodicidad);
     const despues = textoPeriodo(periodicidad);
     const detalle = { ...s.detalleAsignacion, periodicidad, origen, asignaciones, movimientos: movimientosAsignacion(origen, asignaciones, s.detalleAsignacion.tipoDestino ?? 'AF') };
-    const errores = validarAsignacion(detalle, libretasConSaldo(datos, detalle.cuentaBancaria));
+    const errores = validarAsignacion(detalle, libretasConSaldo(datos, detalle.cuentaBancaria), false, !!entidadSunat(s));
     if (errores.length) return error(400, 'La cuenta de origen no permite validar el formato.', { errores });
     s.detalleAsignacion = detalle;
     origenCompletado = !origenAntes ? `Cuenta de origen completada: ${origen}` : origenAntes !== origen ? `Cuenta de origen cambiada: ${origenAntes} → ${origen}` : '';
@@ -813,7 +819,10 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
     // Formato de entidad o UE sin origen todavía (al verificar): solo destinos, sin control de saldo. Con el origen que
     // completó el validador, todas las reglas, saldo incluido.
     const sinOrigen = !s.detalleAsignacion?.movimientos.some((m) => m.naturaleza === 'Débito');
-    const errores = validarAsignacion(s.detalleAsignacion, libretasConSaldo(datos, s.detalleAsignacion?.cuentaBancaria ?? ''), sinOrigen);
+    const errores = [
+      ...validarAsignacion(s.detalleAsignacion, libretasConSaldo(datos, s.detalleAsignacion?.cuentaBancaria ?? ''), sinOrigen, !!entidadSunat(s)),
+      ...(nuevo === 'VERIFICADO' ? erroresOrigenSunat(s.detalleAsignacion, entidadSunat(s)) : []),
+    ];
     if (errores.length) {
       const mensaje = nuevo === 'APROBADO' ? 'El saldo disponible cambió y ya no alcanza: no se puede aprobar.' : 'El documento tiene errores de verificación.';
       return error(nuevo === 'APROBADO' ? 409 : 400, mensaje, { errores });

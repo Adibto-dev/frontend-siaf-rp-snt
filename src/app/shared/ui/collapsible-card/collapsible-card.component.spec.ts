@@ -7,7 +7,7 @@ import { CollapsibleCardComponent } from './collapsible-card.component';
   standalone: true,
   imports: [CollapsibleCardComponent],
   template: `
-    <siaf-collapsible-card [(expanded)]="abierto" [closable]="cerrable()" (closed)="cierres = cierres + 1">
+    <siaf-collapsible-card [(expanded)]="abierto" [closable]="cerrable()" [collapsible]="desplegable()" (closed)="cierres = cierres + 1">
       <p card-info class="cabecera">Documento PAA-SRAA-00012-2026</p>
       <p class="detalle">Detalle del documento</p>
     </siaf-collapsible-card>
@@ -16,6 +16,7 @@ import { CollapsibleCardComponent } from './collapsible-card.component';
 class AnfitrionComponent {
   readonly abierto = signal(false);
   readonly cerrable = signal(true);
+  readonly desplegable = signal(true);
   cierres = 0;
 }
 
@@ -34,6 +35,16 @@ describe('CollapsibleCardComponent', () => {
     expect(el().querySelector('.cabecera')?.textContent).toContain('PAA-SRAA-00012-2026');
     expect(el().querySelector('.detalle')).toBeNull();
     expect(el().querySelector('span[aria-hidden="true"].w-\\[3px\\]')).not.toBeNull();
+    expect(el().querySelector('button[aria-label="Quitar"]')).not.toBeNull();
+  });
+
+  it('con collapsible en false solo muestra la cabecera y la X', () => {
+    fixture.componentInstance.abierto.set(true);
+    fixture.componentInstance.desplegable.set(false);
+    fixture.detectChanges();
+    expect(flecha()).toBeNull();
+    expect(el().querySelector('.detalle')).toBeNull();
+    expect(el().querySelector('.cabecera')).not.toBeNull();
     expect(el().querySelector('button[aria-label="Quitar"]')).not.toBeNull();
   });
 

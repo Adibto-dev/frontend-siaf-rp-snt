@@ -41,8 +41,11 @@ import { TextAreaControlComponent } from '../../../../../shared/ui/text-area-con
 import { TextFieldComponent, TextFieldOption } from '../../../../../shared/ui/text-field/text-field.component';
 import { TooltipDirective } from '../../../../../shared/ui/tooltip/tooltip.directive';
 import { ReadonlyFieldComponent } from '../../../../../shared/ui/readonly-field/readonly-field.component';
+import { ColumnVisibilityPanelComponent } from '../../../../../shared/ui/column-visibility-panel/column-visibility-panel.component';
+import { ColumnasVisibles } from '../../../../../shared/utils/columnas-visibles';
 import { ABREVIATURAS } from '../../../../../shared/utils/abreviaturas.util';
 import { buildProcessBreadcrumbs } from '../../../../../shared/utils/breadcrumbs.util';
+import { FormTableSearchComponent } from '../../../../../shared/components/form-table-search/form-table-search.component';
 import { FILAS_POR_PAGINA } from '../../../../../shared/components/pagination/pagination.component';
 import {
   DEPENDIENTES,
@@ -66,7 +69,8 @@ import {
 import { fechaElaboracion, formatFechaHora } from '../../../../../shared/utils/fecha.util';
 import { crearSnapshotFormulario, hayCambiosRespectoAlSnapshot } from '../../../../../shared/utils/form-snapshot.util';
 import { MIN_CARACTERES_TEXTO_LIBRE, cumpleMinimoTextoLibre } from '../../../../../shared/utils/texto-libre.util';
-import { CUENTAS_BANCARIAS, CUENTA_DEMOSTRACION, CUENTA_SOLES, conSaldoPrevio, cuentasRegistroDe, cuentaPorNumero, entidadPorCodigo, formatoImporte, redondear } from '../../../saldos-iniciales/models/saldo-inicial.model';
+import { TipoCambioComponent } from '../../../saldos-iniciales/components/tipo-cambio/tipo-cambio.component';
+import { CUENTAS_BANCARIAS, CUENTA_DEMOSTRACION, CUENTA_SOLES, conSaldoPrevio, cuentasRegistroDe, cuentaPorNumero, entidadPorCodigo, formatoImporte, importeConSigno, redondear, tipoCambioDeDocumento } from '../../../saldos-iniciales/models/saldo-inicial.model';
 import { TrasladosApiService } from '../../api/traslados-api.service';
 import { PROCESS_ID, PROCESS_ROUTE, REQUEST_SEGMENT } from '../../config/traslados.rutas';
 import {
@@ -92,6 +96,8 @@ import {
   ERROR_ANIO,
   PATRON_ANIO,
   cuentaPermitidaEnTraslado,
+  origenesSinSaldo,
+  sinSaldo,
 } from '../../models/traslado.model';
 import { StatusTagComponent, type StatusTagTone } from '../../../../../shared/ui/status-tag/status-tag.component';
 import { entidadDeCabecera, soloConsulta } from '../../../../../shared/utils/entidad-cabecera.util';
@@ -127,10 +133,10 @@ const TEXTOS: Record<FormaSeleccion, TextosForma> = {
     secundarias: 'Cuentas de destino - Crédito',
     panelPrincipales: 'Seleccionar cuentas de registros de origen',
     panelSecundarias: 'Seleccionar cuentas de registros de destino',
-    importePrincipal: ABREVIATURAS.importeDebitar.abreviatura,
-    importePrincipalTermino: ABREVIATURAS.importeDebitar.termino,
-    importeSecundaria: ABREVIATURAS.importeAcreditar.abreviatura,
-    importeSecundariaTermino: ABREVIATURAS.importeAcreditar.termino,
+    importePrincipal: ABREVIATURAS.importeDebito.abreviatura,
+    importePrincipalTermino: ABREVIATURAS.importeDebito.termino,
+    importeSecundaria: ABREVIATURAS.importeCredito.abreviatura,
+    importeSecundariaTermino: ABREVIATURAS.importeCredito.termino,
     plural: 'destinos',
     singular: 'destino',
     sinSecundarias: 'No se agregaron cuentas de destino. Haga clic en el botón para agregar cuentas de destino.',
@@ -140,10 +146,10 @@ const TEXTOS: Record<FormaSeleccion, TextosForma> = {
     secundarias: 'Cuentas de origen - Débito',
     panelPrincipales: 'Seleccionar cuentas de registros de destino',
     panelSecundarias: 'Seleccionar cuentas de registros de origen',
-    importePrincipal: ABREVIATURAS.importeAcreditar.abreviatura,
-    importePrincipalTermino: ABREVIATURAS.importeAcreditar.termino,
-    importeSecundaria: ABREVIATURAS.importeDebitar.abreviatura,
-    importeSecundariaTermino: ABREVIATURAS.importeDebitar.termino,
+    importePrincipal: ABREVIATURAS.importeCredito.abreviatura,
+    importePrincipalTermino: ABREVIATURAS.importeCredito.termino,
+    importeSecundaria: ABREVIATURAS.importeDebito.abreviatura,
+    importeSecundariaTermino: ABREVIATURAS.importeDebito.termino,
     plural: 'orígenes',
     singular: 'origen',
     sinSecundarias: 'No se agregaron cuentas de origen. Haga clic en el botón para agregar cuentas de origen.',
@@ -174,6 +180,9 @@ function periodoActual(): string {
   selector: 'siaf-traslado-request',
   standalone: true,
   imports: [
+    ColumnVisibilityPanelComponent,
+    FormTableSearchComponent,
+    TipoCambioComponent,
     StatusTagComponent,
     ModalComponent,
     ActionTrackerComponent,
@@ -371,7 +380,7 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     { key: 'entidad', label: 'Entidad financiera', widthClass: 'w-[35%]' },
   ];
   /** La cuenta en soles («MEF - DGTP - CUT») primero: es la que tiene las cuentas de registros de demostración. */
-  // Solo las cuentas bancarias que tienen cuentas de registro con ID del 1 al 81 (2026-12-21).
+  // Solo las cuentas bancarias con cuentas de registro que admite el traslado: soles y dólares del BCRP (2026-12-29).
   private readonly filasCuenta: FilaCuentaBancaria[] = CUENTAS_BANCARIAS.filter((c) => cuentasRegistroDe(c.numero).some((r) => cuentaPermitidaEnTraslado(r.idCorrelativo))).sort((a, b) => Number(b.numero === CUENTA_DEMOSTRACION) - Number(a.numero === CUENTA_DEMOSTRACION)).map((c) => ({
     numero: c.numero,
     denominacion: c.denominacion,
@@ -412,6 +421,11 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     if (estado === 'APROBADO' && cargado && cargado !== 'APROBADO') untracked(() => this.cargarLibretas(this.cuentaBancaria()));
   });
   private readonly libretaPorId = computed(() => {
+    // Con registro, el saldo de cada cuenta justo antes del traslado, como en el detalle: sin los movimientos posteriores.
+    const previos = this.saldosRegistro();
+    if (previos && this.registroTraslado()) {
+      return new Map(this.libretas().map((l) => [l.idCorrelativo, { ...l, saldoDisponible: previos.get(l.idCorrelativo) ?? l.saldoDisponible }]));
+    }
     const movimientos = this.estado() === 'APROBADO' && this.estadoLibretas() === 'APROBADO' ? this.solicitud()?.detalleTraslado?.movimientos ?? [] : [];
     const libretas = movimientos.length ? conSaldoPrevio(this.libretas(), movimientos) : this.libretas();
     return new Map(libretas.map((l) => [l.idCorrelativo, l]));
@@ -424,8 +438,11 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
   readonly principales = signal<string[]>([]);
   /** Pares origen → destino; el importe es lo que se escribe en la fila de la cuenta asignada. */
   readonly asignaciones = signal<AsignacionTraslado[]>([]);
-  /** Tarjetas abiertas (por id de la cuenta principal). */
-  readonly abiertas = signal<Set<string>>(new Set());
+  /** Sin la cuenta principal, la otra subsección se ve bloqueada. */
+  readonly mensajeSecundariasBloqueadas = computed(() => {
+    const [principal, otras] = this.forma() === 'destino' ? ['destino', 'origen'] : ['origen', 'destino'];
+    return this.soloLectura() ? `No se agregaron cuentas de ${otras}.` : `Seleccione primero la cuenta de ${principal}.`;
+  });
 
 
   /**
@@ -518,12 +535,25 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     return ordenarSegunColumnas(this.libretasFiltradas(), this.columnasLibreta, this.ordenLibretas()).slice(desde, desde + this.filasLibretas());
   });
   readonly tituloPanelLibretas = computed(() => (this.panelLibretas()?.para === 'principal' ? this.textos().panelPrincipales : this.textos().panelSecundarias));
-  /** Una cuenta es origen o destino, no las dos: en cada panel se bloquean las que ya cumplen el otro papel. */
+  /**
+   * Una cuenta es origen o destino, no las dos: en cada panel se bloquean las que ya cumplen el otro papel. En el de
+   * origen se bloquean además las que no tienen saldo (2026-12-29).
+   */
   readonly libretasBloqueadas = computed(() => {
     const panel = this.panelLibretas();
     if (!panel) return [];
-    if (panel.para === 'principal') return [...new Set(this.asignaciones().map((a) => this.secundariaDe(a)))];
-    return this.principales();
+    const otroPapel = panel.para === 'principal' ? this.asignaciones().map((a) => this.secundariaDe(a)) : this.principales();
+    const sinFondos = this.panelEsOrigen() ? origenesSinSaldo(this.libretas(), this.asignaciones().map((a) => a.origen).concat(this.forma() === 'origen' ? this.principales() : [])) : [];
+    return [...new Set([...otroPapel, ...sinFondos])];
+  });
+  /** Ninguna cuenta de registro de la cuenta bancaria tiene saldo: no hay origen posible y no se eligen cuentas. */
+  readonly cuentaSinSaldo = computed(() =>
+    !this.soloLectura() && !!this.cuentaElegida() && !this.cargandoLibretas() && this.libretas().length > 0 && this.libretas().every(sinSaldo));
+  /** En el panel de origen no queda ninguna cuenta con saldo por elegir (p. ej. la única ya es destino). */
+  readonly sinOrigenesPorElegir = computed(() => {
+    if (!this.panelEsOrigen()) return false;
+    const bloqueadas = new Set(this.libretasBloqueadas());
+    return this.libretas().length > 0 && this.libretas().every((l) => bloqueadas.has(l.idCorrelativo));
   });
 
   /** Lo que se graba: pares con importe y su resumen por cuenta. */
@@ -539,10 +569,34 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
    * Cabecera de cada tarjeta (2026-12-18, reemplaza a los indicadores): saldo actual de la cuenta principal y saldo final
    * tras el traslado. Por origen se resta lo que entrega; por destino se suma lo que recibe.
    */
-  saldosTarjeta(saldo: number, total: number): { actual: string; final: string; negativo: boolean } {
+  saldosTarjeta(saldo: number, filas: { importe: number }[], total: number) {
     const moneda = SIMBOLO[this.cuentaElegida()?.moneda ?? 'PEN'] ?? '';
-    const final = redondear(this.forma() === 'destino' ? saldo + total : saldo - total);
-    return { actual: `${moneda} ${formatoImporte(saldo)}`, final: `${moneda} ${formatoImporte(final)}`, negativo: final < 0 };
+    // Procesamiento rechazado: el importe no se movió (2026-12-29).
+    const signo = this.registroTraslado()?.procesamiento === 'Rechazado' ? 0 : this.forma() === 'destino' ? 1 : -1;
+    const final = redondear(saldo + signo * total);
+    const saldoNacional = this.nacional(saldo);
+    const importeNacional = this.totalNacional(filas);
+    const soles = (valor: number) => `S/ ${formatoImporte(valor)}`;
+    return {
+      actual: `${moneda} ${formatoImporte(saldo)}`,
+      importe: importeConSigno(moneda, total, signo),
+      final: `${moneda} ${formatoImporte(final)}`,
+      negativo: final < 0,
+      nacional: this.enDolares()
+        ? { actual: soles(saldoNacional), importe: importeConSigno('S/', importeNacional, signo), final: soles(redondear(saldoNacional + signo * importeNacional)) }
+        : null,
+    };
+  }
+
+  /** Moneda nacional (2026-12-30): solo con cuenta en dólares y solo referencial; en soles sería el mismo monto. */
+  readonly enDolares = computed(() => this.cuentaElegida()?.moneda === 'USD');
+  private readonly cambio = computed(() => (this.enDolares() ? tipoCambioDeDocumento(this.fechaElaborado()) : 1));
+  nacional(valor: number): number {
+    return redondear(valor * this.cambio());
+  }
+  /** Suma de las filas ya convertidas, para que cuadre con lo que se ve. */
+  totalNacional(filas: { importe: number }[]): number {
+    return redondear(filas.reduce((t, f) => t + this.nacional(f.importe), 0));
   }
 
   /** Una tarjeta por cuenta principal, con sus cuentas asignadas. */
@@ -847,7 +901,6 @@ Esta acción no se puede deshacer.`;
       const nuevas = ids.filter((id) => !this.principales().includes(id));
       this.principales.update((p) => [...p.filter((id) => ids.includes(id)), ...nuevas]);
       this.asignaciones.update((a) => a.filter((x) => ids.includes(this.principalDe(x))));
-      this.abiertas.update((s) => new Set([...s, ...nuevas]));
       return;
     }
     const { principal } = panel;
@@ -866,6 +919,33 @@ Esta acción no se puede deshacer.`;
    * asociadas, que se van con ella, y una fila cuando ya tiene importe. Sin nada que perder, se quita directo.
    */
   readonly quitarPendiente = signal<{ principal: string; secundaria?: string; seleccion?: boolean } | null>(null);
+
+  /** Columnas de la tabla que se pueden ocultar (2026-12-30); en dólares, también los montos en moneda nacional. */
+  readonly columnas = new ColumnasVisibles(() => [
+    { key: 'saldo', label: ABREVIATURAS.saldoCuenta.termino },
+    ...(this.enDolares()
+      ? [
+          { key: 'saldoNacional', label: 'Saldo en moneda nacional' },
+          { key: 'importeNacional', label: `${this.textos().importeSecundariaTermino} en moneda nacional` },
+        ]
+      : []),
+  ]);
+  /** Búsqueda de la tabla de cada tarjeta, por ID, descripción o número (sin tildes ni mayúsculas). */
+  private readonly busquedas = signal<Readonly<Record<string, string>>>({});
+  busquedaDe(principal: string): string {
+    return this.busquedas()[principal] ?? '';
+  }
+  buscarEn(principal: string, texto: string): void {
+    this.busquedas.update((b) => ({ ...b, [principal]: texto }));
+  }
+  filasEncontradas<T extends { id: string; libreta?: LibretaSaldo }>(principal: string, filas: T[]): T[] {
+    const normalizar = (x: string): string => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const q = normalizar(this.busquedaDe(principal).trim());
+    return q ? filas.filter((f) => normalizar(`${f.id} ${f.libreta?.descripcion ?? ''} ${f.libreta?.numero ?? ''}`).includes(q)) : filas;
+  }
+  todasMarcadas(principal: string, filas: { id: string }[]): boolean {
+    return filas.length > 0 && filas.every((f) => this.estaMarcada(principal, f.id));
+  }
 
   // ── Quitar cuentas asociadas en bloque, por tarjeta: la casilla de la cabecera marca todas las de esa tarjeta ──
   private readonly marcadas = signal<ReadonlySet<string>>(new Set());
@@ -944,19 +1024,6 @@ Esta acción no se puede deshacer.`;
     this.asignaciones.update((a) => a.map((x) => (this.principalDe(x) === principal && this.secundariaDe(x) === secundaria ? { ...x, importe } : x)));
   }
 
-  estaAbierta(id: string): boolean {
-    return this.abiertas().has(id);
-  }
-
-  alternar(id: string, abierta: boolean): void {
-    this.abiertas.update((s) => {
-      const nuevo = new Set(s);
-      if (abierta) nuevo.add(id);
-      else nuevo.delete(id);
-      return nuevo;
-    });
-  }
-
   /**
    * «Supera el saldo»: lo que debita una cuenta de origen (sumando todos sus pares) pasa su saldo disponible. Sin el saldo
    * cargado (al abrir el documento llega después) no se evalúa: un saldo que aún no llegó no es un saldo 0.
@@ -1005,16 +1072,11 @@ Esta acción no se puede deshacer.`;
   });
 
   /** Texto de la alerta única de la sección, o vacío si todos los importes caben en el saldo de su origen. */
-  /** Tarjetas con algún importe que supera el saldo de su origen: se marcan en rojo y se abren solas. */
+  /** Tarjetas con algún importe que supera el saldo de su origen: se marcan en rojo. */
   readonly tarjetasConError = computed(
     () => new Set(this.tarjetas().filter((t) => this.tarjetaExcedida(t.id, t.filas)).map((t) => t.id)),
     { equal: (a, b) => a.size === b.size && [...a].every((id) => b.has(id)) },
   );
-  private readonly abrirTarjetasConError = effect(() => {
-    const ids = this.tarjetasConError();
-    if (ids.size === 0) return;
-    untracked(() => this.abiertas.update((s) => new Set([...s, ...ids])));
-  });
 
   readonly alertaSaldo = computed(() => {
     const ids = this.origenesExcedidos();
@@ -1055,7 +1117,6 @@ Esta acción no se puede deshacer.`;
   private limpiarTraslado(): void {
     this.principales.set([]);
     this.asignaciones.set([]);
-    this.abiertas.set(new Set());
   }
 
   /** Cancelar: con datos o cambios sin grabar, primero pregunta «¿Cancelar documento?». */
@@ -1249,18 +1310,25 @@ Esta acción no se puede deshacer.`;
    * muestra al final de la sección (2026-12-16). Antes de aprobar no existe y la fila queda oculta.
    */
   readonly registroTraslado = signal<TrasladoRegistro | null>(null);
+  /** Saldo de cada cuenta justo antes del traslado aprobado (2026-12-29); null mientras no hay registro. */
+  private readonly saldosRegistro = signal<Map<string, number> | null>(null);
   private sondeoRegistro?: ReturnType<typeof setTimeout>;
   ngOnDestroy(): void {
     clearTimeout(this.sondeoRegistro);
   }
   private cargarRegistro(documentoId: string, estado: string, sondeo = false): void {
     clearTimeout(this.sondeoRegistro);
-    if (!sondeo) this.registroTraslado.set(null);
+    if (!sondeo) { this.registroTraslado.set(null); this.saldosRegistro.set(null); }
     if (estado !== 'APROBADO' && estado !== 'RECHAZADO') return;
     this.trasladosApi.listarRegistros().subscribe({
       next: (rs) => {
         const r = rs.find((x) => x.documentoId === documentoId) ?? null;
         this.registroTraslado.set(r);
+        if (r && !sondeo) {
+          this.trasladosApi.saldosAntes(r.id).subscribe({
+            next: (saldos) => { if (this.registroTraslado()?.id === r.id) this.saldosRegistro.set(new Map(saldos.map((x) => [x.idCorrelativo, x.saldoAntes]))); },
+          });
+        }
         // Mientras el Motor no responde (Pendiente o Registrado), se vuelve a consultar cada 2 s (2026-12-18).
         if (r && (r.procesamiento === 'Pendiente' || r.procesamiento === 'Registrado') && this.solicitudId === documentoId) {
           this.sondeoRegistro = setTimeout(() => this.cargarRegistro(documentoId, estado, true), 2000);
@@ -1268,10 +1336,12 @@ Esta acción no se puede deshacer.`;
       },
     });
   }
+  /** Paso a Elaborado (ISO): fija la fecha del documento y su tipo de cambio. */
+  readonly fechaElaborado = computed(() => this.solicitud()?.historialEstados?.find((h) => h.estadoNuevo === 'ELABORADO')?.createdAt ?? null);
   /** Fecha de traslado: cuándo el documento pasó por primera vez a Elaborado; antes de grabar, vacía (2026-12-28). */
   readonly fechaTraslado = computed(() => {
-    const f = this.solicitud()?.historialEstados?.find((h) => h.estadoNuevo === 'ELABORADO')?.createdAt;
-    return f ? formatFechaHora(f) : '';
+    const f = this.fechaElaborado();
+    return f ? formatFechaHora(f).split(' ')[0] : '';
   });
   readonly ayudaSecuencia = 'La secuencia será asignada automáticamente por el sistema tras la aprobación del registro.';
   /** Fecha de procesamiento del Motor: vacía mientras está Pendiente o Registrado. */
@@ -1312,7 +1382,7 @@ Esta acción no se puede deshacer.`;
     this.cargandoLibretas.set(true);
     const estadoAlPedir = this.estado();
     this.trasladosApi.listarLibretas(numero).subscribe({
-      // Solo las cuentas con ID correlativo del 1 al 81 (2026-12-21).
+      // Solo las cuentas que admite el traslado: ID 1 a 81 en soles y las de dólares del BCRP.
       next: (libretas) => { this.libretas.set(libretas.filter((l) => cuentaPermitidaEnTraslado(l.idCorrelativo))); this.estadoLibretas.set(estadoAlPedir); this.cargandoLibretas.set(false); },
       error: () => this.cargandoLibretas.set(false),
     });
@@ -1333,7 +1403,6 @@ Esta acción no se puede deshacer.`;
     this.asignaciones.set(pares);
     const principales = [...new Set(pares.map((a) => this.principalDe(a)))];
     this.principales.set(principales);
-    this.abiertas.set(new Set(principales));
     this.motivo.set((s?.asuntoMotivo ?? '').replace(/^\[[^\]]*\]\s*/, ''));
   }
 }

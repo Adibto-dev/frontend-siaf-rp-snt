@@ -93,13 +93,13 @@ export const ENTIDADES_FINANCIERAS: EntidadFinanciera[] = [
 
 /** Cuenta bancaria en soles: la CUT, con todas las cuentas de registro del poblado y el saldo inicial aprobado. */
 export const CUENTA_SOLES = '11040103570200000000';
-/** Cuenta bancaria en dólares: sin saldo inicial, para registrarlo en clase. */
+/** Cuenta bancaria en dólares del BCRP, con un saldo inicial de ejemplo de 2026. */
 export const CUENTA_DOLARES = '12073303572000000003';
 /** Cuentas del Banco de la Nación (poblado v1.4, hoja BANCO NACION), tal como vienen en el Excel (duda 11: formato). */
 export const CUENTA_BN_SOLES = '00-000-299294';
 export const CUENTA_BN_DOLARES = '6000020328';
 
-/** Las dos cuentas bancarias de la demo, ambas del BCRP: una en soles y otra en dólares. */
+/** Cuentas bancarias de la demo: una en soles y otra en dólares, del BCRP y del Banco de la Nación. */
 export const CUENTAS_BANCARIAS: CuentaBancaria[] = [
   { numero: CUENTA_SOLES, denominacion: 'MEF - DGTP - CUT', moneda: 'PEN', entidadCodigo: '0001' },
   { numero: CUENTA_DOLARES, denominacion: 'MEF - DGTP', moneda: 'USD', entidadCodigo: '0001' },
@@ -204,12 +204,28 @@ export function tipoCambio(moneda: MonedaSaldo, fecha: string): number {
   return COTIZACIONES[((dia % COTIZACIONES.length) + COTIZACIONES.length) % COTIZACIONES.length];
 }
 
+/** Tipo de cambio en dólares de un documento: el de su fecha local; sin fecha (aún no se graba), el de hoy. */
+export function tipoCambioDeDocumento(iso: string | null | undefined): number {
+  const f = iso ? new Date(iso) : new Date();
+  const dos = (n: number) => String(n).padStart(2, '0');
+  return tipoCambio('USD', `${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())}`);
+}
+
 /** Redondeo a céntimos (evita 0.1 + 0.2). */
 export const redondear = (valor: number): number => Math.round(valor * 100) / 100;
 
 /** 100000 → «100,000.00». */
 export function formatoImporte(valor: number | null | undefined): string {
   return (valor ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/**
+ * Importe que sale (−) o entra (+) de una cuenta, para leerlo entre su saldo y su saldo final: «− S/ 2,000.00». Sin
+ * signo cuando es cero o no hubo movimiento (`signo` 0). Solo para las tarjetas: en tablas y Excel va sin signo.
+ */
+export function importeConSigno(simbolo: string, valor: number, signo: -1 | 0 | 1): string {
+  const texto = `${simbolo} ${formatoImporte(valor)}`;
+  return !signo || !valor ? texto : `${signo < 0 ? '−' : '+'} ${texto}`;
 }
 
 /** yyyy-mm-dd → dd/mm/aaaa. */

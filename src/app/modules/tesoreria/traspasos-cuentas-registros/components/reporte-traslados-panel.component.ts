@@ -103,7 +103,7 @@ export interface DetalleReporte {
       <section class="grid min-w-0 gap-siaf-xs" [attr.data-tabla]="titulo">
         <h3 class="siaf-text-body-2-bold m-0 text-text">{{ titulo }} · {{ cuentas.filas.length }}</h3>
         <div class="siaf-table-shell overflow-x-auto">
-          <table class="siaf-table w-full min-w-[820px] table-fixed">
+          <table class="siaf-table w-full min-w-[820px]">
             <caption class="sr-only">{{ titulo }}</caption>
             <thead>
               <tr class="siaf-table-head-row">

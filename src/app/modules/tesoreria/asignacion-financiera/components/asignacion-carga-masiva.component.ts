@@ -8,7 +8,7 @@ import { TooltipDirective } from '../../../../shared/ui/tooltip/tooltip.directiv
 import { UploaderComponent } from '../../../../shared/ui/uploader/uploader.component';
 import type { LibretaSaldo } from '../../traspasos-cuentas-registros/models/traslado.model';
 import { DestinoCargado, descargarPlantillaAsignacion, leerPlantillaAsignacion } from '../utils/asignacion-carga-masiva.util';
-import { DEPENDIENTES, FILTROS_VACIOS, FiltrosCuenta, SUBGRUPO_GOBIERNOS_LOCALES, cumpleFiltros, opcionesFiltro, esDeFuenteDelConcepto } from '../utils/clasificacion-cuentas.util';
+import { DEPENDIENTES, FILTROS_VACIOS, FiltrosCuenta, SUBGRUPO_GOBIERNOS_LOCALES, cumpleFiltros, opcionesFiltro, admiteEnLista } from '../utils/clasificacion-cuentas.util';
 
 /**
  * «Carga masiva» de las cuentas de destino de la asignación financiera: descarga la plantilla precargada con las
@@ -97,9 +97,17 @@ export class AsignacionCargaMasivaComponent {
   @Input() set origen(valor: string) { this.idOrigen.set(valor); }
   get origen(): string { return this.idOrigen(); }
 
-  /** Concepto financiero del documento: solo se ofrecen y aceptan cuentas de su fuente y sub fuente (2026-12-28). */
+  /** Concepto financiero del documento: solo se ofrecen y aceptan sus cuentas (2026-12-30). */
   @Input() set concepto(valor: string) { this.idConcepto.set(valor); }
   get concepto(): string { return this.idConcepto(); }
+
+  /** Deducción: cuentas de origen sin saldo; no van en la plantilla y su importe es un error (2026-12-29). */
+  @Input() set sinSaldo(valor: string[]) { this.idsSinSaldo.set(valor); }
+  get sinSaldo(): string[] { return this.idsSinSaldo(); }
+
+  /** Entidad que usa sus cuentas SUNAT como origen: sus destinos son sus cuentas con fuente (2026-12-30). */
+  @Input() set entidadSunat(valor: string) { this.idEntidadSunat.set(valor); }
+  get entidadSunat(): string { return this.idEntidadSunat(); }
 
   @Output() closed = new EventEmitter<void>();
   @Output() loaded = new EventEmitter<DestinoCargado[]>();
@@ -109,9 +117,11 @@ export class AsignacionCargaMasivaComponent {
   private readonly todas = signal<LibretaSaldo[]>([]);
   private readonly idOrigen = signal('');
   private readonly idConcepto = signal('');
+  private readonly idEntidadSunat = signal('');
+  private readonly idsSinSaldo = signal<string[]>([]);
   /** Cuentas de registros que pueden ser destino: «000033 - Descripción». */
-  /** Las de la fuente del concepto financiero, menos la de origen (2026-12-28). */
-  private readonly destinosPosibles = computed(() => this.todas().filter((l) => l.idCorrelativo !== this.idOrigen() && esDeFuenteDelConcepto(l.idCorrelativo, this.idConcepto())));
+  /** Las del concepto financiero, menos la de origen (2026-12-28). */
+  private readonly destinosPosibles = computed(() => this.todas().filter((l) => l.idCorrelativo !== this.idOrigen() && admiteEnLista(l.idCorrelativo, this.idConcepto(), this.idEntidadSunat()) && !this.idsSinSaldo().includes(l.idCorrelativo)));
   /** Filtros de la plantilla (vacío = todos), los mismos que el panel de destinos. */
   readonly filtros = signal<FiltrosCuenta>(FILTROS_VACIOS);
   readonly subgrupoGobiernosLocales = SUBGRUPO_GOBIERNOS_LOCALES;
@@ -162,7 +172,7 @@ export class AsignacionCargaMasivaComponent {
     const archivo = this.archivo();
     if (!archivo) return;
     this.procesando.set(true);
-    const { destinos, errores } = await leerPlantillaAsignacion(archivo, this.libretas, this.origen, this.concepto);
+    const { destinos, errores } = await leerPlantillaAsignacion(archivo, this.libretas, this.origen, this.concepto, this.sinSaldo, this.entidadSunat);
     this.procesando.set(false);
     if (errores.length) { this.errores.set(errores); return; }
     this.loaded.emit(destinos);

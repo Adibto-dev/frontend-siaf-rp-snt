@@ -62,7 +62,7 @@ import { NOMBRES_ANTERIORES, USUARIOS_DEMO, UsuarioDemo } from './usuarios-demo'
  */
 
 const CLAVE = 'taller-siaf-rp:datos';
-const VERSION = 80;
+const VERSION = 82;
 
 export interface NotificacionMock extends NotificacionResponse {
   /** Destinatario: un usuario puntual o, si no hay, todos los perfiles con este rol. */
@@ -344,8 +344,9 @@ function crearDatosIniciales(): DatosTaller {
   const ana = USUARIOS_DEMO[0];
   const luis = USUARIOS_DEMO[1];
 
-  crearSaldosIniciales(datos);
+  crearSaldosIniciales(datos, SEMILLAS_SALDOS);
   crearAjustesSaldo(datos);
+  crearSaldosIniciales(datos, SEMILLAS_SALDOS_DOLARES);
   crearAutorizaciones(datos);
   crearSaldosApertura(datos);
   crearTraslados(datos);
@@ -392,9 +393,7 @@ interface SemillaSaldos {
 }
 
 /**
- * Un saldo inicial aprobado en la cuenta en soles del BCRP y otro en las dos cuentas del Banco de la Nación. La cuenta
- * en dólares del BCRP queda sin saldo inicial: así en clase se puede crear uno (una cuenta bancaria admite un solo saldo
- * inicial).
+ * Un saldo inicial aprobado en la cuenta en soles del BCRP y otro en las dos cuentas del Banco de la Nación.
  */
 const SEMILLAS_SALDOS: SemillaSaldos[] = [
   { creada: '2026-02-11', estado: 'APROBADO', entidad: '0001', saldos: [{ cuenta: CUENTA_SOLES, fecha: '2026-02-02', total: 2500000 }] },
@@ -426,10 +425,19 @@ function saldoSemilla(datos: DatosTaller, cuenta: string, fecha: string, total: 
   return calcularSaldo(nuevoId(datos, 'sal'), fecha, cuenta, importes);
 }
 
-function crearSaldosIniciales(datos: DatosTaller): void {
+/**
+ * Saldo inicial de la cuenta en dólares del BCRP (2026-12-29), para probar traslados en dólares: 100 000 en cada una de
+ * sus 5 cuentas de registro. Se crea después de los ajustes para no cambiar su numeración. Con él, las cuatro cuentas
+ * bancarias tienen saldo inicial de 2026 (RN-1022: uno por año): para registrar uno en clase, quitar esta semilla.
+ */
+const SEMILLAS_SALDOS_DOLARES: SemillaSaldos[] = [
+  { creada: '2026-11-03', estado: 'APROBADO', entidad: '0001', saldos: [{ cuenta: CUENTA_DOLARES, fecha: '2026-11-02', total: 500000 }] },
+];
+
+function crearSaldosIniciales(datos: DatosTaller, semillas: SemillaSaldos[]): void {
   const ana = USUARIOS_DEMO[0];
   const luis = USUARIOS_DEMO[1];
-  for (const semilla of SEMILLAS_SALDOS) {
+  for (const semilla of semillas) {
     const id = nuevoId(datos, 'sol');
     const creada = enFecha(semilla.creada, 9);
     const historial: HistorialItem[] = [
@@ -1052,23 +1060,23 @@ interface SemillaAsignacion {
 /** Seis documentos de ejemplo: dos aprobados (mueven saldo) y uno en cada estado del flujo. */
 const SEMILLAS_ASIGNACION: SemillaAsignacion[] = [
   { creada: '2026-08-04', estado: 'APROBADO', cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 8 },
-    origen: '0000017715', destinos: [['0000004026', 20000], ['0000017725', 15000]], concepto: '15', justificacion: 'Asignar lo recaudado en julio a las cuentas de registro 4 y 5.' },
+    origen: '0000017715', destinos: [['0000004026', 20000], ['0000017721', 15000]], concepto: '15', justificacion: 'Asignar lo recaudado en julio a las cuentas de registro 4 y 5.' },
   { creada: '2026-07-10', estado: 'APROBADO', cuenta: RO, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 7 },
     origen: '0000090216', destinos: [['0000090264', 1500], ['0000090252', 1000]], concepto: '25', justificacion: 'Asignación del primer semestre del FONCOR.' },
   { creada: '2026-10-08', estado: 'RECHAZADO', cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2025, mesAsignacion: 10 },
-    origen: '0000017729', destinos: [['0000000317', 40000]], concepto: '15', justificacion: 'Asignar lo recaudado en 2025 por recursos determinados.',
+    origen: '0000017729', destinos: [['0000000313', 40000]], concepto: '15', justificacion: 'Asignar lo recaudado en 2025 por recursos determinados.',
     comentario: '[Información incorrecta] El período no corresponde al recurso de la cuenta de origen.' },
   { creada: '2026-10-21', estado: 'OBSERVADO', cuenta: RO, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 10 },
     origen: '0000004344', destinos: [['0000018204', 2000], ['0000007996', 1000]], concepto: '2', justificacion: 'Asignar lo recaudado del FONCOMUN en septiembre a dos cuentas de registro.',
     comentario: 'Detalle en el motivo el destino de los recursos asignados.' },
   { creada: '2026-11-02', estado: 'VERIFICADO', cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
-    origen: '0000090233', destinos: [['0000004026', 10000], ['0000017725', 5000], ['0000000317', 5000]], concepto: '15', justificacion: 'Asignar lo recaudado en octubre a tres cuentas de registro.' },
+    origen: '0000090233', destinos: [['0000004026', 10000], ['0000017721', 5000], ['0000000313', 5000]], concepto: '15', justificacion: 'Asignar lo recaudado en octubre a tres cuentas de registro.' },
   { creada: '2026-11-12', estado: 'ELABORADO', cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
     origen: '0000017729', destinos: [['0000017715', 12000]], concepto: '20', justificacion: 'Asignar lo recaudado del canon y sobrecanon petrolero en octubre.' },
   // PCM: uno verificado que espera la validación de Renato (sin origen: lo completa él, 2026-12-16) y uno validado
   // con el origen ya completado que espera al aprobador.
   { creada: '2026-11-20', estado: 'VERIFICADO', entidad: true, cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
-    origen: '', destinos: [['0000017725', 3000]], concepto: '15', justificacion: 'Asignar lo recaudado por la entidad en octubre a su cuenta de registro.' },
+    origen: '', destinos: [['0000017721', 3000]], concepto: '15', justificacion: 'Asignar lo recaudado por la entidad en octubre a su cuenta de registro.' },
   { creada: '2026-11-24', estado: 'VALIDADO', entidad: true, cuenta: CUT, periodicidad: { tipo: 'mensual', anio: 2026, mesAsignacion: 11 },
     origen: '0000017715', destinos: [['0000004026', 2500]], concepto: '15', justificacion: 'Asignar lo recaudado por la entidad en noviembre a su cuenta de registro.' },
 ];

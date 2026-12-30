@@ -43,12 +43,12 @@ export const ACCION_VER_DESTINOS = 'ver-destinos';
 const recordColumns: DocumentsRecordsColumn[] = [
   { key: 'secuencia', label: ABREVIATURAS.secuencia.abreviatura, tooltip: ABREVIATURAS.secuencia.termino, visibility: 'visible', group: 'default', widthClass: 'w-[100px]' },
   { key: 'fechaAsignacion', label: ABREVIATURAS.fechaAsignacion.abreviatura, tooltip: ABREVIATURAS.fechaAsignacion.termino, visibility: 'visible', group: 'default', widthClass: 'w-[130px]' },
-  { key: 'cuentaDescripcion', label: 'Descripción', visibility: 'visible', group: 'default', widthClass: 'w-[380px] min-w-[300px]' },
+  { key: 'cuentaDescripcion', label: 'Descripción', visibility: 'visible', group: 'default', widthClass: 'w-[420px] min-w-[420px]' },
   { key: 'moneda', label: 'Moneda', visibility: 'visible', group: 'default', widthClass: 'w-[100px]' },
   // Propuesta 2026-12-18: procesamiento simulado como en Traslado.
-  { key: 'procesamiento', label: 'Estado de procesamiento', visibility: 'visible', group: 'default', widthClass: 'w-[160px]', kind: 'status-tag',
+  { key: 'procesamiento', label: 'Estado de procesamiento', visibility: 'visible', group: 'default', widthClass: 'w-[140px]', kind: 'status-tag',
     tones: { Pendiente: 'warning', Registrado: 'default', Procesado: 'success', Rechazado: 'danger' } },
-  { key: 'status', label: 'Estado de registro', visibility: 'visible', group: 'default', widthClass: 'w-[140px]', kind: 'record-status' },
+  { key: 'status', label: 'Estado de registro', visibility: 'visible', group: 'default', widthClass: 'w-[124px]', kind: 'record-status' },
   { key: 'number', label: 'Número', headerGroup: 'Documentos', visibility: 'visible', group: 'default', widthClass: 'min-w-[240px]', kind: 'document-link', sinCorte: true },
   { key: 'descripcionDocumento', label: 'Descripción', headerGroup: 'Documentos', visibility: 'visible', group: 'default', widthClass: 'w-[320px] min-w-[320px]' },
   { key: 'cuentaId', label: ABREVIATURAS.idCorrelativo.abreviatura, tooltip: ABREVIATURAS.idCorrelativo.termino, visibility: 'hidden', group: 'more', widthClass: 'min-w-[140px]', sinCorte: true },

@@ -1,5 +1,5 @@
-import { esDeFuenteDelConcepto } from '../utils/clasificacion-cuentas.util';
-import { conceptoPorId, fuenteDeConcepto } from './catalogo-conceptos.data';
+import { admiteEnLista, esCuentaSunatDe, esDelConcepto } from '../utils/clasificacion-cuentas.util';
+import { conceptoPorId } from './catalogo-conceptos.data';
 import { clasificadorIngresoPorCodigo } from './clasificador-ingresos.data';
 import { redondear, type MonedaSaldo } from '../../saldos-iniciales/models/saldo-inicial.model';
 import {
@@ -161,10 +161,11 @@ export function movimientosAsignacion(origen: string, asignaciones: AsignacionTr
 
 /**
  * Reglas al verificar (y de nuevo al aprobar): las del traslado (cuenta, saldo, totales, origen ≠ destino) más una
- * sola cuenta de origen y la periodicidad completa (tipo, año y, según el tipo, mes o semestre).
+ * sola cuenta de origen y la periodicidad completa (tipo, año y, según el tipo, mes o semestre). `conceptoOpcional`: la
+ * entidad usa sus cuentas SUNAT como origen (2026-12-30).
  */
-export function validarAsignacion(d: AsignacionDatos | null | undefined, libretas: LibretaSaldo[], sinOrigen = false): ErrorTraslado[] {
-  if (sinOrigen) return [...validarDestinos(d, libretas), ...validarComunes(d)];
+export function validarAsignacion(d: AsignacionDatos | null | undefined, libretas: LibretaSaldo[], sinOrigen = false, conceptoOpcional = false): ErrorTraslado[] {
+  if (sinOrigen) return [...validarDestinos(d, libretas), ...validarComunes(d, conceptoOpcional)];
   // El tipo de traslado y el período AAAA-MM son del traslado: la asignación usa su periodicidad.
   const errores = validarTraslado(d, libretas).filter((e) => e.campo !== 'Tipo de traslado' && e.campo !== 'Modalidad' && e.campo !== 'Período' && !e.regla.includes('ID correlativo hasta')).map((e) =>
     e.campo === 'Cuentas de origen y destino'
@@ -176,7 +177,32 @@ export function validarAsignacion(d: AsignacionDatos | null | undefined, libreta
   if (d.tipoDestino !== 'DD' && origenes > 1) {
     errores.push({ campo: 'Cuenta de origen', valor: String(origenes), motivo: 'Solo se admite una cuenta de origen.', regla: 'La asignación tiene una sola cuenta de origen.' });
   }
-  return [...errores, ...validarComunes(d)];
+  return [...errores, ...validarComunes(d, conceptoOpcional)];
+}
+
+/**
+ * Al verificar la solicitud de una entidad que usa sus cuentas SUNAT (2026-12-30): el origen es una de ellas y los destinos,
+ * sus cuentas con fuente de financiamiento. No se repite al validar ni al aprobar: el Validador DGTP puede cambiar el origen.
+ */
+export function erroresOrigenSunat(d: AsignacionDatos | null | undefined, entidadSunat: string): ErrorTraslado[] {
+  if (!d || !entidadSunat) return [];
+  const errores: ErrorTraslado[] = [];
+  const origen = d.origen || d.movimientos.find((m) => m.naturaleza === 'Débito')?.idCorrelativo || '';
+  if (!origen || !esCuentaSunatDe(origen, entidadSunat)) {
+    errores.push({
+      campo: 'Cuenta de origen', valor: origen || '--',
+      motivo: origen ? 'No es una cuenta de la recaudación SUNAT de su entidad.' : 'Seleccione la cuenta de origen.',
+      regla: 'El origen es una cuenta de la recaudación SUNAT de la entidad, sin fuente de financiamiento.',
+    });
+  }
+  for (const m of d.movimientos.filter((x) => x.naturaleza === 'Crédito' && !admiteEnLista(x.idCorrelativo, '', entidadSunat))) {
+    errores.push({
+      campo: `Cuenta de registro ${m.idCorrelativo}`, valor: m.idCorrelativo,
+      motivo: 'No es una cuenta de su entidad con fuente de financiamiento.',
+      regla: 'Los destinos son cuentas de la misma entidad con fuente de financiamiento.',
+    });
+  }
+  return errores;
 }
 
 /**
@@ -207,25 +233,25 @@ function validarDestinos(d: AsignacionDatos | null | undefined, libretas: Libret
 }
 
 /** Reglas de todo formato: clasificador de ingresos y periodicidad completa. */
-function validarComunes(d: AsignacionDatos | null | undefined): ErrorTraslado[] {
+function validarComunes(d: AsignacionDatos | null | undefined, conceptoOpcional = false): ErrorTraslado[] {
   if (!d) return [];
   const errores: ErrorTraslado[] = [];
   if (!d.tipoDestino) {
     errores.push({ campo: 'Tipo de destino', valor: '--', motivo: 'Seleccione el tipo de destino.', regla: 'La asignación indica su tipo de destino: Asignación o Deducción (propuesta).' });
   }
   const concepto = conceptoPorId(d.concepto);
-  if (!concepto) {
+  if (!concepto && !(conceptoOpcional && !d.concepto)) {
     errores.push({ campo: 'Concepto financiero', valor: d.concepto || '--', motivo: 'Seleccione el concepto financiero.', regla: 'La asignación indica un concepto financiero del catálogo (propuesta).' });
   }
   if (concepto) {
     // La lista son los destinos (crédito) o, en Deducción, los orígenes (débito); la cuenta principal no se limita.
     const naturaleza = d.tipoDestino === 'DD' ? 'Débito' : 'Crédito';
-    for (const m of d.movimientos.filter((x) => x.naturaleza === naturaleza && !esDeFuenteDelConcepto(x.idCorrelativo, d.concepto))) {
+    for (const m of d.movimientos.filter((x) => x.naturaleza === naturaleza && !esDelConcepto(x.idCorrelativo, d.concepto))) {
       errores.push({
         campo: `Cuenta de registro ${m.idCorrelativo}`,
         valor: m.idCorrelativo,
-        motivo: `No es de la fuente ${fuenteDeConcepto(concepto)}, la del concepto financiero.`,
-        regla: `Las cuentas de ${d.tipoDestino === 'DD' ? 'origen' : 'destino'} son de la fuente y sub fuente del concepto financiero.`,
+        motivo: `No es del concepto financiero «${concepto.codigo} - ${concepto.nombre}».`,
+        regla: `Las cuentas de ${d.tipoDestino === 'DD' ? 'origen' : 'destino'} son del concepto financiero elegido.`,
       });
     }
   }

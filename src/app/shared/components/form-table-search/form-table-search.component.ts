@@ -94,6 +94,8 @@ import { TextFieldComponent } from '../../ui/text-field/text-field.component';
       />
       }
 
+      <!-- Sin botones no se reserva su espacio: el campo ocupa todo el ancho. -->
+      @if (showFilter || showMore) {
       <div class="flex shrink-0 items-start gap-siaf-xs">
         @if (showFilter) {
         <button
@@ -126,6 +128,7 @@ import { TextFieldComponent } from '../../ui/text-field/text-field.component';
         </button>
         }
       </div>
+      }
     </div>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush

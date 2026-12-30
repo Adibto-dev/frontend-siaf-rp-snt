@@ -3,13 +3,16 @@ import type { Observable } from 'rxjs';
 
 import { FormTableSearchComponent } from '../../../../shared/components/form-table-search/form-table-search.component';
 import { FILAS_POR_PAGINA, PaginationComponent } from '../../../../shared/components/pagination/pagination.component';
+import { ExpansionPanelComponent } from '../../../../shared/ui/expansion-panel/expansion-panel.component';
 import { ReadonlyFieldComponent } from '../../../../shared/ui/readonly-field/readonly-field.component';
 import { SidePanelComponent } from '../../../../shared/ui/side-panel/side-panel.component';
+import { StatusTagComponent, type StatusTagTone } from '../../../../shared/ui/status-tag/status-tag.component';
+import { SummaryCardComponent, type SummaryCardField } from '../../../../shared/ui/summary-card/summary-card.component';
 import { TooltipDirective } from '../../../../shared/ui/tooltip/tooltip.directive';
 import { ABREVIATURAS } from '../../../../shared/utils/abreviaturas.util';
 import { cuentasRegistroDe, formatoFecha, formatoImporte } from '../../saldos-iniciales/models/saldo-inicial.model';
 import { TrasladosApiService } from '../api/traslados-api.service';
-import { NOMBRE_TIPO_TRASLADO, anioMesDePeriodo, tipoTrasladoDe, type TrasladoRegistro } from '../models/traslado.model';
+import { NOMBRE_TIPO_TRASLADO, anioMesDePeriodo, tipoTrasladoDe, type EstadoProcesamientoTraslado, type TrasladoRegistro } from '../models/traslado.model';
 
 /** Lo que el panel necesita de un registro: sirve para el traslado y para la asignación financiera. */
 export type RegistroConCuentas = Pick<TrasladoRegistro, 'id' | 'secuencia' | 'fechaRegistro' | 'cuentaBancaria' | 'moneda' | 'total' | 'movimientos'> & { periodo?: string };
@@ -24,21 +27,25 @@ export interface OpcionesPanelCuentas {
   total: string;
   importeOrigen: { abreviatura: string; termino: string };
   saldosAntes: ((id: string) => Observable<{ idCorrelativo: string; saldoAntes: number }[]>) | null;
-  /** Entidad o UE: el panel muestra solo los destinos, sin la cuenta de origen. */
-  ocultarOrigen: boolean;
+  /** Estado de procesamiento y, si el Motor lo rechazó, su motivo (2026-12-29). */
+  procesamiento: { estado: EstadoProcesamientoTraslado; motivo?: string } | null;
+  /** Número a mostrar cuando el usuario no puede ver la cuenta completa; `null` usa el del registro. */
+  cuentaBancaria: string | null;
+  /** Deducción: la cuenta única es la de destino aunque haya un solo origen. */
+  principalDestino: boolean;
   /** Asignación: los destinos como la plantilla (Entidad / UE, FF/SUB FF y Concepto, sin saldo; 2026-12-17). */
-  clasificacion: ((id: string) => { entidadUe: string; fuente: string; concepto: string }) | null;
+  clasificacion: ((id: string) => { fuente: string; concepto: string }) | null;
 }
 
 type Fila = { id: string; descripcion: string; numero: string; saldo: string; importe: string };
-type Principal = Fila & { rol: 'origen' | 'destino'; saldoFinal: string; negativo: boolean };
+type Principal = Fila & { rol: 'origen' | 'destino'; saldoFinal: string };
 
 const normalizar = (texto: string): string => texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 /**
- * Panel lateral «Detalle del traslado» de la pestaña Registros (2026-12-18): la cuenta principal (origen o, en «Por
- * cuenta de destino», destino) con su saldo m. cuenta, importe y saldo final, y debajo las cuentas asignadas en una
- * tabla simple con buscador (más de 5), paginación y fila Total, como en Saldos iniciales. «Saldo m. cuenta» es el
+ * Panel lateral «Detalle del traslado» de la pestaña Registros (2026-12-29): la cuenta única (origen o, en «Por
+ * cuenta de destino», destino) en un desplegable cerrado con los datos del registro, su saldo m. cuenta, importe y saldo
+ * final, y debajo las demás cuentas en una tabla simple con buscador (más de 5), paginación y fila Total, como en Saldos iniciales. «Saldo m. cuenta» es el
  * saldo de cada cuenta justo antes del traslado.
  *
  * Lo abre «Ver detalle del traslado»: con `registro` en `null` queda cerrado.
@@ -52,77 +59,74 @@ const OPCIONES_TRASLADO: OpcionesPanelCuentas = {
   importeOrigen: ABREVIATURAS.importeDebitar,
   saldosAntes: null,
   clasificacion: null,
-  ocultarOrigen: false,
+  procesamiento: null,
+  cuentaBancaria: null,
+  principalDestino: false,
 };
 
 @Component({
   selector: 'siaf-traslado-cuentas-panel',
   standalone: true,
-  imports: [FormTableSearchComponent, PaginationComponent, ReadonlyFieldComponent, SidePanelComponent, TooltipDirective],
+  imports: [ExpansionPanelComponent, StatusTagComponent, SummaryCardComponent, FormTableSearchComponent, PaginationComponent, ReadonlyFieldComponent, SidePanelComponent, TooltipDirective],
   template: `
     <siaf-side-panel [title]="opc().titulo" [open]="!!actual()" [showFooter]="false" (closed)="closed.emit()">
       @if (actual(); as r) {
         @if (vista(); as v) {
         <div class="grid min-w-0 gap-siaf-lg">
-          <div class="grid gap-x-siaf-lg gap-y-siaf-md sm:grid-cols-3">
-            <readonly-field caption="Secuencia" [value]="r.secuencia" />
-            <readonly-field [caption]="opc().fecha?.caption ?? 'Fecha de operación'" [value]="opc().fecha?.value ?? formatoFecha(r.fechaRegistro)" />
-            @if (opc().fechaProcesamiento; as fp) {
-              <readonly-field [caption]="fp.caption" [value]="fp.value" />
-            }
-            <!-- Traslado: sin «Tipo de traslado» en lectura (2026-12-21); Asignación muestra su campo. -->
-            @if (opc().campo; as c) {
-              <readonly-field [caption]="c.caption" [value]="c.value" />
-            }
-            @if (!opc().campo) {
-              @let pm = anioMes(r);
-              <readonly-field caption="Año" [value]="pm.anio" />
-              <readonly-field caption="Mes" [value]="pm.mes" />
-            }
-          </div>
-
-          <!-- Cuenta principal (2026-12-18): la de origen o, en «Por cuenta de destino», la de destino; con su saldo. -->
-          @if (!(opc().ocultarOrigen && v.principal.rol === 'origen')) {
-            <section class="grid gap-siaf-md">
-              <h3 class="m-0 text-sm font-bold uppercase text-text">{{ v.principal.rol === 'origen' ? 'Cuenta de origen - Débito' : 'Cuenta de destino - Crédito' }}</h3>
-              <div class="grid gap-siaf-md rounded-siaf-md border border-[var(--sys-color-border-states-enabled)] p-siaf-md md:grid-cols-[minmax(0,1fr)_140px_140px_140px] md:items-center">
-                <div class="min-w-0">
-                  <p class="siaf-text-body-2-bold m-0 text-text">{{ v.principal.descripcion }}</p>
-                  <p class="siaf-text-caption-1 m-0">ID {{ v.principal.id }} · N.° {{ v.principal.numero }}</p>
-                  <p class="siaf-text-caption-1 m-0 text-[var(--sys-color-text-neutral-medium)]">Cuenta bancaria {{ r.cuentaBancaria }} · {{ r.moneda }}</p>
-                </div>
-                <div class="flex flex-col gap-0.5 md:items-end md:text-right">
-                  <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]" [siafTooltip]="abrev.saldoCuenta.termino">{{ abrev.saldoCuenta.abreviatura }}</span>
-                  <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ v.principal.saldo }}</span>
-                </div>
-                <div class="flex flex-col gap-0.5 md:items-end md:text-right">
-                  <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]">{{ v.principal.rol === 'origen' ? opc().total : 'Total a recibir' }}</span>
-                  <span class="siaf-text-body-2-bold whitespace-nowrap text-[var(--sys-color-text-neutral-high)]">{{ v.principal.importe }}</span>
-                </div>
-                <div class="flex flex-col gap-0.5 md:items-end md:text-right">
-                  <span class="siaf-text-caption-1 uppercase text-[var(--sys-color-text-neutral-low)]">Saldo final</span>
-                  <span class="siaf-text-body-2-bold whitespace-nowrap" [class.text-[var(--sys-color-text-feedback-danger)]]="v.principal.negativo" [class.text-[var(--sys-color-text-neutral-high)]]="!v.principal.negativo">{{ v.principal.saldoFinal }}</span>
-                </div>
+          <!-- La cuenta única va en el desplegable, como en «Saldos iniciales libretas» (Figma 23870:87948, 2026-12-29). -->
+          <siaf-expansion-panel [title]="v.principal.rol === 'origen' ? 'Cuenta de origen - Débito' : 'Cuenta de destino - Crédito'" [expanded]="false" data-cuenta-principal>
+            <div class="grid min-w-0 gap-siaf-lg pt-siaf-xs">
+              <div class="grid gap-x-siaf-lg gap-y-siaf-md sm:grid-cols-3">
+                <readonly-field caption="Secuencia" [value]="r.secuencia" />
+                <readonly-field [caption]="opc().fecha?.caption ?? 'Fecha de operación'" [value]="opc().fecha?.value ?? formatoFecha(r.fechaRegistro)" />
+                @if (opc().fechaProcesamiento; as fp) {
+                  <readonly-field [caption]="fp.caption" [value]="fp.value" />
+                }
+                @if (opc().campo; as c) {
+                  <readonly-field [caption]="c.caption" [value]="c.value" />
+                } @else {
+                  @let pm = anioMes(r);
+                  <readonly-field caption="Año del período" [value]="pm.anio" />
+                  <readonly-field caption="Mes del período" [value]="pm.mes" />
+                }
+                <readonly-field caption="Cuenta bancaria" [value]="opc().cuentaBancaria ?? r.cuentaBancaria" />
+                <readonly-field caption="Moneda" [value]="r.moneda" />
+                @if (opc().procesamiento; as pr) {
+                  <div class="relative flex min-h-10 min-w-0 items-center px-siaf-md" data-procesamiento>
+                    <span class="siaf-text-caption-1-medium absolute -top-2.5 left-siaf-md text-[var(--sys-color-text-neutral-low)]">Estado de procesamiento</span>
+                    <siaf-status-tag appearance="solid" size="small" [tone]="tonos[pr.estado]">{{ pr.estado }}</siaf-status-tag>
+                  </div>
+                  @if (pr.motivo; as rechazo) {
+                    <readonly-field class="sm:col-span-3" caption="Motivo del rechazo del procesamiento" [value]="rechazo" [multiline]="true" data-motivo-rechazo />
+                  }
+                }
               </div>
-            </section>
-          }
+              <section class="grid gap-siaf-md">
+                <h4 class="m-0 text-sm font-bold uppercase text-text">Cuenta de registro</h4>
+                <siaf-summary-card [fields]="camposCuenta()" [bordered]="true" [showClose]="false" />
+              </section>
+              <section class="grid gap-siaf-md">
+                <h4 class="m-0 text-sm font-bold uppercase text-text">Importes</h4>
+                <div class="grid gap-x-siaf-lg gap-y-siaf-md sm:grid-cols-3">
+                  <readonly-field [caption]="abrev.saldoCuenta.abreviatura" [siafTooltip]="abrev.saldoCuenta.termino" [value]="v.principal.saldo" [bold]="true" [highlight]="true" />
+                  <readonly-field [caption]="v.principal.rol === 'origen' ? opc().total : 'Total a recibir'" [value]="v.principal.importe" [bold]="true" [highlight]="true" />
+                  <readonly-field caption="Saldo final" [value]="v.principal.saldoFinal" [bold]="true" [highlight]="true" />
+                </div>
+              </section>
+            </div>
+          </siaf-expansion-panel>
 
           <!-- Cuentas asignadas en una tabla simple, como en Saldos iniciales (sin tarjeta plegable). -->
           <section class="grid min-w-0 gap-siaf-md">
-            <div class="flex min-h-10 flex-wrap items-center justify-between gap-siaf-md">
-              <h3 class="m-0 text-sm font-bold uppercase text-text">{{ v.principal.rol === 'origen' ? 'Cuentas de destino - Crédito' : 'Cuentas de origen - Débito' }}</h3>
-              @if (v.lista.length > filasMinimasBusqueda) {
-                <siaf-form-table-search placeholder="Buscar" [live]="true" [value]="busqueda()" (valueChange)="buscar($event)" />
-              }
-            </div>
+            <h3 class="m-0 text-sm font-bold uppercase text-text">{{ v.principal.rol === 'origen' ? 'Cuentas de destino - Crédito' : 'Cuentas de origen - Débito' }}</h3>
+            <siaf-form-table-search placeholder="Buscar" ariaLabel="Buscar cuentas" [showFilter]="false" [showMore]="false" [live]="true" [value]="busqueda()" (valueChange)="buscar($event)" />
             <div class="siaf-table-shell">
-              <table class="siaf-table w-full table-fixed" [class]="opc().clasificacion ? 'min-w-[980px]' : 'min-w-[640px]'">
+              <table class="siaf-table w-full" [class]="opc().clasificacion ? 'min-w-[700px]' : 'min-w-[640px]'">
                 <caption class="sr-only">{{ v.principal.rol === 'origen' ? 'Cuentas de destino - Crédito' : 'Cuentas de origen - Débito' }}</caption>
                 <thead>
                   <tr class="siaf-table-head-row">
                     @if (opc().clasificacion) {
-                      <th class="siaf-table-th w-[300px]">Cuenta</th>
-                      <th class="siaf-table-th">Entidad / UE</th>
+                      <th class="siaf-table-th">Cuenta</th>
                       <th class="siaf-table-th w-[100px]" [siafTooltip]="abrev.fuenteFinanciamiento.termino">{{ abrev.fuenteFinanciamiento.abreviatura }}</th>
                       <th class="siaf-table-th w-[160px]">Concepto</th>
                       <th class="siaf-table-th w-[140px] text-right" [siafTooltip]="opc().importeOrigen.termino">{{ opc().importeOrigen.abreviatura }}</th>
@@ -142,7 +146,6 @@ const OPCIONES_TRASLADO: OpcionesPanelCuentas = {
                       </td>
                       @if (opc().clasificacion; as cl) {
                         @let c = cl(d.id);
-                        <td class="siaf-table-td">{{ c.entidadUe }}</td>
                         <td class="siaf-table-td">{{ c.fuente }}</td>
                         <td class="siaf-table-td">{{ c.concepto }}</td>
                       } @else {
@@ -151,12 +154,12 @@ const OPCIONES_TRASLADO: OpcionesPanelCuentas = {
                       <td class="siaf-table-td whitespace-nowrap text-right">{{ d.importe }}</td>
                     </tr>
                   } @empty {
-                    <tr class="siaf-table-row"><td class="siaf-table-td text-center" [attr.colspan]="opc().clasificacion ? 5 : 3">No se encontraron cuentas.</td></tr>
+                    <tr class="siaf-table-row"><td class="siaf-table-td text-center" [attr.colspan]="opc().clasificacion ? 4 : 3">No se encontraron cuentas.</td></tr>
                   }
                 </tbody>
                 <tfoot>
                   <tr class="siaf-table-row">
-                    <td class="siaf-table-td siaf-text-body-2-bold text-text" [attr.colspan]="opc().clasificacion ? 4 : 2">Total</td>
+                    <td class="siaf-table-td siaf-text-body-2-bold text-text" [attr.colspan]="opc().clasificacion ? 3 : 2">Total</td>
                     <td class="siaf-table-td siaf-text-body-2-bold whitespace-nowrap text-right text-text">{{ v.principal.importe }}</td>
                   </tr>
                 </tfoot>
@@ -194,6 +197,7 @@ export class TrasladoCuentasPanelComponent {
 
   private readonly trasladosApi = inject(TrasladosApiService);
   readonly abrev = ABREVIATURAS;
+  readonly tonos: Record<EstadoProcesamientoTraslado, StatusTagTone> = { Pendiente: 'warning', Registrado: 'default', Procesado: 'success', Rechazado: 'danger' };
   readonly formatoFecha = formatoFecha;
   readonly formatoImporte = formatoImporte;
 
@@ -238,25 +242,36 @@ export class TrasladoCuentasPanelComponent {
     });
     const debitos = r.movimientos.filter((m) => m.naturaleza === 'Débito');
     const creditos = r.movimientos.filter((m) => m.naturaleza === 'Crédito');
-    const porDestino = creditos.length === 1 && debitos.length > 1;
+    const porDestino = creditos.length === 1 && (debitos.length > 1 || this.opc().principalDestino);
     const p = porDestino ? creditos[0] : debitos[0];
     if (!p) return null;
     const otros = (porDestino ? debitos : creditos).slice().sort((a, b) => a.idCorrelativo.localeCompare(b.idCorrelativo));
     const total = otros.reduce((t, m) => t + m.importe, 0);
-    const final = saldos.has(p.idCorrelativo) ? saldos.get(p.idCorrelativo)! + (porDestino ? total : -total) : null;
+    // Procesamiento rechazado: el importe no se movió, la cuenta conserva su saldo (2026-12-29).
+    const movido = this.opc().procesamiento?.estado === 'Rechazado' ? 0 : total;
+    const final = saldos.has(p.idCorrelativo) ? saldos.get(p.idCorrelativo)! + (porDestino ? movido : -movido) : null;
     return {
       principal: {
         ...fila(p.idCorrelativo, total),
         rol: porDestino ? 'destino' : 'origen',
         saldoFinal: final === null ? '—' : formatoImporte(final),
-        negativo: (final ?? 0) < 0,
       },
       lista: otros.map((m) => fila(m.idCorrelativo, m.importe)),
     };
   });
 
+  /** Tarjeta de la cuenta única; la descripción toma el espacio que dejan los códigos. */
+  readonly camposCuenta = computed((): SummaryCardField[] => {
+    const p = this.vista()?.principal;
+    if (!p) return [];
+    return [
+      { label: 'ID correlativo', value: p.id, compact: true },
+      { label: 'Número', value: p.numero, compact: true },
+      { label: 'Descripción', value: p.descripcion },
+    ];
+  });
+
   /** Búsqueda y paginación de la tabla. */
-  readonly filasMinimasBusqueda = 5;
   readonly busqueda = signal('');
   readonly pagina = signal(1);
   readonly filas = signal(FILAS_POR_PAGINA);

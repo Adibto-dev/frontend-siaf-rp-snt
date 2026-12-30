@@ -1,7 +1,19 @@
 import { cuentaPoblado } from '../../asignacion-financiera/utils/clasificacion-cuentas.util';
-import { CUENTAS_BANCARIAS, CUENTAS_REGISTRO, calcularSaldo, conSaldoPrevio, cuentasRegistroDe, esCuentaDeDemostracion, esCuentaDeRecaudacion, formatoImporte, tipoCambio } from './saldo-inicial.model';
+import { CUENTAS_BANCARIAS, CUENTAS_REGISTRO, calcularSaldo, conSaldoPrevio, cuentasRegistroDe, esCuentaDeDemostracion, esCuentaDeRecaudacion, formatoImporte, importeConSigno, tipoCambio, tipoCambioDeDocumento } from './saldo-inicial.model';
 
 describe('saldo-inicial.model', () => {
+  it('el importe de una tarjeta lleva signo, salvo en cero o sin movimiento', () => {
+    expect(importeConSigno('S/', 2000, -1)).toBe('− S/ 2,000.00');
+    expect(importeConSigno('US$', 800, 1)).toBe('+ US$ 800.00');
+    expect(importeConSigno('S/', 0, -1)).toBe('S/ 0.00');
+    expect(importeConSigno('S/', 800, 0)).toBe('S/ 800.00');
+  });
+
+  it('el tipo de cambio de un documento es el de su fecha y no depende de la hora', () => {
+    expect(tipoCambioDeDocumento('2026-07-14T09:00:00')).toBe(tipoCambio('USD', '2026-07-14'));
+    expect(tipoCambioDeDocumento('2026-07-14T21:30:00')).toBe(tipoCambio('USD', '2026-07-14'));
+  });
+
   it('el tipo de cambio de dólares cambia con la fecha dentro de 3.39 – 3.45 y en soles es 1', () => {
     const valores = ['2026-07-13', '2026-07-14', '2026-07-15', '2026-07-16'].map((f) => tipoCambio('USD', f));
 

@@ -262,6 +262,12 @@ input[type="checkbox"]:disabled:checked {
     text-transform: uppercase;
   }
 
+  /* Los títulos de las tablas van siempre en una línea (2026-12-30): si no entran, la columna crece y la tabla se
+     desplaza en horizontal. */
+  thead th {
+    white-space: nowrap;
+  }
+
   /* Divisiones de la cabecera: línea inferior y separadores verticales entre columnas. Van con box-shadow interno y no
      con border: con la cabecera sticky y border-collapse, el navegador no pinta los bordes de la celda al desplazar. */
   .siaf-table-shell th,
@@ -392,7 +398,8 @@ input[type="checkbox"]:disabled:checked {
   /* Fila de total: sin el borde de la columna fija ni la línea inferior (2026-12-18). */
   .siaf-table tfoot > tr,
   .siaf-table tfoot > tr > td,
-  .siaf-table tfoot > tr > th {
+  .siaf-table tfoot > tr > th,
+  .siaf-table tfoot > tr > th:first-child {
     border-bottom: 0;
     box-shadow: none;
   }

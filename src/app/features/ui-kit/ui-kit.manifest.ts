@@ -3064,6 +3064,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       },
       {
+        "nombre": "collapsible",
+        "tipo": "boolean",
+        "porDefecto": "true",
+        "requerida": false,
+        "descripcion": "Con `false`, solo la cabecera: sin flecha ni detalle, para una cuenta cuyo detalle va en otra subsección."
+      },
+      {
         "nombre": "error",
         "tipo": "boolean",
         "porDefecto": "false",
@@ -3090,7 +3097,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       }
     ],
-    "usar": "- Ítems de una lista que se revisan de a uno: un documento o un asiento con su resumen en la cabecera y todos sus\n  datos al abrir.\n- Cuando además el usuario puede quitar el ítem con la X y el padre decide qué pasa con `closed`.\n- `[error]=\"true\"` cuando el ítem tiene algo que corregir y arriba hay un `siaf-alert` que lo resume: la tarjeta\n  dice dónde está el problema (borde y marca en rojo) y el campo, qué corregir; junto al dato con error, un ícono\n  enfocable con el detalle en tooltip, como el importe a trasladar del traslado.\n- Cada cuenta principal del traslado entre cuentas de registros, con sus cuentas asignadas al abrir; empieza\n  cerrada y `[(expanded)]` sirve para abrir la primera o recordar el estado.",
+    "usar": "- Ítems de una lista que se revisan de a uno: un documento o un asiento con su resumen en la cabecera y todos sus\n  datos al abrir.\n- Cuando además el usuario puede quitar el ítem con la X y el padre decide qué pasa con `closed`.\n- `[error]=\"true\"` cuando el ítem tiene algo que corregir y arriba hay un `siaf-alert` que lo resume: la tarjeta\n  dice dónde está el problema (borde y marca en rojo) y el campo, qué corregir; junto al dato con error, un ícono\n  enfocable con el detalle en tooltip, como el importe a trasladar del traslado.\n- `[collapsible]=\"false\"` para la cuenta principal de una solicitud (traslado, asignación): la misma cabecera con\n  saldos, error y X, pero sin flecha, porque sus cuentas van en una subsección aparte.",
     "evitar": "- Para 2 o más registros comparables en una solicitud: usar la grilla estándar (`siaf-table-controls` + tabla +\n  `siaf-pagination`).\n- Para el único ítem elegido desde un panel lateral, sin detalle que desplegar: usar `siaf-summary-card`.\n- Para secciones con título y menú ⋮, sin X: usar `siaf-expansion-panel`; para preguntas de solo texto,\n  `siaf-accordion`.\n- Con la X visible en modo consulta: ocultarla con `[closable]=\"false\"`.",
     "teclado": "- **Tab**: pasa por la flecha, lo que el padre proyecte en la cabecera y la X.\n- **Enter / Espacio** en la flecha: abren o cierran el detalle y emiten `expandedChange`.\n- **Enter / Espacio** en la X: emiten `closed`; si el padre quita la tarjeta, el foco no se mueve solo.",
     "accesibilidad": "- **4.1.2 Nombre, función y valor (A)**: la flecha es un `button` con `aria-expanded`, `aria-controls` hacia el\n  detalle y nombre «Expandir detalle» / «Contraer detalle»; la X toma su nombre de `closeLabel`, que el padre debe\n  completar con el ítem (por ejemplo «Quitar documento PAA-…») cuando hay varias tarjetas.\n- **1.3.1 Información y relaciones (A)**: el detalle abierto es `role=\"region\"` rotulado por la cabecera\n  (`aria-labelledby`).\n- **1.1.1 Contenido no textual (A)**: la marca azul y los íconos de los botones son decorativos (`aria-hidden`).\n- **1.4.1 Uso del color (A)**: abierta o cerrada se distingue por la flecha y por el detalle visible; la marca azul\n  no indica estado.\n- **1.4.1 Uso del color (A)**: con `error`, el rojo acompaña al ícono que el padre pone en la cabecera, con el error como nombre accesible y tooltip.\n- **2.4.3 Orden del foco (A)**: al quitar la tarjeta, el padre debe llevar el foco al ítem siguiente o a la acción\n  de agregar: el componente no lo mueve.\n- **2.4.7 Foco visible (AA)**: los dos botones muestran un contorno de 2 px `border-states-focus` separado 2 px.\n- **1.4.11 Contraste no textual (AA)**: ese contorno es el azul del kit (`border-states-focus`, 5.35:1 claro /\n  10.15:1 oscuro sobre la superficie).\n- **2.5.8 Tamaño del objetivo (AA)**: flecha y X miden 32 × 32 px.",

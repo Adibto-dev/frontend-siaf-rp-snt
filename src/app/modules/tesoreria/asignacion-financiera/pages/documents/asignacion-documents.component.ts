@@ -15,7 +15,7 @@ import { createNewDocumentIdsSignal } from '../../../../../shared/utils/new-docu
 import { cuentaPorNumero, cuentasRegistroDe, formatoImporte } from '../../../saldos-iniciales/models/saldo-inicial.model';
 import { AsignacionesApiService } from '../../api/asignaciones-api.service';
 import { ACCION_VER_DESTINOS, ASIGNACION_DOCUMENTS_CONFIG } from '../../config/asignacion-documents.config';
-import { codigoFuente, entidadUe, nombreConcepto } from '../../utils/clasificacion-cuentas.util';
+import { codigoFuente, nombreConcepto } from '../../utils/clasificacion-cuentas.util';
 import { OpcionesPanelCuentas, TrasladoCuentasPanelComponent } from '../../../traspasos-cuentas-registros/components/traslado-cuentas-panel.component';
 import { REQUEST_ROUTE } from '../../config/asignacion.rutas';
 import { CODIGO_DOCUMENTO, NOMBRE_DOCUMENTO, AsignacionRegistro, NOMBRE_PERIODICIDAD, textoPeriodo, MOVIMIENTO_INTERNO_DESTINO, NOMBRE_TIPO_DESTINO } from '../../models/asignacion.model';
@@ -86,8 +86,17 @@ export class AsignacionDocumentsComponent implements OnInit {
       total: 'Total asignado',
       importeOrigen: ABREVIATURAS.importeAsignar,
       saldosAntes: (id: string) => this.asignacionesApi.saldosAntes(id),
-      clasificacion: (id: string) => ({ entidadUe: entidadUe(id), fuente: codigoFuente(id), concepto: nombreConcepto(id) }),
-      ocultarOrigen: false, // La entidad o UE también ve el origen (2026-12-21).
+      clasificacion: (id: string) => ({ fuente: codigoFuente(id), concepto: nombreConcepto(id) }),
+      cuentaBancaria: r ? this.verCuenta(r.cuentaBancaria) : null,
+      principalDestino: r?.tipoDestino === 'DD',
+      procesamiento: r
+        ? {
+            estado: r.procesamiento ?? 'Procesado',
+            motivo: r.procesamiento === 'Rechazado'
+              ? [r.codigoError, r.descripcionError].filter(Boolean).join(' - ') || 'El Motor Automático no informó el motivo.'
+              : undefined,
+          }
+        : null,
       fecha: { caption: ABREVIATURAS.fechaAsignacion.termino, value: soloFecha(r?.fechaAsignacion) },
       fechaProcesamiento: { caption: ABREVIATURAS.fechaProcesamiento.termino, value: soloFecha(r?.fechaProcesamiento) },
     };

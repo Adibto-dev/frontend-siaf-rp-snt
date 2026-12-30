@@ -20,8 +20,8 @@ let siguienteId = 0;
  * - `[error]="true"` cuando el ítem tiene algo que corregir y arriba hay un `siaf-alert` que lo resume: la tarjeta
  *   dice dónde está el problema (borde y marca en rojo) y el campo, qué corregir; junto al dato con error, un ícono
  *   enfocable con el detalle en tooltip, como el importe a trasladar del traslado.
- * - Cada cuenta principal del traslado entre cuentas de registros, con sus cuentas asignadas al abrir; empieza
- *   cerrada y `[(expanded)]` sirve para abrir la primera o recordar el estado.
+ * - `[collapsible]="false"` para la cuenta principal de una solicitud (traslado, asignación): la misma cabecera con
+ *   saldos, error y X, pero sin flecha, porque sus cuentas van en una subsección aparte.
  * @evitar
  * - Para 2 o más registros comparables en una solicitud: usar la grilla estándar (`siaf-table-controls` + tabla +
  *   `siaf-pagination`).
@@ -66,16 +66,18 @@ let siguienteId = 0;
           [class]="error ? 'bg-[var(--sys-color-icon-feedback-light-danger)]' : 'bg-[var(--sys-color-icon-states-active)]'"
           aria-hidden="true"
         ></span>
-        <button
-          class="inline-flex size-8 shrink-0 items-center justify-center rounded-siaf-md transition hover:bg-surface-muted active:bg-[var(--sys-color-bg-states-dark-pressed)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sys-color-border-states-focus)]"
-          type="button"
-          [attr.aria-expanded]="abierto()"
-          [attr.aria-controls]="idCuerpo"
-          [attr.aria-label]="abierto() ? 'Contraer detalle' : 'Expandir detalle'"
-          (click)="alternar()"
-        >
-          <siaf-icon [name]="abierto() ? 'expand_less' : 'expand_more'" [size]="20" />
-        </button>
+        @if (collapsible) {
+          <button
+            class="inline-flex size-8 shrink-0 items-center justify-center rounded-siaf-md transition hover:bg-surface-muted active:bg-[var(--sys-color-bg-states-dark-pressed)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sys-color-border-states-focus)]"
+            type="button"
+            [attr.aria-expanded]="abierto()"
+            [attr.aria-controls]="idCuerpo"
+            [attr.aria-label]="abierto() ? 'Contraer detalle' : 'Expandir detalle'"
+            (click)="alternar()"
+          >
+            <siaf-icon [name]="abierto() ? 'expand_less' : 'expand_more'" [size]="20" />
+          </button>
+        }
         <div class="min-w-0 flex-1" [id]="idCabecera">
           <ng-content select="[card-info]" />
         </div>
@@ -91,7 +93,7 @@ let siguienteId = 0;
         }
       </div>
 
-      @if (abierto()) {
+      @if (collapsible && abierto()) {
         <div class="border-t border-[var(--sys-color-border-states-enabled)] bg-surface" role="region" [id]="idCuerpo" [attr.aria-labelledby]="idCabecera">
           <ng-content />
         </div>
@@ -101,6 +103,8 @@ let siguienteId = 0;
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class CollapsibleCardComponent {
+  /** Con `false`, solo la cabecera: sin flecha ni detalle, para una cuenta cuyo detalle va en otra subsección. */
+  @Input() collapsible = true;
   /** Muestra la X que emite `closed`. */
   @Input() closable = true;
   @Input() closeLabel = 'Quitar';

@@ -6,14 +6,14 @@ import { Observable } from 'rxjs';
 
 import type { LoginResponse } from '../core/api/auth-api.service';
 import type { SolicitudResponse } from '../core/api/solicitudes-api.service';
-import type { ErrorTraslado, LibretaSaldo, TrasladoDatos, TrasladoRegistro } from '../modules/tesoreria/traspasos-cuentas-registros/models/traslado.model';
+import { validarTraslado, type ErrorTraslado, type LibretaSaldo, type TrasladoDatos, type TrasladoRegistro } from '../modules/tesoreria/traspasos-cuentas-registros/models/traslado.model';
 import { movimientosAsignacion, type AsignacionDatos, type AsignacionRegistro } from '../modules/tesoreria/asignacion-financiera/models/asignacion.model';
 import { cuentasRegistroDe, type SaldoInicialRegistro, type SaldosInicialesDatos } from '../modules/tesoreria/saldos-iniciales/models/saldo-inicial.model';
 import { sumarDias, type AutorizacionRegistro, type AutorizacionVigente } from '../modules/tesoreria/autorizaciones/models/autorizacion.model';
 import { mockBackendInterceptor } from './mock-backend.interceptor';
 import { reiniciarDatosDemo } from './mock-db';
 import { CONTRASENA_DEMO, USUARIOS_DEMO } from './usuarios-demo';
-import { esDeFuenteDelConcepto } from '../modules/tesoreria/asignacion-financiera/utils/clasificacion-cuentas.util';
+import { esDelConcepto } from '../modules/tesoreria/asignacion-financiera/utils/clasificacion-cuentas.util';
 
 /**
  * El backend simulado sigue las reglas del flujo de una solicitud. Si una clase cambia una regla, este spec dice
@@ -150,6 +150,18 @@ describe('mockBackendInterceptor', () => {
       esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
       const verificar = esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
       expect((verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.campo)).toContain('Modalidad');
+    }));
+
+    it('la cuenta en dólares tiene saldo de ejemplo y su traslado pasa la verificación', fakeAsync(() => {
+      const ana = entrar('45872163');
+      const cuenta = '12073303572000000003';
+      const libretas = esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${cuenta}`, { headers: ana })).valor!;
+      expect(libretas.map((l) => l.saldoDisponible)).toEqual([100000, 100000, 100000, 100000, 100000]);
+      const movimientos = [
+        { idCorrelativo: libretas[0].idCorrelativo, naturaleza: 'Débito' as const, importe: 2500 },
+        { idCorrelativo: libretas[1].idCorrelativo, naturaleza: 'Crédito' as const, importe: 2500 },
+      ];
+      expect(validarTraslado({ cuentaBancaria: cuenta, forma: 'origen', tipoMovimiento: 'traslado', periodo: '2026-12', movimientos }, libretas)).toEqual([]);
     }));
 
     it('concurrencia (RN-1039): otro creador no edita un traslado en uso hasta que se libere', fakeAsync(() => {
@@ -294,8 +306,8 @@ describe('mockBackendInterceptor', () => {
       return id;
     }
 
-    /** Una cuenta principal y, después, solo cuentas de la fuente del concepto de `datos` (5.18). */
-    const paraAsignar = (l: LibretaSaldo[]): LibretaSaldo[] => [l[0], ...l.slice(1).filter((x) => esDeFuenteDelConcepto(x.idCorrelativo, '15'))];
+    /** Una cuenta principal y, después, solo cuentas del concepto de `datos` (Canon Minero). */
+    const paraAsignar = (l: LibretaSaldo[]): LibretaSaldo[] => [l[0], ...l.slice(1).filter((x) => esDelConcepto(x.idCorrelativo, '15'))];
 
     function datos(origen: string, destinos: [string, number][], extra: Partial<AsignacionDatos> = {}): AsignacionDatos {
       const asignaciones = destinos.map(([destino, importe]) => ({ origen, destino, importe }));
@@ -366,7 +378,7 @@ describe('mockBackendInterceptor', () => {
       expect(s.detalleAsignacion?.movimientos).toEqual([]);
     }));
 
-    it('verificar rechaza los destinos que no son de la fuente del concepto financiero', fakeAsync(() => {
+    it('verificar rechaza los destinos que no son del concepto financiero', fakeAsync(() => {
       const ana = entrar('45872163');
       const [origen, destino] = paraAsignar(esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!);
       // FONCOR (5.15) con una cuenta de Canon (5.18).
@@ -374,16 +386,55 @@ describe('mockBackendInterceptor', () => {
       esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
       const verificar = esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
       expect(verificar.error?.status).toBe(400);
-      expect((verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.motivo)).toEqual(['No es de la fuente 5.15, la del concepto financiero.']);
+      expect((verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.motivo)).toEqual(['No es del concepto financiero «013 - FONCOR».']);
     }));
 
-    it('los documentos de ejemplo solo tienen destinos de la fuente de su concepto', fakeAsync(() => {
+    describe('UE MINCETUR con sus cuentas SUNAT (2026-12-30)', () => {
+      const CASINOS = '0000000014';
+      const TESORO = '0000000010';
+      const PROPIA = '0000000087';
+      const crear = (ue: HttpHeaders, origen: string, destino: string, extra: Partial<AsignacionDatos> = {}): string => {
+        const id = crearAsignacion(ue, { ...datos(origen, [[destino, 100]], { concepto: '', ...extra }), origen });
+        esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ue }));
+        return id;
+      };
+      const pasar = (h: HttpHeaders, id: string, estadoNuevo: string, extra = {}) =>
+        esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo, ...extra }, { headers: h }));
+      const motivos = (r: { error?: { error: { errores: ErrorTraslado[] } } | null }): string[] => (r.error?.error.errores ?? []).map((e) => e.motivo);
+
+      it('recorre el flujo sin concepto y descuenta la cuenta SUNAT', fakeAsync(() => {
+        const ue = entrar('44926317');
+        const saldo = (cuenta: string): number =>
+          esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ue })).valor!.find((l) => l.idCorrelativo === cuenta)!.saldoDisponible;
+        const antes = [saldo(CASINOS), saldo(PROPIA)];
+        const id = crear(ue, CASINOS, PROPIA);
+        expect(pasar(ue, id, 'VERIFICADO').error).toBeUndefined();
+        const validador = entrar(USUARIOS_DEMO.find((u) => u.perfiles.some((p) => p.permisos?.includes('document.validate')) && u.perfiles.length === 1)!.dni);
+        expect(pasar(validador, id, 'VALIDADO', { origenAsignacion: CASINOS }).error).toBeUndefined();
+        expect(pasar(entrar('70318246'), id, 'APROBADO').error).toBeUndefined();
+        expect([saldo(CASINOS), saldo(PROPIA)]).toEqual([antes[0] - 100, antes[1] + 100]);
+      }));
+
+      it('verificar rechaza un origen o un destino de otra entidad, y un concepto que no es el de la cuenta', fakeAsync(() => {
+        const ue = entrar('44926317');
+        expect(motivos(pasar(ue, crear(ue, TESORO, PROPIA), 'VERIFICADO'))).toEqual(['No es una cuenta de la recaudación SUNAT de su entidad.']);
+        expect(motivos(pasar(ue, crear(ue, CASINOS, TESORO), 'VERIFICADO'))).toEqual(['No es una cuenta de su entidad con fuente de financiamiento.']);
+        expect(motivos(pasar(ue, crear(ue, CASINOS, PROPIA, { concepto: '25' }), 'VERIFICADO'))).toEqual(['No es del concepto financiero «013 - FONCOR».']);
+      }));
+
+      it('la DGTP sigue necesitando el concepto', fakeAsync(() => {
+        const ana = entrar('45872163');
+        expect(motivos(pasar(ana, crear(ana, CASINOS, PROPIA), 'VERIFICADO'))).toEqual(['Seleccione el concepto financiero.']);
+      }));
+    });
+
+    it('los documentos de ejemplo solo tienen destinos de su concepto', fakeAsync(() => {
       const ana = entrar('45872163');
       const docs = esperar(http.get<SolicitudResponse[]>(`${API}/solicitudes/bandeja-creador?tipos=RAFI`, { headers: ana })).valor!;
       expect(docs.length).toBe(8);
       for (const doc of docs) {
         const d = esperar(http.get<SolicitudResponse>(`${API}/solicitudes/${doc.id}`, { headers: ana })).valor!.detalleAsignacion!;
-        expect(d.asignaciones.every((a) => esDeFuenteDelConcepto(a.destino, d.concepto))).withContext(doc.id).toBeTrue();
+        expect(d.asignaciones.every((a) => esDelConcepto(a.destino, d.concepto))).withContext(doc.id).toBeTrue();
       }
     }));
 
@@ -664,8 +715,8 @@ describe('mockBackendInterceptor', () => {
       entidadFinanciera: '0001',
       saldos: [{
         id: 'nuevo-1',
-        fechaOperacion: '2026-07-13',
-        // Cuenta en dólares: sin saldo inicial aprobado (RN-1022).
+        // Cuenta en dólares, en un año sin saldo inicial aprobado (RN-1022: uno por cuenta y año fiscal).
+        fechaOperacion: '2025-07-13',
         cuentaBancaria: '12073303572000000003',
         moneda: 'USD',
         tipoCambio: 1,
@@ -700,7 +751,7 @@ describe('mockBackendInterceptor', () => {
     it('RN-1022: no admite un segundo saldo inicial para una cuenta con saldo aprobado en el periodo', fakeAsync(() => {
       const ana = entrar('45872163');
       const id = crearRsin(ana);
-      const conSaldo = { ...SALDOS, saldos: [{ ...SALDOS.saldos[0], cuentaBancaria: '11040103570200000000', moneda: 'PEN', libretas: [{ idCorrelativo: '0000004344', importe: 10 }] }] };
+      const conSaldo = { ...SALDOS, saldos: [{ ...SALDOS.saldos[0], fechaOperacion: '2026-07-13', cuentaBancaria: '11040103570200000000', moneda: 'PEN', libretas: [{ idCorrelativo: '0000004344', importe: 10 }] }] };
       const r = esperar(http.post(`${API}/solicitudes/${id}/saldos-iniciales`, conSaldo, { headers: ana }));
       expect(r.error?.error.message).toContain('ya tiene un saldo inicial aprobado');
     }));
@@ -733,7 +784,7 @@ describe('mockBackendInterceptor', () => {
     it('al aprobar, cada saldo recibe su secuencia y pasa a los registros', fakeAsync(() => {
       const ana = entrar('45872163');
       const luis = entrar('70318246');
-      // Sin semilla verificada (la cuenta en soles ya tiene su saldo): se verifica uno de la cuenta en dólares.
+      // Sin semilla verificada: se verifica uno de la cuenta en dólares, en un año sin saldo inicial.
       const id = crearRsin(ana);
       esperar(http.post(`${API}/solicitudes/${id}/saldos-iniciales`, SALDOS, { headers: ana }));
       esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));

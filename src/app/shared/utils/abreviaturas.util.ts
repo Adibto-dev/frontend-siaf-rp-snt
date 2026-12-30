@@ -26,6 +26,9 @@ export const ABREVIATURAS = {
   /** Traslado entre cuentas de registros. */
   saldoCuenta: { abreviatura: 'Saldo m. cuenta', termino: 'Saldo en moneda de la cuenta' },
   importeDebitar: { abreviatura: 'Imp. a trasladar', termino: 'Importe a trasladar' },
+  /** Según la cuenta sea de origen o de destino, no según su posición en la pantalla (2026-12-30). */
+  importeDebito: { abreviatura: 'Imp. débito a trasladar', termino: 'Importe débito a trasladar' },
+  importeCredito: { abreviatura: 'Imp. crédito a trasladar', termino: 'Importe crédito a trasladar' },
   importeAcreditar: { abreviatura: 'Importe', termino: 'Importe' },
   /** Asignación financiera. */
   importeAsignar: { abreviatura: 'Imp. a asignar', termino: 'Importe a asignar' },

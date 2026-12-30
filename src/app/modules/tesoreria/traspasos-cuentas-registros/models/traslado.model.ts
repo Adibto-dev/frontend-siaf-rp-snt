@@ -1,4 +1,4 @@
-import { cuentaPorNumero, cuentasRegistroDe, redondear, type MonedaSaldo } from '../../saldos-iniciales/models/saldo-inicial.model';
+import { CUENTA_DOLARES, cuentaPorNumero, cuentasRegistroDe, redondear, type MonedaSaldo } from '../../saldos-iniciales/models/saldo-inicial.model';
 
 /**
  * «Traslado de recursos entre cuentas de registros» (MFD 2.10.6.6, en construcción).
@@ -95,6 +95,19 @@ export interface LibretaSaldo {
   numero: string;
   descripcion: string;
   saldoDisponible: number;
+}
+
+/**
+ * La cuenta no puede ser origen: su saldo es cero o negativo (2026-12-29). Un saldo que no se obtuvo no es un saldo cero.
+ * Solo aplica al origen; una cuenta de destino sin saldo sí puede recibir.
+ */
+export function sinSaldo(l: Pick<LibretaSaldo, 'saldoDisponible'>): boolean {
+  return Number.isFinite(l.saldoDisponible) && l.saldoDisponible <= 0;
+}
+
+/** Orígenes que el panel no deja elegir: los que no tienen saldo, salvo los que el documento ya usa (se pueden quitar). */
+export function origenesSinSaldo(libretas: LibretaSaldo[], enUso: string[]): string[] {
+  return libretas.filter((l) => sinSaldo(l) && !enUso.includes(l.idCorrelativo)).map((l) => l.idCorrelativo);
 }
 
 /** Un traslado aprobado: la pestaña Registros y la consulta. */
@@ -209,7 +222,7 @@ export function validarTraslado(d: TrasladoDatos | null | undefined, libretas: L
     if (!propias.has(m.idCorrelativo)) {
       errores.push({ campo: `Cuenta de registro ${m.idCorrelativo}`, valor: m.idCorrelativo, motivo: 'No pertenece a la cuenta bancaria.', regla: 'Las cuentas de registro pertenecen a la cuenta bancaria del documento.' });
     } else if (!cuentaPermitidaEnTraslado(m.idCorrelativo)) {
-      errores.push({ campo: `Cuenta de registro ${m.idCorrelativo}`, valor: m.idCorrelativo, motivo: `Solo se trasladan cuentas con ID correlativo del 1 al ${ID_MAXIMO_TRASLADO}.`, regla: `El traslado usa las cuentas de registro con ID correlativo hasta el ${ID_MAXIMO_TRASLADO}.` });
+      errores.push({ campo: `Cuenta de registro ${m.idCorrelativo}`, valor: m.idCorrelativo, motivo: `En soles, solo se trasladan cuentas con ID correlativo del 1 al ${ID_MAXIMO_TRASLADO}.`, regla: `El traslado en soles usa las cuentas de registro con ID correlativo hasta el ${ID_MAXIMO_TRASLADO}.` });
     }
     if (!(m.importe > 0)) {
       errores.push({ campo: `Importe de ${m.idCorrelativo}`, valor: formato(m.importe || 0), motivo: 'El importe debe ser mayor que cero.', regla: 'Los importes son mayores que cero.' });
@@ -274,9 +287,11 @@ export function anioMesDePeriodo(periodo: string | undefined | null, respaldoIso
   return { anio: a || '—', mes: MESES_PERIODO[Number(m) - 1] ?? '—' };
 }
 
-/** Traslado (2026-12-21): solo las cuentas de registro con ID correlativo del 1 al 81 (poblado de beneficiarios). */
+/** Traslado (2026-12-21): solo las cuentas de registro con ID correlativo del 1 al 81 (poblado de beneficiarios).
+ * Excepción (2026-12-29): las de la cuenta bancaria en dólares del BCRP, que el poblado no trae, se admiten con cualquier ID.
+ */
 export const ID_MAXIMO_TRASLADO = 81;
 export function cuentaPermitidaEnTraslado(idCorrelativo: string): boolean {
   const n = Number(idCorrelativo);
-  return n >= 1 && n <= ID_MAXIMO_TRASLADO;
+  return (n >= 1 && n <= ID_MAXIMO_TRASLADO) || cuentasRegistroDe(CUENTA_DOLARES).some((c) => c.idCorrelativo === idCorrelativo);
 }
