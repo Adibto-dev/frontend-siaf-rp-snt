@@ -86,7 +86,7 @@
         @if (esUsuarioEntidad() && !verTarjetaCuenta()) {
           <!-- Entidad y UE: solo la moneda; la cuenta de la DGTP no se muestra hasta aprobar. -->
           <h3 class="m-0 mb-siaf-sm text-sm font-bold uppercase text-text">Cuenta bancaria</h3>
-          @if (soloLectura()) {
+          @if (soloLectura() || monedaFija()) {
             <div class="grid gap-siaf-md md:grid-cols-3">
               <readonly-field caption="Moneda" [value]="monedaRadio() || '—'" />
             </div>

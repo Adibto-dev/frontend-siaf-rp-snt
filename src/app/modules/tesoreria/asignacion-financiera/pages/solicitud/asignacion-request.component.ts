@@ -57,6 +57,7 @@ import { AsignacionesApiService } from '../../api/asignaciones-api.service';
 import { AsignacionCargaMasivaComponent } from '../../components/asignacion-carga-masiva.component';
 import { PROCESS_ID, PROCESS_ROUTE, REQUEST_SEGMENT } from '../../config/asignacion.rutas';
 import {
+  MONEDAS_ASIGNACION,
   AsignacionDatos,
   CODIGO_DOCUMENTO,
   MESES,
@@ -284,7 +285,7 @@ Esta acción no se puede deshacer.`;
     const f = this.conceptoElegido();
     if (!f || !this.libretasCargadas() || this.cuentasPorConcepto().get(f.id)) return '';
     if (this.entidadSunat()) return `Su entidad no tiene cuentas de destino del concepto «${f.texto}». Quite el concepto: en esta solicitud es opcional.`;
-    return `No hay cuentas de ${this.nombreLista()} del concepto «${f.texto}»${conceptoTieneCuentas(f.id) ? ' en la moneda elegida. Elija otro concepto o cambie la moneda.' : '. Elija otro concepto.'}`;
+    return `No hay cuentas de ${this.nombreLista()} del concepto «${f.texto}»${conceptoTieneCuentas(f.id) ? MONEDAS_ASIGNACION.length > 1 ? ' en la moneda elegida. Elija otro concepto o cambie la moneda.' : ' en soles. Elija otro concepto.' : '. Elija otro concepto.'}`;
   });
   /** Inicio de la nota bajo el título de la lista (2026-12-28; la plantilla añade el concepto y su fuente): qué cuentas admite; no se repite si no hay ninguna. */
   readonly notaConcepto = computed(() => {
@@ -489,10 +490,9 @@ Esta acción no se puede deshacer.`;
   private readonly origenFijo = computed(() => this.esUsuarioEntidad() && !this.entidadSunat());
   /** Ya validado: la periodicidad es la que definió la DGTP (2026-12-17). */
   readonly periodicidadDgtp = computed(() => this.requiereValidacion() && (this.solicitud()?.historialEstados ?? []).some((h) => h.estadoNuevo === 'VALIDADO'));
-  readonly opcionesMoneda: RadioOption[] = [
-    { label: 'PEN', value: 'PEN' },
-    { label: 'USD', value: 'USD' },
-  ];
+  readonly opcionesMoneda: RadioOption[] = MONEDAS_ASIGNACION.map((m) => ({ label: m, value: m }));
+  /** Con una sola moneda no hay nada que elegir: se muestra como dato. Un documento antiguo en otra moneda sí la cambia. */
+  readonly monedaFija = computed(() => this.opcionesMoneda.length === 1 && (!this.monedaRadio() || MONEDAS_ASIGNACION.includes(this.monedaRadio())));
   /** Lo que marca el radio; al cancelar el cambio de moneda vuelve a la de la cuenta. */
   readonly monedaRadio = linkedSignal<string>(() => this.cuentaElegida()?.moneda ?? '');
   /**
@@ -580,7 +580,7 @@ Esta acción no se puede deshacer.`;
    * Primero la cuenta en soles («MEF - DGTP - CUT»), la que tiene todas las cuentas de registros de demostración; el resto
    * sigue el orden del catálogo. Se ordena aquí y no en `CUENTAS_BANCARIAS`, porque su posición arma los IDs.
    */
-  private readonly filasCuenta: FilaCuentaBancaria[] = [...CUENTAS_BANCARIAS].sort((a, b) => Number(b.numero === CUENTA_DEMOSTRACION) - Number(a.numero === CUENTA_DEMOSTRACION)).map((c) => ({
+  private readonly filasCuenta: FilaCuentaBancaria[] = CUENTAS_BANCARIAS.filter((c) => MONEDAS_ASIGNACION.includes(c.moneda)).sort((a, b) => Number(b.numero === CUENTA_DEMOSTRACION) - Number(a.numero === CUENTA_DEMOSTRACION)).map((c) => ({
     numero: c.numero,
     denominacion: c.denominacion,
     moneda: c.moneda,

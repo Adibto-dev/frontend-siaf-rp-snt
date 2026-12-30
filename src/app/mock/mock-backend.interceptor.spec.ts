@@ -378,6 +378,15 @@ describe('mockBackendInterceptor', () => {
       expect(s.detalleAsignacion?.movimientos).toEqual([]);
     }));
 
+    it('verificar rechaza una cuenta bancaria en dólares: de momento solo soles', fakeAsync(() => {
+      const ana = entrar('45872163');
+      const id = crearAsignacion(ana, datos('0000000010', [], { cuentaBancaria: '12073303572000000003' }));
+      esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: ana }));
+      const verificar = esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: ana }));
+      expect(verificar.error?.status).toBe(400);
+      expect((verificar.error?.error.errores as ErrorTraslado[]).map((e) => e.motivo)).toContain('De momento solo se admiten cuentas bancarias en soles.');
+    }));
+
     it('verificar rechaza los destinos que no son del concepto financiero', fakeAsync(() => {
       const ana = entrar('45872163');
       const [origen, destino] = paraAsignar(esperar(http.get<LibretaSaldo[]>(`${API}/traslados/libretas?cuenta=${CUT}`, { headers: ana })).valor!);

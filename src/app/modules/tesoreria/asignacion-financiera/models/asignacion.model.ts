@@ -1,7 +1,7 @@
 import { admiteEnLista, esCuentaSunatDe, esDelConcepto } from '../utils/clasificacion-cuentas.util';
 import { conceptoPorId } from './catalogo-conceptos.data';
 import { clasificadorIngresoPorCodigo } from './clasificador-ingresos.data';
-import { redondear, type MonedaSaldo } from '../../saldos-iniciales/models/saldo-inicial.model';
+import { cuentaPorNumero, redondear, type MonedaSaldo } from '../../saldos-iniciales/models/saldo-inicial.model';
 import {
   AsignacionTraslado,
   ErrorTraslado,
@@ -211,7 +211,7 @@ export function erroresOrigenSunat(d: AsignacionDatos | null | undefined, entida
  */
 function validarDestinos(d: AsignacionDatos | null | undefined, libretas: LibretaSaldo[]): ErrorTraslado[] {
   if (!d?.cuentaBancaria) {
-    return [{ campo: 'Moneda', valor: '--', motivo: 'Seleccione la moneda.', regla: 'La asignación indica su moneda (PEN o USD).' }];
+    return [{ campo: 'Moneda', valor: '--', motivo: 'Seleccione la moneda.', regla: 'La asignación indica su moneda.' }];
   }
   const errores: ErrorTraslado[] = [];
   const creditos = d.movimientos.filter((m) => m.naturaleza === 'Crédito');
@@ -232,12 +232,19 @@ function validarDestinos(d: AsignacionDatos | null | undefined, libretas: Libret
   return errores;
 }
 
+/** Monedas que admite la asignación. De momento solo soles (2026-12-30); para volver a dólares, agregar 'USD'. */
+export const MONEDAS_ASIGNACION: readonly string[] = ['PEN'];
+
 /** Reglas de todo formato: clasificador de ingresos y periodicidad completa. */
 function validarComunes(d: AsignacionDatos | null | undefined, conceptoOpcional = false): ErrorTraslado[] {
   if (!d) return [];
   const errores: ErrorTraslado[] = [];
   if (!d.tipoDestino) {
     errores.push({ campo: 'Tipo de destino', valor: '--', motivo: 'Seleccione el tipo de destino.', regla: 'La asignación indica su tipo de destino: Asignación o Deducción (propuesta).' });
+  }
+  const moneda = cuentaPorNumero(d.cuentaBancaria)?.moneda;
+  if (moneda && !MONEDAS_ASIGNACION.includes(moneda)) {
+    errores.push({ campo: 'Cuenta bancaria', valor: moneda, motivo: 'De momento solo se admiten cuentas bancarias en soles.', regla: 'La asignación usa una cuenta bancaria en soles (de momento).' });
   }
   const concepto = conceptoPorId(d.concepto);
   if (!concepto && !(conceptoOpcional && !d.concepto)) {
