@@ -56,6 +56,7 @@ import { AsignacionTraslado, ErrorTraslado, LibretaSaldo, origenesSinSaldo, sinS
 import { AsignacionesApiService } from '../../api/asignaciones-api.service';
 import { AsignacionCargaMasivaComponent } from '../../components/asignacion-carga-masiva.component';
 import { PROCESS_ID, PROCESS_ROUTE, REQUEST_SEGMENT } from '../../config/asignacion.rutas';
+import { descripcionPerderCuentas } from '../../../traspasos-cuentas-registros/utils/aviso-cuenta-bancaria.util';
 import {
   MONEDAS_ASIGNACION,
   AsignacionDatos,
@@ -523,7 +524,8 @@ Esta acción no se puede deshacer.`;
   readonly importesEditables = computed(() => !this.soloLectura() || this.completaOrigen());
   /** La entidad o UE solo ve la moneda elegida, también aprobado; la cuenta de la DGTP no se le muestra (2026-12-17). */
   readonly verTarjetaCuenta = computed(() => !!this.cuentaElegida() && !this.esUsuarioEntidad());
-  private cuentaPendiente: string | null = null;
+  /** Cuenta elegida que espera confirmación; vacía o nula, se quita la actual. */
+  private readonly cuentaPendiente = signal<string | null>(null);
 
   elegirMoneda(moneda: string): void {
     this.monedaRadio.set(moneda);
@@ -531,7 +533,7 @@ Esta acción no se puede deshacer.`;
     if (numero === this.cuentaBancaria()) return;
     if (this.origen() || this.asignaciones().length) {
       // Con el origen o los destinos cargados se confirma, porque se pierde lo armado.
-      this.cuentaPendiente = numero;
+      this.cuentaPendiente.set(numero);
       this.quitarCuentaPendiente.set(true);
       return;
     }
@@ -595,28 +597,32 @@ Esta acción no se puede deshacer.`;
     else this.elegirCuenta('');
   }
 
-  readonly descripcionQuitarCuenta = computed(() => {
-    const n = this.asignaciones().length;
-    if (this.sinOrigen()) {
-      return `Se quitarán ${n === 1 ? 'la cuenta de destino, con su importe' : `las ${n} cuentas de destino, con sus importes`}.
-Esta acción no se puede deshacer.`;
-    }
-    const destinos = n === 0 ? '' : n === 1 ? ' y su cuenta de destino, con su importe' : ` y sus ${n} cuentas de destino, con sus importes`;
-    return `Se quitarán la cuenta de origen${destinos}.
-Esta acción no se puede deshacer.`;
-  });
+  readonly descripcionQuitarCuenta = computed(() =>
+    descripcionPerderCuentas({
+      ladoPrincipal: this.esDeduccion() ? 'destino' : 'origen',
+      principales: this.origen() ? 1 : 0,
+      lista: this.asignaciones().length,
+      cuentaActual: this.esUsuarioEntidad() ? '' : this.cuentaElegida()?.denominacion ?? '',
+      seConserva: 'El tipo de destino, el período, el concepto financiero, los clasificadores y el motivo',
+    }));
 
-  readonly tituloQuitarCuenta = computed(() => (this.esUsuarioEntidad() ? '¿Cambiar la moneda?' : '¿Quitar la cuenta bancaria?'));
+  /** Título y botones del aviso: dicen si la cuenta (o, para entidad y UE, la moneda) se cambia o se quita. */
+  readonly avisoCuenta = computed(() => {
+    if (this.esUsuarioEntidad()) return { titulo: '¿Cambiar la moneda?', cancelar: 'Mantener moneda actual', confirmar: 'Cambiar moneda' };
+    return this.cuentaPendiente()
+      ? { titulo: '¿Cambiar la cuenta bancaria?', cancelar: 'Mantener cuenta actual', confirmar: 'Cambiar cuenta' }
+      : { titulo: '¿Quitar la cuenta bancaria?', cancelar: 'Mantener cuenta', confirmar: 'Quitar cuenta' };
+  });
 
   confirmarQuitarCuenta(): void {
     this.quitarCuentaPendiente.set(false);
-    this.elegirCuenta(this.cuentaPendiente ?? '');
-    this.cuentaPendiente = null;
+    this.elegirCuenta(this.cuentaPendiente() ?? '');
+    this.cuentaPendiente.set(null);
   }
 
   cancelarQuitarCuenta(): void {
     this.quitarCuentaPendiente.set(false);
-    this.cuentaPendiente = null;
+    this.cuentaPendiente.set(null);
     this.monedaRadio.set(this.cuentaElegida()?.moneda ?? '');
   }
 
@@ -1205,7 +1211,14 @@ Esta acción no se puede deshacer.`;
 
   aceptarCuenta(ids: string[]): void {
     this.panelCuentaAbierto.set(false);
-    this.elegirCuenta(ids[0] ?? '');
+    const numero = ids[0] ?? '';
+    // Otra cuenta con cuentas de registro ya cargadas: primero se confirma, porque se pierden (2026-12-30).
+    if (numero !== this.cuentaBancaria() && (this.origen() || this.asignaciones().length)) {
+      this.cuentaPendiente.set(numero);
+      this.quitarCuentaPendiente.set(true);
+      return;
+    }
+    this.elegirCuenta(numero);
   }
 
   /** Otra cuenta bancaria: se cargan sus cuentas de registro y se descartan origen y destinos. */

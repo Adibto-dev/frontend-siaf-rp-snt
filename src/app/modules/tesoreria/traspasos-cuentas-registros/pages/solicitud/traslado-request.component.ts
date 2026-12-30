@@ -73,6 +73,7 @@ import { TipoCambioComponent } from '../../../saldos-iniciales/components/tipo-c
 import { CUENTAS_BANCARIAS, CUENTA_DEMOSTRACION, CUENTA_SOLES, conSaldoPrevio, cuentasRegistroDe, cuentaPorNumero, entidadPorCodigo, formatoImporte, importeConSigno, redondear, tipoCambioDeDocumento } from '../../../saldos-iniciales/models/saldo-inicial.model';
 import { TrasladosApiService } from '../../api/traslados-api.service';
 import { PROCESS_ID, PROCESS_ROUTE, REQUEST_SEGMENT } from '../../config/traslados.rutas';
+import { descripcionPerderCuentas } from '../../utils/aviso-cuenta-bancaria.util';
 import {
   AsignacionTraslado,
   CODIGO_DOCUMENTO,
@@ -728,7 +729,10 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
 
   aceptarCuenta(ids: string[]): void {
     this.panelCuentaAbierto.set(false);
-    this.elegirCuenta(ids[0] ?? '');
+    const numero = ids[0] ?? '';
+    // Otra cuenta con cuentas de registro ya cargadas: primero se confirma, porque se pierden (2026-12-30).
+    if (numero !== this.cuentaBancaria() && this.principales().length > 0) this.cambioPendiente.set({ tipo: 'cuenta', numero });
+    else this.elegirCuenta(numero);
   }
 
   /** Otra cuenta bancaria (o ninguna): se cargan sus cuentas de registro y se descarta lo armado con la anterior. */
@@ -752,16 +756,22 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
 
   /** X de la cuenta bancaria: con cuentas cargadas, primero se confirma porque se pierden. */
   pedirQuitarCuenta(): void {
-    if (this.principales().length > 0) this.cambioPendiente.set({ tipo: 'cuenta' });
+    if (this.principales().length > 0) this.cambioPendiente.set({ tipo: 'cuenta', numero: '' });
     else this.elegirCuenta('');
   }
 
   /** Cambio de tipo de traslado, de modalidad o de cuenta bancaria que espera confirmación (se pierde lo cargado). */
-  readonly cambioPendiente = signal<{ tipo: 'movimiento'; movimiento: TipoMovimiento } | { tipo: 'forma'; forma: FormaSeleccion } | { tipo: 'cuenta' } | null>(null);
+  readonly cambioPendiente = signal<{ tipo: 'movimiento'; movimiento: TipoMovimiento } | { tipo: 'forma'; forma: FormaSeleccion } | { tipo: 'cuenta'; numero: string } | null>(null);
   readonly tituloCambio = computed(() => {
-    const tipo = this.cambioPendiente()?.tipo;
-    if (tipo === 'cuenta') return '¿Quitar la cuenta bancaria?';
-    return tipo === 'movimiento' ? '¿Cambiar el tipo de traslado?' : '¿Cambiar la modalidad?';
+    const cambio = this.cambioPendiente();
+    if (cambio?.tipo === 'cuenta') return cambio.numero ? '¿Cambiar la cuenta bancaria?' : '¿Quitar la cuenta bancaria?';
+    return cambio?.tipo === 'movimiento' ? '¿Cambiar el tipo de traslado?' : '¿Cambiar la modalidad?';
+  });
+  /** En la cuenta bancaria los botones dicen lo que hacen. */
+  readonly botonesCambio = computed(() => {
+    const cambio = this.cambioPendiente();
+    if (cambio?.tipo !== 'cuenta') return { cancelar: 'Cancelar', confirmar: 'Aceptar' };
+    return cambio.numero ? { cancelar: 'Mantener cuenta actual', confirmar: 'Cambiar cuenta' } : { cancelar: 'Mantener cuenta', confirmar: 'Quitar cuenta' };
   });
   /** Cambia al cancelar: vuelve a crear el grupo de radios para que quede marcada la opción anterior. */
   readonly claveRadioForma = signal(0);
@@ -771,6 +781,15 @@ export class TrasladoRequestComponent implements OnInit, ConSalidaProtegida {
     const principales = this.principales().length;
     const asignadas = this.asignaciones().length;
     const porOrigen = this.forma() !== 'destino';
+    if (this.cambioPendiente()?.tipo === 'cuenta') {
+      return descripcionPerderCuentas({
+        ladoPrincipal: porOrigen ? 'origen' : 'destino',
+        principales,
+        lista: asignadas,
+        cuentaActual: this.cuentaElegida()?.denominacion ?? '',
+        seConserva: 'El tipo de traslado, el período y el motivo',
+      });
+    }
     const ladoP = porOrigen ? 'origen' : 'destino';
     const ladoA = porOrigen ? 'destino' : 'origen';
     const p = principales === 1 ? `la cuenta de ${ladoP}` : `las ${principales} cuentas de ${ladoP}`;
@@ -791,7 +810,7 @@ Esta acción no se puede deshacer.`;
     this.cambioPendiente.set(null);
     if (!cambio) return;
     if (cambio.tipo === 'cuenta') {
-      this.elegirCuenta('');
+      this.elegirCuenta(cambio.numero);
       return;
     }
     if (cambio.tipo === 'movimiento') this.tipoMovimiento.set(cambio.movimiento);

@@ -524,15 +524,15 @@
   (confirmed)="confirmarQuitar()"
 />
 
-<!-- Cambiar el tipo de traslado o la modalidad, o quitar la cuenta bancaria con cuentas ya cargadas: se pierde lo armado. -->
+<!-- Cambiar el tipo de traslado o la modalidad, o cambiar o quitar la cuenta bancaria con cuentas ya cargadas: se pierde lo armado. -->
 <siaf-modal
   variant="custom"
   [title]="tituloCambio()"
   [description]="descripcionCambio()"
   [open]="!!cambioPendiente()"
   confirmVariant="primary"
-  confirmLabel="Aceptar"
-  cancelLabel="Cancelar"
+  [confirmLabel]="botonesCambio().confirmar"
+  [cancelLabel]="botonesCambio().cancelar"
   [showIllustration]="true"
   [illustrationSrc]="cambioPendiente()?.tipo === 'cuenta' ? 'assets/figma/modals/delete.svg' : 'assets/figma/modals/undo.svg'"
   (canceled)="cancelarCambio()"
